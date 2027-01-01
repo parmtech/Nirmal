@@ -9,22 +9,23 @@
 // all-ones) and the combined stream CRC, all verified.
 // Randomised blocks (pre-0.9.5) are rejected, never
 // silently mis-decoded. Bounded, fail closed: input
-// 262144 bytes fed byte-wise (streaming input API),
-// block/output 262144 bytes, selectors 18432, multi-
+// 1048576 bytes fed byte-wise (streaming input API),
+// block/output 1048576 bytes, selectors 18432, multi-
 // block streams with combined CRC. A full Wikidata
-// lexeme dump is still far larger than one bounded
-// buffer, so chunked block-at-a-time output draining
-// is still owed before the Python dump tool can be
-// deleted; this module proves the algorithm byte-
+// lexeme dump is far larger than one bounded buffer,
+// so the stream_* API below drains one block at a
+// time: feed compressed chunks, drain each block's
+// output, repeat; concatenated streams are handled.
+// This module proves the algorithm byte-
 // exactly against Python bz2 vectors including a
 // 200000-byte two-block stream (bzip2_test.nirmal).
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਬੀਜ਼ਿਪ;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_in: [ਪੂਰਨ੩੨; 262144];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_out: [ਪੂਰਨ੩੨; 262144];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_block: [ਪੂਰਨ੩੨; 262144];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_nxt: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_in: [ਪੂਰਨ੩੨; 1048576];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_out: [ਪੂਰਨ੩੨; 1048576];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_block: [ਪੂਰਨ੩੨; 1048576];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_nxt: [ਪੂਰਨ੩੨; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_state: [ਪੂਰਨ੩੨; 16];
 // state: 0 in_len 1 out_len 2 bit byte pos 3 bit count
 // 4 error flag 5 block_len 6 nalpha 7 ngroups
@@ -86,7 +87,7 @@
 ਜਨਤਕ ਕੰਮ input_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ bz_state[0]; }
 ਜਨਤਕ ਕੰਮ output_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ bz_state[1]; }
 ਜਨਤਕ ਕੰਮ input_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ b < 0 || b > 255 || bz_state[0] >= 262144 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ b < 0 || b > 255 || bz_state[0] >= 1048576 { ਵਾਪਸ ਝੂਠ; }
     bz_in[bz_state[0]] = b;
     bz_state[0] = bz_state[0] + 1;
     ਵਾਪਸ ਸੱਚ;
@@ -348,10 +349,10 @@
         } ਨਹੀਂਤਾਂ ਜੇ sym <= 1 {
             run = run + (sym + 1) * run_mult;
             run_mult = run_mult * 2;
-            ਜੇ run > 262144 { bz_state[1] = 0; ਵਾਪਸ -14; }
+            ਜੇ run > 1048576 { bz_state[1] = 0; ਵਾਪਸ -14; }
         } ਨਹੀਂਤਾਂ {
             ਜੇ run > 0 {
-                ਜੇ bz_state[5] + run > 262144 {
+                ਜੇ bz_state[5] + run > 1048576 {
                     bz_state[1] = 0;
                     ਵਾਪਸ -14;
                 }
@@ -373,7 +374,7 @@
                 j2 = j2 - 1;
             }
             bz_yy[0] = b;
-            ਜੇ bz_state[5] >= 262144 {
+            ਜੇ bz_state[5] >= 1048576 {
                 bz_state[1] = 0;
                 ਵਾਪਸ -14;
             }
@@ -382,7 +383,7 @@
         }
     }
     ਜੇ run > 0 {
-        ਜੇ bz_state[5] + run > 262144 {
+        ਜੇ bz_state[5] + run > 1048576 {
             bz_state[1] = 0;
             ਵਾਪਸ -14;
         }
@@ -484,13 +485,13 @@
     ਵਾਪਸ finish_block(bcrc, out_start);
 }
 // Decode the loaded stream; max_out is the caller's
-// decompression-bomb cap (1..262144). Returns output
+// decompression-bomb cap (1..1048576). Returns output
 // length, or a negative error; output length reads 0
 // on error, never a partial success.
 ਜਨਤਕ ਕੰਮ decode(max_out: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     bz_state[1] = 0;
     bz_state[4] = 0;
-    ਜੇ max_out < 0 || max_out > 262144 { ਵਾਪਸ -1; }
+    ਜੇ max_out < 0 || max_out > 1048576 { ਵਾਪਸ -1; }
     ਜੇ bz_state[0] < 4 { ਵਾਪਸ -2; }
     ਜੇ bz_in[0] != 66 || bz_in[1] != 90 || bz_in[2] != 104
         || bz_in[3] < 49 || bz_in[3] > 57 { ਵਾਪਸ -2; }
@@ -532,4 +533,158 @@
         }
     }
     ਵਾਪਸ bz_state[1];
+}
+
+// ---- Chunked block-at-a-time draining (slice C4) ----
+// state: 10 stage (0 header, 1 blocks, 2 EOS boundary)
+// 11 eof flag 12 sticky error. stream_next returns:
+// >0 output bytes ready in output_byte(0..n), 0 need
+// more input, -1 done (EOS + eof), -2 empty block
+// drained (call again), other negative = error.
+// A block that needs more input is rolled back to its
+// start and retried when more bytes arrive, so the
+// caller may feed arbitrarily small chunks. Buffers
+// hold one full 900k bzip2 block (cap 1048576).
+ਜਨਤਕ ਕੰਮ stream_begin() {
+    bz_state[0] = 0;
+    bz_state[1] = 0;
+    bz_state[2] = 0;
+    bz_state[3] = 0;
+    bz_state[4] = 0;
+    bz_state[10] = 0;
+    bz_state[11] = 0;
+    bz_state[12] = 0;
+    bz_acc_set(0, 0);
+    bz_comb_set(0, 0);
+}
+ਜਨਤਕ ਕੰਮ stream_feed(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ bz_state[12] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ input_put(b);
+}
+ਜਨਤਕ ਕੰਮ stream_eof() { bz_state[11] = 1; }
+ਜਨਤਕ ਕੰਮ stream_buffered() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ bz_state[0];
+}
+ਕੰਮ stream_compact() {
+    ਰੱਖ pos = bz_state[2];
+    ਜੇ pos <= 0 { ਵਾਪਸ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ pos + i < bz_state[0] {
+        bz_in[i] = bz_in[pos + i];
+        i = i + 1;
+    }
+    bz_state[0] = bz_state[0] - pos;
+    bz_state[2] = 0;
+}
+ਕੰਮ stream_need() -> ਪੂਰਨ੩੨ {
+    ਜੇ bz_state[11] != 0 {
+        bz_state[12] = -30;
+        ਵਾਪਸ -30;
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ stream_rollback(pos: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨,
+    acc: ਕੁਦਰਤੀ੬੪, comb: ਕੁਦਰਤੀ੬੪) {
+    bz_state[2] = pos;
+    bz_state[3] = count;
+    bz_state[4] = 0;
+    bz_state[1] = 0;
+    bz_acc_set(0, acc);
+    bz_comb_set(0, comb);
+}
+ਜਨਤਕ ਕੰਮ stream_next() -> ਪੂਰਨ੩੨ {
+    ਜੇ bz_state[12] != 0 { ਵਾਪਸ bz_state[12]; }
+    ਬਦਲ guard = 0;
+    ਜਦਤੱਕ guard < 8 {
+        guard = guard + 1;
+        ਜੇ bz_state[10] == 2 {
+            // EOS boundary: concatenated stream or done.
+            ਜੇ bz_state[0] == 0 {
+                ਜੇ bz_state[11] != 0 { ਵਾਪਸ -1; }
+                ਵਾਪਸ 0;
+            }
+            ਜੇ bz_state[0] < 4 { ਵਾਪਸ stream_need(); }
+            bz_state[10] = 0;
+        }
+        ਜੇ bz_state[10] == 0 {
+            ਜੇ bz_state[0] < 4 { ਵਾਪਸ stream_need(); }
+            ਜੇ bz_in[0] != 66 || bz_in[1] != 90
+                || bz_in[2] != 104 || bz_in[3] < 49
+                || bz_in[3] > 57 {
+                bz_state[12] = -2;
+                ਵਾਪਸ -2;
+            }
+            bz_state[2] = 4;
+            bz_state[3] = 0;
+            bz_acc_set(0, 0);
+            bz_comb_set(0, 0);
+            bz_state[10] = 1;
+            stream_compact();
+        }
+        // Stage 1: try one block / EOS, roll back on
+        // input exhaustion.
+        ਰੱਖ snap_pos = bz_state[2];
+        ਰੱਖ snap_count = bz_state[3];
+        ਰੱਖ snap_acc: ਕੁਦਰਤੀ੬੪ = bz_acc_get(0);
+        ਰੱਖ snap_comb: ਕੁਦਰਤੀ੬੪ = bz_comb_get(0);
+        bz_state[4] = 0;
+        bz_state[1] = 0;
+        ਰੱਖ magic: ਕੁਦਰਤੀ੬੪ = bits(48);
+        ਜੇ bz_state[4] != 0 {
+            stream_rollback(snap_pos, snap_count,
+                snap_acc, snap_comb);
+            ਵਾਪਸ stream_need();
+        }
+        ਜੇ magic == 25779555029136 {
+            ਰੱਖ want: ਕੁਦਰਤੀ੬੪ = bits(32);
+            ਜੇ bz_state[4] != 0 {
+                stream_rollback(snap_pos, snap_count,
+                    snap_acc, snap_comb);
+                ਵਾਪਸ stream_need();
+            }
+            ਜੇ (want ^ bz_comb_get(0)) != 0 {
+                bz_state[12] = -4;
+                ਵਾਪਸ -4;
+            }
+            ਰੱਖ acc_left: ਕੁਦਰਤੀ੬੪ = bz_acc_get(0);
+            ਜੇ acc_left != 0 {
+                bz_state[12] = -5;
+                ਵਾਪਸ -5;
+            }
+            bz_state[10] = 2;
+            stream_compact();
+        } ਨਹੀਂਤਾਂ ਜੇ magic == 54156738319193 {
+            ਰੱਖ bcrc: ਕੁਦਰਤੀ੬੪ = bits(32);
+            ਰੱਖ randomised = bits32(1);
+            ਰੱਖ orig = bits32(24);
+            ਜੇ bz_state[4] != 0 {
+                stream_rollback(snap_pos, snap_count,
+                    snap_acc, snap_comb);
+                ਵਾਪਸ stream_need();
+            }
+            ਜੇ randomised != 0 {
+                bz_state[12] = -6;
+                ਵਾਪਸ -6;
+            }
+            ਰੱਖ status = decode_block(1048576, bcrc,
+                orig);
+            ਜੇ status != 0 {
+                ਜੇ bz_state[4] != 0 {
+                    stream_rollback(snap_pos,
+                        snap_count, snap_acc, snap_comb);
+                    ਵਾਪਸ stream_need();
+                }
+                bz_state[12] = status;
+                ਵਾਪਸ status;
+            }
+            stream_compact();
+            ਜੇ bz_state[1] == 0 { ਵਾਪਸ -2; }
+            ਵਾਪਸ bz_state[1];
+        } ਨਹੀਂਤਾਂ {
+            bz_state[12] = -20;
+            ਵਾਪਸ -20;
+        }
+    }
+    bz_state[12] = -31;
+    ਵਾਪਸ -31;
 }

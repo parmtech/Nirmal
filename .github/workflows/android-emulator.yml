@@ -39,6 +39,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
+          id
+          sudo chmod 666 /dev/kvm || true
+          test -r /dev/kvm && test -w /dev/kvm
+          "$ANDROID_SDK_ROOT/emulator/emulator" -accel-check || true
       - name: Download pinned seed and verify digests
         run: |
           set -euo pipefail
@@ -62,14 +66,22 @@ jobs:
           out="$PWD/results/payload"
           mkdir -p "$out"
           python3 -B compiler/cross/build_mobile_payload.py "$out"
-          ndk="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
-          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" \
-            --target=aarch64-linux-android26 \
-            -std=c11 -Wall -Wextra -Werror -O2 -fPIC -shared \
-            -Wl,-z,defs -Wl,-z,max-page-size=16384 \
-            mobile/android/payload/payload_shell.c \
-            -o "$out/libnirmal_shell.so" \
-            -L"$out" -lnirmal_mobile -landroid -llog
+          # Payload shell: Nirmal arm64_activity .so (forwards
+          # to libnirmal_mobile.so), no C shell / NDK clang.
+          sh compiler/selfhost/rebuild-native-driver.sh \
+            "$PWD/seed" "$PWD/kit"
+          kit/nirmal-self build \
+            mobile/android/arm64_activity_test.nirmal \
+            mobile/android/arm64_activity.nirmal \
+            compiler/native/aarch64_so.nirmal \
+            --single-core -o results/arm64-activity-test
+          rc=0
+          results/arm64-activity-test > results/arm64.out || rc=$?
+          test "$rc" = 42
+          grep -Fx 'ARM64_ACTIVITY_OK' results/arm64.out
+          tail -n 1 results/arm64.out | xxd -r -p \
+            > "$out/libnirmal_shell.so"
+          ls -l "$out/libnirmal_shell.so" "$out/libnirmal_mobile.so"
           seed/nirmal-self build mobile/android/apk_driver.nirmal \
             mobile/android/apk_build.nirmal \
             mobile/android/apk_pack.nirmal \
@@ -81,12 +93,17 @@ jobs:
             "Nirmal Muse" nirmal_shell 3 0.3.0 26 34 \
             nirmal_mobile "$out/shell.hex" "$out/mobile.hex" \
             | xxd -r -p > results/nirmal-unsigned.apk
-          python3 -B - <<'PYEOF'
-          from mobile.android.apk_pack import verify_apk
-          ok, report = verify_apk("results/nirmal-unsigned.apk")
-          print("\n".join(report))
-          assert ok, report
-          PYEOF
+          # kit (rebuilt from this tree), not seed: binary_io
+          # uses the chunked-read builtin the seed predates.
+          kit/nirmal-self build mobile/android/apk_pack_cli.nirmal \
+            mobile/android/apk_build.nirmal \
+            mobile/android/apk_verify.nirmal \
+            mobile/android/apk_pack.nirmal \
+            mobile/android/deflate.nirmal \
+            dictionary/sha256_stream.nirmal \
+            lib/io/binary_io.nirmal \
+            --single-core -o results/apk-pack-cli
+          results/apk-pack-cli verify --apk results/nirmal-unsigned.apk
           bt="$ANDROID_SDK_ROOT/build-tools/34.0.0"
           "$bt/zipalign" -c -p 4 results/nirmal-unsigned.apk
           keytool -genkeypair -keystore results/debug.keystore \
@@ -110,21 +127,43 @@ jobs:
           yes | "$sdkmanager" --licenses > /dev/null || true
           "$sdkmanager" "platform-tools" "emulator" \
             "system-images;android-34;google_apis;x86_64"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo "no" | "$sdk/cmdline-tools/latest/bin/avdmanager" \
             create avd -n nirmal34 \
             -k "system-images;android-34;google_apis;x86_64" \
             --force
+          ls -la "$ANDROID_AVD_HOME"
+          "$sdk/emulator/emulator" -list-avds
       - name: Boot emulator, install, launch, tap, Home, Back
         run: |
           set -euo pipefail
           sdk="$ANDROID_SDK_ROOT"
           adb="$sdk/platform-tools/adb"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          "$sdk/emulator/emulator" -list-avds
           "$sdk/emulator/emulator" -avd nirmal34 -no-window \
             -no-audio -gpu swiftshader_indirect -accel on \
-            -no-snapshot -no-boot-anim &
-          echo $! > results/emulator.pid
-          "$adb" wait-for-device
+            -no-snapshot -no-boot-anim -no-metrics \
+            -port 5554 > results/emulator.log 2>&1 &
+          emu_pid=$!
+          echo $emu_pid > results/emulator.pid
+          # Bounded device wait: an unbounded
+          # wait-for-device hangs to the job timeout
+          # when the emulator dies early (run
+          # 53083795667 boot step >25 min).
+          timeout 180 "$adb" wait-for-device || {
+            echo "::error title=emulator boot::device never appeared"
+            tail -n 50 results/emulator.log | while IFS= read -r line; do echo "::error title=emulator.log::$line"; done || true
+            "$adb" devices || true
+            exit 1
+          }
           for i in $(seq 1 60); do
+            if ! kill -0 "$emu_pid" 2>/dev/null; then
+              echo "emulator process died during boot"
+              tail -n 100 results/emulator.log || true
+              exit 1
+            fi
             booted="$("$adb" shell getprop sys.boot_completed \
               2>/dev/null | tr -d '\r')"
             echo "boot check $i: $booted"
@@ -166,5 +205,6 @@ jobs:
             results/screen.png
             results/logcat.txt
             results/activity.txt
+            results/emulator.log
           if-no-files-found: warn
           retention-days: 7

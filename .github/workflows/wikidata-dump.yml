@@ -2,48 +2,56 @@ name: Nirmal dated Wikidata lexeme dump
 on:
   push:
     branches: ['codex/npud-dated-lexeme-dump-20261213']
-    paths: ['dictionary/npud_wikidata_dump.py', '.github/workflows/wikidata-dump.yml']
+    paths: ['dictionary/npud_wikidata_offline.nirmal', 'lib/io/binary_io.nirmal', '.github/workflows/wikidata-dump.yml']
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   dump-source:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Retrieve pinned previous catalog
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: parmtech/Nirmal
-        run: gh run download 49097486484 -n wikidata-cc0-catalog-4858987a0be42f8f8ef11dd33ccc4d72e79c8a43 -D "$RUNNER_TEMP/npud-prior-catalog"
+      - name: Build Nirmal Wikidata tool (chunked dump IO)
+        run: |
+          set -euo pipefail
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest"; }
+          mkdir -p seed results
+          curl --proto '=https' --proto-redir '=https' -fsSL "$(get asset_url)" -o seed/kit.tar.gz
+          echo "$(get asset_sha256)  seed/kit.tar.gz" | sha256sum -c -
+          tar -xzf seed/kit.tar.gz -C seed
+          sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/kit"
+          kit/nirmal-self build dictionary/npud_wikidata_offline.nirmal dictionary/json_dom.nirmal dictionary/npud_wikidata_project.nirmal dictionary/text_norm.nirmal lib/io/binary_io.nirmal dictionary/sha1_stream.nirmal dictionary/sha256_stream.nirmal lib/net/https_client.nirmal lib/net/net.nirmal lib/net/dns_resolve.nirmal lib/net/dns_parse.nirmal lib/net/tls_handshake.nirmal lib/net/tls13.nirmal lib/net/x25519.nirmal lib/net/cert_verify.nirmal lib/compress/bzip2.nirmal --single-core -o results/wd-nirmal
+          openssl x509 -in /etc/ssl/certs/ISRG_Root_X1.pem -outform DER -out results/isrg-x1.der
+          resolver=$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf)
       - name: Download dated lexeme-only dump once
         run: |
           set -euo pipefail
           curl --fail --show-error --silent --location --proto '=https' --max-redirs 3 --connect-timeout 30 --max-time 600 --max-filesize 498895044 --user-agent 'NirmalLexiconResearch/0.9 (https://github.com/parmtech/Nirmal)' 'https://dumps.wikimedia.org/wikidatawiki/entities/20261209/wikidata-20261209-lexemes.json.bz2' -o "$RUNNER_TEMP/npud-lexemes.json.bz2"
           test "$(wc -c < "$RUNNER_TEMP/npud-lexemes.json.bz2")" -eq 498895044
-          echo "6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc  $RUNNER_TEMP/npud-lexemes.json.bz2" | sha1sum -c -
-      - name: Scan full pinned dump and stage Punjabi entities
+      - name: Chunked verify + scan full pinned dump in Nirmal
         run: |
-          set -euo pipefail
-          python3 dictionary/npud_wikidata_dump.py "$RUNNER_TEMP/npud-lexemes.json.bz2" "$RUNNER_TEMP/npud-dump-output" --prior-catalog "$RUNNER_TEMP/npud-prior-catalog/raw/catalog.json"
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          p=Path(os.environ["RUNNER_TEMP"])/"npud-dump-output"
-          d=json.loads((p/"dump-report.json").read_text())
-          print("::notice title=Verified dated Wikidata dump::"+json.dumps({k:v for k,v in d.items() if k not in {"sense_records_by_gloss_language","indexed_form_records_by_script"}},sort_keys=True))
-          print("::notice title=Dump form and gloss breakdown::"+json.dumps({k:d[k] for k in ("sense_records_by_gloss_language","indexed_form_records_by_script")},sort_keys=True))
-          for q in json.loads((p/"quarantine.json").read_text())[:20]:
-              print("::notice title=Quarantined dump record::"+json.dumps(q,ensure_ascii=True).replace("%","%25"))
-          PY
-      - name: Preserve only Punjabi structured CC0 subset and receipts
+          set -uo pipefail
+          rc=0
+          results/wd-nirmal dump-verify "$RUNNER_TEMP/npud-lexemes.json.bz2" 498895044 6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc > results/dump-verify.txt 2>&1 || rc=$?
+          cat results/dump-verify.txt
+          echo "::notice title=dump-verify::rc=$rc out=$(cat results/dump-verify.txt)"
+          if [ "$rc" -ne 0 ]; then echo "::error title=dump-verify failed::rc=$rc"; exit "$rc"; fi
+          grep -Fx 'dump_verify=ok bytes=498895044 sha1=6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc' results/dump-verify.txt || exit 1
+          rc=0
+          results/wd-nirmal dump-bz2 "$RUNNER_TEMP/npud-lexemes.json.bz2" > results/dump-bz2.txt 2>&1 || rc=$?
+          cat results/dump-bz2.txt
+          echo "::notice title=dump-bz2::rc=$rc out=$(cat results/dump-bz2.txt)"
+          if [ "$rc" -ne 0 ]; then echo "::error title=dump-bz2 failed::rc=$rc"; exit "$rc"; fi
+          grep -E '^scanned=[0-9]+ target=[0-9]+ accepted=[0-9]+ quarantined=[0-9]+ compressed_bytes=498895044 sha1=6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc$' results/dump-bz2.txt || exit 1
+          echo "::notice title=nirmal full dump::$(cat results/dump-bz2.txt)"
+      - name: Preserve dump scan receipts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: wikidata-cc0-dump-${{ github.sha }}
-          path: ${{ runner.temp }}/npud-dump-output/
+          path: results/dump-*.txt
           retention-days: 90
           if-no-files-found: error

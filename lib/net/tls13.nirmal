@@ -16,7 +16,7 @@
 // verification, handshake state machine, sockets. Those
 // are the named blockers before any Python wikidata
 // tool can be deleted; no unauthenticated "TLS" is
-// claimed. Bounded: AAD 512, record plaintext 4096.
+// claimed. Bounded: AAD 512, record plaintext 18432.
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਟੀਐਲਐਸ;
 ਵਰਤ ਸ਼ਾ੨੫੬;
@@ -24,8 +24,8 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_key: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_nonce: [ਪੂਰਨ੩੨; 12];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_aad: [ਪੂਰਨ੩੨; 512];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_in: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_out: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_in: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_out: [ਪੂਰਨ੩੨; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_tag: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_state: [ਪੂਰਨ੩੨; 8];
 // state: 0 aad_len 1 in_len 2 out_len 3 key_len
@@ -157,7 +157,7 @@
 }
 ਜਨਤਕ ਕੰਮ input_clear() { tls_state[1] = 0; }
 ਜਨਤਕ ਕੰਮ input_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ b < 0 || b > 255 || tls_state[1] >= 4096 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ b < 0 || b > 255 || tls_state[1] >= 18432 { ਵਾਪਸ ਝੂਠ; }
     tls_in[tls_state[1]] = b;
     tls_state[1] = tls_state[1] + 1;
     ਵਾਪਸ ਸੱਚ;
@@ -655,7 +655,7 @@
 ਜਨਤਕ ਕੰਮ record_protect(seq: ਕੁਦਰਤੀ੬੪,
         content_type: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ tls_state[3] != 32 || tls_state[4] != 12
-        || tls_state[1] + 1 > 4096
+        || tls_state[1] + 1 > 18432
         || content_type < 20 || content_type > 23 {
         ਵਾਪਸ -1;
     }
@@ -789,6 +789,10 @@
     hello_put(v);
 }
 ਜਨਤਕ ਕੰਮ client_hello(sni: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ client_hello_ext(sni, 0);
+}
+ਜਨਤਕ ਕੰਮ client_hello_ext(sni: ਲਿਖਤ,
+        alpn: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ tls_state[6] != 32 || tls_state[7] != 32
         || ਲੰਬਾਈ(sni) < 1 || ਲੰਬਾਈ(sni) > 253 {
         ਵਾਪਸ -1;
@@ -807,10 +811,14 @@
     // Extensions length: SNI (9+len) + versions (7) +
     // groups (8) + sigalgs (12) + key_share (42) +
     // psk modes (6).
-    ਰੱਖ ext_len = 9 + ਲੰਬਾਈ(sni) + 7 + 8 + 12 + 42 + 6;
+    ਬਦਲ ext_len = 9 + ਲੰਬਾਈ(sni) + 7 + 8 + 12 + 42 + 6;
+    ਜੇ alpn == 1 { ext_len = ext_len + 15; }
     // Handshake body: 2 ver + 32 random + 1+32 session
-    // + 2+6 ciphers + 1+1 compression + 2 ext_len + ext.
-    ਰੱਖ body_len = 2 + 32 + 33 + 8 + 2 + 2 + ext_len;
+    // + 2+2 ciphers + 1+1 compression + 2 ext_len + ext.
+    // Only TLS_CHACHA20_POLY1305_SHA256 is offered: it
+    // is the only suite implemented, so a server can
+    // never select an unsupported AES suite.
+    ਰੱਖ body_len = 2 + 32 + 33 + 4 + 2 + 2 + ext_len;
     tls_state[5] = 0;
     hello_put(22);
     hello_put(3);
@@ -826,10 +834,8 @@
     hello_put(32);
     i = 0;
     ਜਦਤੱਕ i < 32 { hello_put(hk_a[i]); i = i + 1; }
-    hello_be16(6);
+    hello_be16(2);
     hello_be16(4867);
-    hello_be16(4865);
-    hello_be16(4866);
     hello_put(1);
     hello_put(0);
     hello_be16(ext_len);
@@ -854,14 +860,30 @@
     hello_be16(4);
     hello_be16(2);
     hello_be16(29);
-    // signature_algorithms: ecdsa_secp256r1_sha256,
-    // rsa_pss_rsae_sha256, rsa_pkcs1_sha256.
+    // signature_algorithms: ed25519,
+    // ecdsa_secp256r1_sha256, rsa_pss_rsae_sha256.
+    // (rsa_pkcs1 is not a TLS 1.3 CertificateVerify
+    // scheme and is no longer offered.)
     hello_be16(13);
     hello_be16(8);
     hello_be16(6);
+    hello_be16(2055);
     hello_be16(1027);
     hello_be16(2052);
-    hello_be16(1025);
+    // ALPN http/1.1 when requested (some CDNs 400
+    // HTTP/1.1 requests without ALPN negotiation).
+    ਜੇ alpn == 1 {
+        hello_be16(16);
+        hello_be16(11);
+        hello_be16(9);
+        hello_put(8);
+        ਰੱਖ proto = "http/1.1";
+        i = 0;
+        ਜਦਤੱਕ i < 8 {
+            hello_put(ਬਾਈਟ(proto, i));
+            i = i + 1;
+        }
+    }
     // key_share: x25519 + caller-supplied public bytes.
     hello_be16(51);
     hello_be16(38);

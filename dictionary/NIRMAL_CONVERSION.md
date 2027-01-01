@@ -186,3 +186,105 @@ logic (audit/expansion/complete/import/wikidata
 x4 + tests), apk_pack binary-file CLI (hosted IO is
 UTF-8 text), Android C/shell behaviour above.
 Overall INCOMPLETE.
+
+## Update (PR #574 cont.): batch/catalog/dump/metrics + payload shell
+
+- Bounded Nirmal routes now exist and are differential-gated
+  in `dictionary.yml`: `decode-batch`/`fetch-batch` (1-20 IDs,
+  exact-set, int64 revisions, accepted/rejected partition),
+  streaming `catalog`/`discover` (full 10,001-ID fixture,
+  779,030 B) + live `fetch-catalog` (SPARQL, limit 1-10001;
+  pilot live proof bounded at 1001), bounded `dump-bz2`
+  (compressed <=8 MiB, line <=256 KiB) + `dump-verify`
+  (<=16 MiB). Full 498,895,044 B dump extraction is NOT
+  claimed: hosted binary read cap 256 MiB, chunked file IO
+  still owed. Dictionary Python 16 stay: `dictionary.yml`
+  oracle + pilot import caller remain, delete gate not passed.
+- `npud complete-metrics` lexical metrics parity vs Python
+  `lexical_metrics` on bounded staging DBs (differential in
+  `dictionary.yml`). Editorial executable 0, production not
+  approved, owner boli verification untouched.
+- Android payload shell parity: `arm64_activity.nirmal` now
+  emits `libnirmal_shell.so` forwarding lifecycle/window/
+  input/frame/motion/key/Back to `libnirmal_mobile.so`
+  (40 imports, DT_NEEDED libandroid+liblog+libnirmal_mobile).
+  Callers retired in `android-emulator.yml`, `pure-kit.yml`
+  and `payload/build_payload_apk.sh`; `payload_shell.c`
+  deleted (1/27). Foreign remaining 26 (dictionary 16 +
+  Android 10). Real-phone proof still owed; emulator proof
+  is the manual workflow run on this head.
+
+## Update (PR #574 cont. 2): chunked dump IO, live catalog 10001, caller retirement
+
+- Chunked file IO: new hosted primitive `nirmal_bin_chunk`
+  (asm + regenerated `hosted-runtime.nirmal`, byte-identical
+  decode check; emitter builtin `ਬਾਈਨਰੀਫਾਈਲਟੁਕੜਾ`, backend
+  index 40, `lib/io/binary_io.nirmal` `ਪੜ੍ਹੋਟੁਕੜਾ`).
+  `dump-verify`/`dump-bz2`/`sha1` stream 64 KiB chunks,
+  total <= 1 GiB; full 498,895,044 B pinned dump is in
+  range. `wikidata-dump.yml` now runs Nirmal chunked
+  verify + full scan (dispatch proof on this head);
+  dictionary CI gates >16 MiB verify/sha1 + 3000-entity
+  dump differential.
+- Live catalog 10001: HTTPS response bound 1 MiB -> 2 MiB;
+  pilot + catalog workflows fetch at limit 10001 and verify
+  receipt/catalog/sorted IDs (dispatch proof on this head).
+- Dictionary caller retirement: pilot/batch/catalog/dump
+  workflows no longer call Python dictionary tools (Nirmal
+  fetch-batch/fetch-catalog/dump routes). Dictionary
+  Python 16 remain ONLY as `dictionary.yml` differential
+  oracle + their own unit tests; delete gate still not
+  passed for them (golden-fixture conversion owed).
+- Android delete gates: `apk_pack.py`, `test_apk_pack.py`,
+  `native_activity.c`, `native_activity_test.c`,
+  `build_sample.sh` deleted (callers retired to
+  `apk_pack_cli` in pure-kit/emulator, cross tests to
+  structural zip checks, manifest golden sha256 pinned).
+  Foreign remaining 21 (dictionary 16 + Android 5:
+  payload/sample shell scripts + hello C sample, NDK
+  layout proof + signing glue). Real-phone proof owed.
+  Editorial executable 0, production not approved.
+
+## Update (PR #574 cont. 3): golden fixtures, dictionary 16 + Android 5 deleted
+
+Base head `6c4a115`: foreign 21, CI green (dictionary,
+pure-kit, pilot, catalog, dump; emulator on `1129251`),
+full pinned dump proven. Delete gates now pass for all 21:
+
+- Dictionary Python 16 deleted (8 tools + 8 tests).
+  Golden-fixture conversion first: outputs generated from
+  the Python oracle at `6c4a115` into `dictionary/golden/`
+  (small outputs whole; exports/audits/SQLite dump as
+  bytes+SHA-256 pins in `pins.txt`; import fixture
+  packages as data files). `dictionary.yml` no longer
+  calls any Python dictionary tool/test: Nirmal summary/
+  export/audit/lookups (seed/expansion/complete/SQLite),
+  import summary/lookup/table dump, rights/duplicate/
+  malformed atomic rejections, query limit/injection,
+  batch/catalog/dump/chunked-IO and lexical metrics all
+  check against goldens. The wikidata-lexeme fixture has
+  no `lastrevid`: Python rejected it, Nirmal rejects it —
+  rejection parity is the golden, not a silent pass.
+  Python-only internal tests (discovery/catalog/dump
+  bookkeeping, 10,000-entry Python staging scale) retire
+  with their tools; the Nirmal routes they oracled are
+  gated above plus live pilot/catalog/dump workflows.
+- Android 5 deleted: `payload/build_payload_apk.sh`,
+  `sample/build_signed_test.sh`, `sample/hello_core.h`,
+  `sample/hello_core_test.c`, `sample/hello_native.c`.
+  Twins/gates: `hello_core.nirmal` + `hello_core_test`
+  exit 42 (pure-kit extra_test), `arm64_activity.nirmal`
+  shell .so (40 PLT imports, DT_NEEDED exact, emulator
+  run on `1129251`), `build_driver.nirmal` plan/
+  check-env (fail-closed rc 3)/run-tool now gated in
+  pure-kit, signed-APK route in `android-emulator.yml`
+  (Nirmal driver + zipalign/apksigner glue). No tracked
+  executable caller of the five remained (grep audit;
+  historical progress entries only).
+- Foreign remaining in mobile+dictionary: **0 of 27**.
+  Boundaries unchanged: SDK apksigner + owner keystore,
+  Android platform ABI, CI YAML config, dictionary
+  data, Wikidata service, seed ancestry. Real-phone
+  proof still owed; editorial executable 0, production
+  not approved, owner boli verification untouched.
+  Overall 100% still INCOMPLETE (other slices remain).

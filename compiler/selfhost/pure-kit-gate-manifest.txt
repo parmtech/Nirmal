@@ -5,7 +5,7 @@
 # update this file, the validator constants and the shell gate
 # together; never silently. Sorted, one entry per line.
 version=1
-library_expected=67
+library_expected=69
 extra_expected=21
 corpus_expected=67
 tool_expected=4
@@ -57,11 +57,13 @@ library_test=lib/freestanding/utf8_validator_test.nirmal
 library_test=lib/freestanding/varint_test.nirmal
 library_test=lib/json/json_builder_test.nirmal
 library_test=lib/json/json_test.nirmal
+library_test=lib/net/cert_verify_test.nirmal
 library_test=lib/net/dns_parse_test.nirmal
 library_test=lib/net/ethernet_arp_test.nirmal
 library_test=lib/net/http_parse_test.nirmal
 library_test=lib/net/net_test.nirmal
 library_test=lib/net/tls13_test.nirmal
+library_test=lib/net/tls_handshake_test.nirmal
 library_test=lib/net/udp_datagram_test.nirmal
 library_test=lib/net/x25519_test.nirmal
 library_test=lib/path/path_norm_test.nirmal

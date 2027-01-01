@@ -15,8 +15,8 @@
 // rows type=index with NULL sql for PRIMARY KEY
 // autoindexes). No WAL/journal (single complete image,
 // change counter 1). Bounded: 4 tables, 4 indexes,
-// 2048 rows, 2048 index entries, image 262144 bytes
-// (64 pages), two B-tree levels. Index entries must be
+// 2048 rows, 8192 index entries, image 2097152 bytes
+// (512 pages), two B-tree levels. Index entries must be
 // added grouped by index in non-decreasing key order
 // (checked, fail closed). Parity oracle is real
 // sqlite3 in CI: it
@@ -25,8 +25,8 @@
 // (lib/storage/sqlite_test.nirmal). Spellings PROPOSED.
 ਮੋਡੀਊਲ ਐਸਕਿਊਲਾਈਟ;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_out: [ਪੂਰਨ੩੨; 262144];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cells: [ਪੂਰਨ੩੨; 131072];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_out: [ਪੂਰਨ੩੨; 2097152];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cells: [ਪੂਰਨ੩੨; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_schema: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_state: [ਪੂਰਨ੩੨; 16];
 // state: 0 tables 1 rows 2 cells_len 3 out_len
@@ -34,12 +34,12 @@
 // 7 schema_len 8 cur_rowid 9 reader varint len
 // 10 next_page 11 indexes 12 index_entries
 // 13 cur_is_index 14 icells_len 15 last_payload
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tname: [ਪੂਰਨ੩੨; 512];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tname_len: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tsql: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tsql_len: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_troot: [ਪੂਰਨ੩੨; 8];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_trows: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tname: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tname_len: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tsql: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tsql_len: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_troot: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_trows: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tlast: [ਪੂਰਨ੩੨; 8];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_rid: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_rtable: [ਪੂਰਨ੩੨; 2048];
@@ -57,18 +57,18 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_first: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_count: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_rpayload: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_icells: [ਪੂਰਨ੩੨; 65536];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ioff: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ilen: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iidx: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ipayload: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iname: [ਪੂਰਨ੩੨; 512];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iname_len: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_itbl: [ਪੂਰਨ੩੨; 512];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_itbl_len: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_isql: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_isql_len: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iroot: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_icells: [ਪੂਰਨ੩੨; 1048576];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ioff: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ilen: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iidx: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ipayload: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iname: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iname_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_itbl: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_itbl_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_isql: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_isql_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iroot: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_idiv: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ikey: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ikey_state: [ਪੂਰਨ੩੨; 4];
@@ -109,10 +109,10 @@
         i = i + 1;
     }
     i = 0;
-    ਜਦਤੱਕ i < 4 { sq_iroot[i] = 0; i = i + 1; }
+    ਜਦਤੱਕ i < 16 { sq_iroot[i] = 0; i = i + 1; }
 }
 ਜਨਤਕ ਕੰਮ add_table(name: ਲਿਖਤ, sql: ਲਿਖਤ) -> ਤਰਕ {
-    ਜੇ sq_state[0] >= 4 || ਲੰਬਾਈ(name) < 1 || ਲੰਬਾਈ(name) > 128
+    ਜੇ sq_state[0] >= 8 || ਲੰਬਾਈ(name) < 1 || ਲੰਬਾਈ(name) > 128
         || ਲੰਬਾਈ(sql) < 1 || ਲੰਬਾਈ(sql) > 512 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ t = sq_state[0];
     sq_tname_len[t] = ਲੰਬਾਈ(name);
@@ -175,6 +175,21 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਜਨਤਕ ਕੰਮ col_blob(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ sq_state[4] < 0 || sq_state[5] >= 12
+        || sq_state[6] + ਲੰਬਾਈ(s) > 32768 { ਵਾਪਸ ਝੂਠ; }
+    sq_ctype[sq_state[5]] = 3;
+    sq_ctoff[sq_state[5]] = sq_state[6];
+    sq_ctlen[sq_state[5]] = ਲੰਬਾਈ(s);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        sq_ctext[sq_state[6] + i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    sq_state[6] = sq_state[6] + ਲੰਬਾਈ(s);
+    sq_state[5] = sq_state[5] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
 // Text column made of count repeats of s (large TEXT
 // values for overflow-page snapshots without building
 // a giant literal). Total length bounded by the pool.
@@ -196,6 +211,34 @@
             i = i + 1;
         }
         r = r + 1;
+    }
+    sq_state[5] = sq_state[5] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Streaming TEXT column: begin, append bytes, end.
+// For generated JSON columns without building a string.
+ਜਨਤਕ ਕੰਮ col_text_begin() -> ਤਰਕ {
+    ਜੇ sq_state[4] < 0 || sq_state[5] >= 12 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    sq_ctype[sq_state[5]] = 2;
+    sq_ctoff[sq_state[5]] = sq_state[6];
+    sq_ctlen[sq_state[5]] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ col_byte(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ sq_state[4] < 0 || sq_state[5] >= 12
+        || b < 0 || b > 255
+        || sq_state[6] >= 32768 { ਵਾਪਸ ਝੂਠ; }
+    sq_ctext[sq_state[6]] = b;
+    sq_state[6] = sq_state[6] + 1;
+    sq_ctlen[sq_state[5]] = sq_ctlen[sq_state[5]] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ col_text_end() -> ਤਰਕ {
+    ਜੇ sq_state[4] < 0 || sq_state[5] >= 12 {
+        ਵਾਪਸ ਝੂਠ;
     }
     sq_state[5] = sq_state[5] + 1;
     ਵਾਪਸ ਸੱਚ;
@@ -234,6 +277,7 @@
 ਕੰਮ serial_type(c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ sq_ctype[c] == 0 { ਵਾਪਸ 0; }
     ਜੇ sq_ctype[c] == 2 { ਵਾਪਸ 13 + 2 * sq_ctlen[c]; }
+    ਜੇ sq_ctype[c] == 3 { ਵਾਪਸ 12 + 2 * sq_ctlen[c]; }
     ਰੱਖ v = sq_cint_signed[c];
     ਜੇ v >= -128 && v <= 127 { ਵਾਪਸ 1; }
     ਜੇ v >= -32768 && v <= 32767 { ਵਾਪਸ 2; }
@@ -313,7 +357,7 @@
                 i = i + 1;
             }
         }
-        ਜੇ sq_ctype[c] == 2 {
+        ਜੇ sq_ctype[c] == 2 || sq_ctype[c] == 3 {
             ਬਦਲ i = 0;
             ਜਦਤੱਕ i < sq_ctlen[c] {
                 pool_put(pool, p,
@@ -422,7 +466,7 @@
     ਜੇ sq_state[4] < 0 || sq_state[13] != 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ at = sq_state[2];
     ਰੱਖ n = encode_cell(0, at, sq_state[8]);
-    ਜੇ n < 0 || at + n > 131072 {
+    ਜੇ n < 0 || at + n > 1048576 {
         sq_state[4] = -1;
         sq_state[13] = 0;
         ਵਾਪਸ ਝੂਠ;
@@ -446,7 +490,7 @@
 // CREATE INDEX passes its sql text.
 ਜਨਤਕ ਕੰਮ add_index(name: ਲਿਖਤ, tbl_name: ਲਿਖਤ,
         sql: ਲਿਖਤ) -> ਤਰਕ {
-    ਜੇ sq_state[11] >= 4 || ਲੰਬਾਈ(name) < 1
+    ਜੇ sq_state[11] >= 16 || ਲੰਬਾਈ(name) < 1
         || ਲੰਬਾਈ(name) > 128 || ਲੰਬਾਈ(tbl_name) < 1
         || ਲੰਬਾਈ(tbl_name) > 128 || ਲੰਬਾਈ(sql) > 512 {
         ਵਾਪਸ ਝੂਠ;
@@ -476,7 +520,7 @@
 ਜਨਤਕ ਕੰਮ index_entry_begin(idx: ਪੂਰਨ੩੨,
         rowid: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ idx < 0 || idx >= sq_state[11] || rowid < 1
-        || sq_state[12] >= 2048 || sq_state[4] >= 0 {
+        || sq_state[12] >= 8192 || sq_state[4] >= 0 {
         ਵਾਪਸ ਝੂਠ;
     }
     sq_state[4] = idx;
@@ -501,10 +545,9 @@
             ਜੇ sq_cint_signed[0] < sq_ikey_state[2] {
                 ਵਾਪਸ ਝੂਠ;
             }
-            ਜੇ sq_cint_signed[0] == sq_ikey_state[2]
-                && rowid <= sq_ikey_state[3] {
-                ਵਾਪਸ ਝੂਠ;
-            }
+            // Equal first column: composite-key order
+            // is the caller's duty (checked by the
+            // sqlite3 oracle); rowid may descend.
         }
         ਜੇ sq_ctype[0] == 2 {
             ਬਦਲ cmp = 0;
@@ -527,14 +570,9 @@
                 }
             }
             ਜੇ cmp < 0 { ਵਾਪਸ ਝੂਠ; }
-            ਜੇ cmp == 0 && rowid <= sq_ikey_state[3] {
-                ਵਾਪਸ ਝੂਠ;
-            }
+            // Equal first column: see above.
         }
-        ਜੇ sq_ctype[0] == 0
-            && rowid <= sq_ikey_state[3] {
-            ਵਾਪਸ ਝੂਠ;
-        }
+        // NULL first column: see above.
     }
     sq_ikey_state[1] = sq_ctype[0];
     sq_ikey_state[3] = rowid;
@@ -562,7 +600,7 @@
     }
     ਰੱਖ at = sq_state[14];
     ਰੱਖ n = encode_index_cell(at, sq_state[8]);
-    ਜੇ n < 0 || at + n > 65536 {
+    ਜੇ n < 0 || at + n > 1048576 {
         sq_state[4] = -1;
         sq_state[13] = 0;
         ਵਾਪਸ ਝੂਠ;
@@ -616,7 +654,7 @@
     ਬਦਲ first_page = -1;
     ਬਦਲ prev_page = -1;
     ਜਦਤੱਕ remaining > 0 {
-        ਜੇ sq_state[10] > 64 { ਵਾਪਸ -1; }
+        ਜੇ sq_state[10] > 512 { ਵਾਪਸ -1; }
         ਰੱਖ page_no = sq_state[10];
         sq_state[10] = page_no + 1;
         ਜੇ first_page < 0 { first_page = page_no; }
@@ -699,7 +737,7 @@
             }
             seen = seen + 1;
         }
-        ਜੇ table < 0 {
+        ਜੇ table < 0 && r < count {
             take = 1;
             off = sq_leaf_first[r];
             len = sq_leaf_count[r];
@@ -891,7 +929,7 @@
     ਜੇ groups == 1 {
         sq_iroot[idx] = sq_state[10];
         sq_state[10] = sq_state[10] + 1;
-        ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
+        ਜੇ sq_state[10] > 513 { ਵਾਪਸ -3; }
         ਜੇ !write_index_leaf(sq_iroot[idx], idx, 0,
                 seen) {
             ਵਾਪਸ -3;
@@ -943,7 +981,7 @@
         ਜਦਤੱਕ g < groups {
             sq_leaf_page[g] = sq_state[10];
             sq_state[10] = sq_state[10] + 1;
-            ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
+            ਜੇ sq_state[10] > 513 { ਵਾਪਸ -3; }
             ਬਦਲ first = sq_leaf_first[g];
             ਬਦਲ count = sq_leaf_count[g];
             ਜੇ g > 0 {
@@ -1049,7 +1087,7 @@ sq_state[7] = 0;
         ਜੇ leaves == 1 {
             sq_troot[t] = sq_state[10];
             sq_state[10] = sq_state[10] + 1;
-            ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
+            ਜੇ sq_state[10] > 513 { ਵਾਪਸ -3; }
             ਜੇ !write_leaf(sq_troot[t], t, 0, in_leaf) {
                 ਵਾਪਸ -3;
             }
@@ -1060,7 +1098,7 @@ sq_state[7] = 0;
             ਜਦਤੱਕ l < leaves {
                 sq_leaf_page[l] = sq_state[10];
                 sq_state[10] = sq_state[10] + 1;
-                ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
+                ਜੇ sq_state[10] > 513 { ਵਾਪਸ -3; }
                 ਜੇ !write_leaf(sq_leaf_page[l], t,
                         sq_leaf_first[l],
                         sq_leaf_count[l]) {
@@ -1111,7 +1149,7 @@ sq_state[7] = 0;
 // structure and count rows per schema table.
 ਜਨਤਕ ਕੰਮ image_clear() { sq_state[3] = 0; }
 ਜਨਤਕ ਕੰਮ image_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ b < 0 || b > 255 || sq_state[3] >= 262144 {
+    ਜੇ b < 0 || b > 255 || sq_state[3] >= 2097152 {
         ਵਾਪਸ ਝੂਠ;
     }
     sq_out[sq_state[3]] = b;
@@ -1250,7 +1288,7 @@ sq_state[7] = 0;
     }
     ਜੇ img_be32_get(28) * 4096 != sq_state[3] { ਵਾਪਸ -4; }
     ਰੱਖ schema_rows = count_page(1, 0);
-    ਜੇ schema_rows < 0 || schema_rows > 8 { ਵਾਪਸ -5; }
+    ਜੇ schema_rows < 0 || schema_rows > 16 { ਵਾਪਸ -5; }
     // Parse schema records for root pages: cell payload
     // record columns type,name,tbl_name,rootpage,sql.
     ਬਦਲ c = 0;

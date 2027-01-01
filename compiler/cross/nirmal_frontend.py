@@ -597,7 +597,8 @@ def compile_sources(sources, export_map=None, require_mapped=False):
 # into the Android payload: mobile.nirmal (queue/lifecycle/sensor),
 # hello.nirmal (tap logic ported from hello_core.h) and
 # shell.nirmal (NativeActivity decisions ported from the C shells).
-# The glue (mobile/android/payload/payload_shell.c) declares these.
+# The Nirmal payload shell (mobile/android/arm64_activity.nirmal)
+# imports these from libnirmal_mobile.so.
 MOBILE_EXPORTS = {
     "ਮੋਬਾਈਲ::ਕਤਾਰਸਮਰੱਥਾ": "nirmal_mobile_queue_capacity",
     "ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ": "nirmal_mobile_event_count",

@@ -4,8 +4,9 @@
 // editorial draft data only, executable=false always, owner boli
 // verification untouched, .tsv data unchanged.
 //
-// Usage: npud SEED_TSV GLOSS_TSV SOURCES_JSON summary |
-//        lookup TEXT | export-jsonl
+// Usage: npud complete-sqlite-lookup DB TEXT |
+//        npud SEED_TSV GLOSS_TSV SOURCES_JSON summary |
+//        lookup TEXT | export-jsonl | audit-corpus CORPUS_TSV
 // Paths are explicit because hosted Nirmal has no __file__
 // directory facility and no text concatenation to join a
 // root directory with a file name; npud.py finds its own
@@ -16,8 +17,9 @@
 // stays empty on error, as with the Python traceback route).
 //
 // Stated divergences from npud.py:
-// - audit-corpus is not in this slice (corpus gap audit stays
-//   Python until its sorting/reporting moves; see ledger).
+// - audit-corpus: gap audit with sorted gaps/row ids/surfaces;
+//   punctuation stripping covers ASCII punctuation plus common
+//   Unicode punctuation blocks (corpus uses ? and ,).
 // - normalize: whitespace collapse + casefold for ASCII and
 //   Latin-1, Gurmukhi/Arabic bytes exact (NFC does not compose
 //   Gurmukhi nukta, verified against Python). General NFC
@@ -30,6 +32,11 @@
 //   report Zzzz exactly as Python's category check does.
 ਮੋਡੀਊਲ ਐਨਪੀਯੂਡੀ;
 ਵਰਤ ਸ਼ਾ੨੫੬;
+ਵਰਤ ਬਾਈਨਰੀ;
+ਵਰਤ ਐਸਕਿਊਲਾਈਟ;
+ਵਰਤ ਐਸਕਿਊਲਪੜ੍ਹੋ;
+ਵਰਤ ਜੇਸਨਡੋਮ;
+ਵਰਤ ਜੇਸਨਸੰਖੇਪ;
 
 // Entry fields: 6 per entry (head, roman, shah, pos, domain, en)
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖੇਤਰਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 2048];
@@ -45,15 +52,51 @@
 // 12 digest bytes per entry (sense id hex is first 24 chars)
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਾਰਮਬਫਰ: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੰਜੀਬਫਰ: [ਪੂਰਨ੩੨; 65536];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੰਜੀਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੰਜੀਲੰਬਾਈ: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੰਜੀਐਂਟਰੀ: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੰਜੀਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੰਜੀਲੰਬਾਈ: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੰਜੀਐਂਟਰੀ: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ exp_start: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ exp_len: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rev_start: [ਪੂਰਨ੩੨; 640];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rev_len: [ਪੂਰਨ੩੨; 640];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ comp_start: [ਪੂਰਨ੩੨; 1280];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ comp_len: [ਪੂਰਨ੩੨; 1280];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ext_state: [ਪੂਰਨ੩੨; 8];
+// ext_state: 0 expansion rows 1 review rows
+// 2 completion rows 3 review forms appended
+// 4 complete mode flag
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rform_entry: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rform_review: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ form_state: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ exp_audit_state: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sink_state: [ਪੂਰਨ੩੨; 4];
+// sink_state: 0 stdout 1 sqlite column, 1 error flag
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sum_state: [ਪੂਰਨ੩੨; 8];
+// sum_state: 0 headwords 1 glosses 2 arab 3 guru
+// 4 latn 5 distinct 6 ambiguous
+// exp_audit_state[4]: emit review observations
+// form_state: 0 source 0 seed 1 expansion 2 review
+// 1 start 2 len 3 script bit 4 kind 0 head 1 cand
+// 2 review form, 5 review row
 
+ਕੰਮ emit_text(t: ਲਿਖਤ) {
+    ਜੇ sink_state[0] == 0 {
+        ਲਿਖੋ(t);
+        ਵਾਪਸ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(t) {
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(ਬਾਈਟ(t, i)) {
+            sink_state[1] = 1;
+        }
+        i = i + 1;
+    }
+}
 ਕੰਮ num(n: ਪੂਰਨ੩੨) {
-    ਜੇ n < 0 { ਲਿਖੋ("-"); num(0 - n); ਵਾਪਸ; }
+    ਜੇ n < 0 { emit_text("-"); num(0 - n); ਵਾਪਸ; }
     ਜੇ n >= 10 { num(n / 10); }
     ਰੱਖ d = "0123456789";
-    ਲਿਖੋ(ਟੁਕੜਾ(d, n % 10, 1));
+    emit_text(ਟੁਕੜਾ(d, n % 10, 1));
 }
 // Decode one UTF-8 codepoint at byte i; sets ਗਿਣਤੀ[2]/[3].
 // Returns false on invalid/truncated sequences.
@@ -189,6 +232,9 @@
         ਜੇ lend > i && ਬਾਈਟ(s, i) != 35 {
             ਜੇ kind == 0 && rows >= 320 { ਵਾਪਸ ਝੂਠ; }
             ਜੇ kind == 1 && rows >= 128 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ kind == 2 && rows >= 64 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ kind == 3 && rows >= 128 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ kind == 4 && rows >= 256 { ਵਾਪਸ ਝੂਠ; }
             ਬਦਲ field = 0;
             ਬਦਲ fstart = i;
             ਬਦਲ j = i;
@@ -198,9 +244,22 @@
                     ਜੇ kind == 0 {
                         ਖੇਤਰਸ਼ੁਰੂ[rows * 6 + field] = fstart;
                         ਖੇਤਰਲੰਬਾਈ[rows * 6 + field] = j - fstart;
-                    } ਨਹੀਂਤਾਂ {
+                    }
+                    ਜੇ kind == 1 {
                         ਗਲੌਸਸ਼ੁਰੂ[rows * 3 + field] = fstart;
                         ਗਲੌਸਲੰਬਾਈ[rows * 3 + field] = j - fstart;
+                    }
+                    ਜੇ kind == 2 {
+                        exp_start[rows * 8 + field] = fstart;
+                        exp_len[rows * 8 + field] = j - fstart;
+                    }
+                    ਜੇ kind == 3 {
+                        rev_start[rows * 5 + field] = fstart;
+                        rev_len[rows * 5 + field] = j - fstart;
+                    }
+                    ਜੇ kind == 4 {
+                        comp_start[rows * 5 + field] = fstart;
+                        comp_len[rows * 5 + field] = j - fstart;
                     }
                     field = field + 1;
                     fstart = j + 1;
@@ -212,7 +271,8 @@
         }
         i = line_end + 1;
     }
-    ਗਿਣਤੀ[kind] = rows;
+    ਜੇ kind < 2 { ਗਿਣਤੀ[kind] = rows; }
+    ਜੇ kind >= 2 { ext_state[kind - 2] = rows; }
     ਵਾਪਸ ਸੱਚ;
 }
 ਕੰਮ fstart_of(entry: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
@@ -524,46 +584,48 @@
 }
 ਕੰਮ spaces(n: ਪੂਰਨ੩੨) {
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < n { ਲਿਖੋ(" "); i = i + 1; }
+    ਜਦਤੱਕ i < n { emit_text(" "); i = i + 1; }
 }
 ਕੰਮ json_string(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) {
-    ਲਿਖੋ("\"");
+    emit_text("\"");
     ਬਦਲ i = 0;
     ਬਦਲ run = 0;
     ਜਦਤੱਕ i < len {
         ਰੱਖ b = ਬਾਈਟ(s, start + i);
         ਜੇ b == 34 || b == 92 || b < 32 {
             ਜੇ i > run {
-                ਲਿਖੋ(ਟੁਕੜਾ(s, start + run, i - run));
+                emit_text(ਟੁਕੜਾ(s, start + run, i - run));
             }
-            ਜੇ b == 34 { ਲਿਖੋ("\\\""); }
-            ਨਹੀਂਤਾਂ ਜੇ b == 92 { ਲਿਖੋ("\\\\"); }
-            ਨਹੀਂਤਾਂ ਜੇ b == 8 { ਲਿਖੋ("\\b"); }
-            ਨਹੀਂਤਾਂ ਜੇ b == 9 { ਲਿਖੋ("\\t"); }
-            ਨਹੀਂਤਾਂ ਜੇ b == 10 { ਲਿਖੋ("\\n"); }
-            ਨਹੀਂਤਾਂ ਜੇ b == 12 { ਲਿਖੋ("\\f"); }
-            ਨਹੀਂਤਾਂ ਜੇ b == 13 { ਲਿਖੋ("\\r"); }
+            ਜੇ b == 34 { emit_text("\\\""); }
+            ਨਹੀਂਤਾਂ ਜੇ b == 92 { emit_text("\\\\"); }
+            ਨਹੀਂਤਾਂ ਜੇ b == 8 { emit_text("\\b"); }
+            ਨਹੀਂਤਾਂ ਜੇ b == 9 { emit_text("\\t"); }
+            ਨਹੀਂਤਾਂ ਜੇ b == 10 { emit_text("\\n"); }
+            ਨਹੀਂਤਾਂ ਜੇ b == 12 { emit_text("\\f"); }
+            ਨਹੀਂਤਾਂ ਜੇ b == 13 { emit_text("\\r"); }
             ਨਹੀਂਤਾਂ {
-                ਲਿਖੋ("\\u00");
+                emit_text("\\u00");
                 ਰੱਖ hex = "0123456789abcdef";
-                ਲਿਖੋ(ਟੁਕੜਾ(hex, b / 16, 1));
-                ਲਿਖੋ(ਟੁਕੜਾ(hex, b % 16, 1));
+                emit_text(ਟੁਕੜਾ(hex, b / 16, 1));
+                emit_text(ਟੁਕੜਾ(hex, b % 16, 1));
             }
             run = i + 1;
         }
         i = i + 1;
     }
-    ਜੇ len > run { ਲਿਖੋ(ਟੁਕੜਾ(s, start + run, len - run)); }
-    ਲਿਖੋ("\"");
+    ਜੇ len > run { emit_text(ਟੁਕੜਾ(s, start + run, len - run)); }
+    emit_text("\"");
 }
 ਕੰਮ key(name: ਲਿਖਤ, pretty: ਤਰਕ, indent: ਪੂਰਨ੩੨, first: ਤਰਕ) {
     ਜੇ !first {
-        ਜੇ pretty { ਲਿਖੋ(",\n"); spaces(indent); }
-        ਨਹੀਂਤਾਂ { ਲਿਖੋ(", "); }
+        ਜੇ pretty { emit_text(",\n"); spaces(indent); }
+        ਜੇ !pretty && ext_state[5] == 1 { emit_text(","); }
+        ਜੇ !pretty && ext_state[5] != 1 { emit_text(", "); }
     }
-    ਲਿਖੋ("\"");
-    ਲਿਖੋ(name);
-    ਲਿਖੋ("\": ");
+    emit_text("\"");
+    emit_text(name);
+    ਜੇ ext_state[5] == 1 && !pretty { emit_text("\":"); }
+    ਜੇ ext_state[5] != 1 || pretty { emit_text("\": "); }
 }
 ਕੰਮ script_name(bit: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
     ਜੇ bit == 1 { ਵਾਪਸ "Guru"; }
@@ -578,9 +640,9 @@
     ਰੱਖ flen = ਗਿਣਤੀ[5];
     ਰੱਖ bit = ਗਿਣਤੀ[6];
     ਜੇ pretty {
-        ਲਿਖੋ("{\n");
+        emit_text("{\n");
         spaces(indent + 2);
-    } ਨਹੀਂਤਾਂ { ਲਿਖੋ("{"); }
+    } ਨਹੀਂਤਾਂ { emit_text("{"); }
     key("kind", pretty, indent + 2, ਸੱਚ);
     ਜੇ idx == 0 { json_string("headword", 0, 8); }
     ਨਹੀਂਤਾਂ { json_string("editorial_candidate", 0, 19); }
@@ -589,38 +651,38 @@
     json_string(sn, 0, ਲੰਬਾਈ(sn));
     key("text", pretty, indent + 2, ਝੂਠ);
     json_string(seed, fstart, flen);
-    ਜੇ pretty { ਲਿਖੋ("\n"); spaces(indent); }
-    ਲਿਖੋ("}");
+    ਜੇ pretty { emit_text("\n"); spaces(indent); }
+    emit_text("}");
 }
 ਕੰਮ emit_entry(seed: ਲਿਖਤ, gloss: ਲਿਖਤ, entry: ਪੂਰਨ੩੨,
         pretty: ਤਰਕ, indent: ਪੂਰਨ੩੨) {
-    ਜੇ pretty { ਲਿਖੋ("{\n"); spaces(indent + 2); }
-    ਨਹੀਂਤਾਂ { ਲਿਖੋ("{"); }
+    ਜੇ pretty { emit_text("{\n"); spaces(indent + 2); }
+    ਨਹੀਂਤਾਂ { emit_text("{"); }
     key("domain", pretty, indent + 2, ਸੱਚ);
     json_string(seed, fstart_of(entry, 4), flen_of(entry, 4));
     key("executable", pretty, indent + 2, ਝੂਠ);
-    ਲਿਖੋ("false");
+    emit_text("false");
     key("forms", pretty, indent + 2, ਝੂਠ);
     ਰੱਖ total = form_count(seed, entry);
-    ਜੇ pretty { ਲਿਖੋ("[\n"); }
-    ਨਹੀਂਤਾਂ { ਲਿਖੋ("["); }
+    ਜੇ pretty { emit_text("[\n"); }
+    ਨਹੀਂਤਾਂ { emit_text("["); }
     ਬਦਲ f = 0;
     ਜਦਤੱਕ f < total {
         ਜੇ f > 0 {
-            ਜੇ pretty { ਲਿਖੋ(",\n"); }
-            ਨਹੀਂਤਾਂ { ਲਿਖੋ(", "); }
+            ਜੇ pretty { emit_text(",\n"); }
+            ਨਹੀਂਤਾਂ { emit_text(", "); }
         }
         ਜੇ pretty { spaces(indent + 4); }
         emit_form(seed, entry, f, pretty, indent + 4);
         f = f + 1;
     }
-    ਜੇ pretty { ਲਿਖੋ("\n"); spaces(indent + 2); }
-    ਲਿਖੋ("]");
+    ਜੇ pretty { emit_text("\n"); spaces(indent + 2); }
+    emit_text("]");
     key("gloss_en", pretty, indent + 2, ਝੂਠ);
     json_string(seed, fstart_of(entry, 5), flen_of(entry, 5));
     key("gloss_pa", pretty, indent + 2, ਝੂਠ);
     ਰੱਖ gr = gloss_row(seed, gloss, entry);
-    ਜੇ gr < 0 { ਲਿਖੋ("null"); }
+    ਜੇ gr < 0 { emit_text("null"); }
     ਨਹੀਂਤਾਂ {
         json_string(gloss, ਗਲੌਸਸ਼ੁਰੂ[gr * 3 + 2],
             ਗਲੌਸਲੰਬਾਈ[gr * 3 + 2]);
@@ -628,34 +690,34 @@
     key("headword", pretty, indent + 2, ਝੂਠ);
     json_string(seed, fstart_of(entry, 0), flen_of(entry, 0));
     key("id", pretty, indent + 2, ਝੂਠ);
-    ਲਿਖੋ("\"npud-");
+    emit_text("\"npud-");
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 12 {
         ਰੱਖ hex = "0123456789abcdef";
         ਰੱਖ b = ਆਈਡੀ[entry * 12 + i];
-        ਲਿਖੋ(ਟੁਕੜਾ(hex, b / 16, 1));
-        ਲਿਖੋ(ਟੁਕੜਾ(hex, b % 16, 1));
+        emit_text(ਟੁਕੜਾ(hex, b / 16, 1));
+        emit_text(ਟੁਕੜਾ(hex, b % 16, 1));
         i = i + 1;
     }
-    ਲਿਖੋ("\"");
+    emit_text("\"");
     key("language_code", pretty, indent + 2, ਝੂਠ);
     json_string("pa", 0, 2);
     key("lemma", pretty, indent + 2, ਝੂਠ);
     json_string(seed, fstart_of(entry, 0), flen_of(entry, 0));
     key("locator", pretty, indent + 2, ਝੂਠ);
-    ਲਿਖੋ("\"seed:");
+    emit_text("\"seed:");
     num(entry + 1);
-    ਲਿਖੋ("\"");
+    emit_text("\"");
     key("pos", pretty, indent + 2, ਝੂਠ);
     json_string(seed, fstart_of(entry, 3), flen_of(entry, 3));
     key("regional_labels", pretty, indent + 2, ਝੂਠ);
-    ਲਿਖੋ("[]");
+    emit_text("[]");
     key("review_status", pretty, indent + 2, ਝੂਠ);
     json_string("editorial_draft", 0, 15);
     key("source_id", pretty, indent + 2, ਝੂਠ);
     json_string("npud_seed", 0, 9);
-    ਜੇ pretty { ਲਿਖੋ("\n"); spaces(indent); }
-    ਲਿਖੋ("}");
+    ਜੇ pretty { emit_text("\n"); spaces(indent); }
+    emit_text("}");
 }
 ਕੰਮ summary(seed: ਲਿਖਤ, gloss: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਬਦਲ headwords = 0;
@@ -726,32 +788,32 @@
         }
         k = k + 1;
     }
-    ਲਿਖੋ("{\n  \"alias_links\": ");
+    emit_text("{\n  \"alias_links\": ");
     num(latn + arab);
-    ਲਿਖੋ(",\n  \"alias_scripts\": {");
+    emit_text(",\n  \"alias_scripts\": {");
     ਜੇ arab > 0 {
-        ਲਿਖੋ("\n    \"Arab\": ");
+        emit_text("\n    \"Arab\": ");
         num(arab);
     }
     ਜੇ latn > 0 {
-        ਜੇ arab > 0 { ਲਿਖੋ(","); }
-        ਲਿਖੋ("\n    \"Latn\": ");
+        ਜੇ arab > 0 { emit_text(","); }
+        emit_text("\n    \"Latn\": ");
         num(latn);
     }
-    ਜੇ arab > 0 || latn > 0 { ਲਿਖੋ("\n  "); }
-    ਲਿਖੋ("},\n  \"ambiguous_lookup_keys\": ");
+    ਜੇ arab > 0 || latn > 0 { emit_text("\n  "); }
+    emit_text("},\n  \"ambiguous_lookup_keys\": ");
     num(ambiguous);
-    ਲਿਖੋ(",\n  \"approved_entries\": 0,\n");
-    ਲਿਖੋ("  \"executable_entries\": 0,\n");
-    ਲਿਖੋ("  \"external_records\": 0,\n  \"headwords\": ");
+    emit_text(",\n  \"approved_entries\": 0,\n");
+    emit_text("  \"executable_entries\": 0,\n");
+    emit_text("  \"external_records\": 0,\n  \"headwords\": ");
     num(headwords);
-    ਲਿਖੋ(",\n  \"normalized_lookup_keys\": ");
+    emit_text(",\n  \"normalized_lookup_keys\": ");
     num(distinct);
-    ਲਿਖੋ(",\n  \"punjabi_glosses\": ");
+    emit_text(",\n  \"punjabi_glosses\": ");
     num(glosses);
-    ਲਿਖੋ(",\n  \"schema_version\": 1,\n  \"senses\": ");
+    emit_text(",\n  \"schema_version\": 1,\n  \"senses\": ");
     num(ਗਿਣਤੀ[0]);
-    ਲਿਖੋ("\n}\n");
+    emit_text("\n}\n");
     ਵਾਪਸ 0;
 }
 ਕੰਮ key_eq(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -786,37 +848,37 @@
             f = f + 1;
         }
         ਜੇ matches > 0 {
-            ਜੇ printed == 0 { ਲਿਖੋ("[\n"); }
-            ਨਹੀਂਤਾਂ { ਲਿਖੋ(",\n"); }
+            ਜੇ printed == 0 { emit_text("[\n"); }
+            ਨਹੀਂਤਾਂ { emit_text(",\n"); }
             spaces(2);
-            ਲਿਖੋ("{\n");
+            emit_text("{\n");
             spaces(4);
             key("entry", ਸੱਚ, 4, ਸੱਚ);
             emit_entry(seed, gloss, e, ਸੱਚ, 4);
             key("matched_forms", ਸੱਚ, 4, ਝੂਠ);
-            ਲਿਖੋ("[\n");
+            emit_text("[\n");
             ਬਦਲ shown = 0;
             f = 0;
             ਜਦਤੱਕ f < total {
                 ਜੇ form_matches(seed, e, f, qlen) {
-                    ਜੇ shown > 0 { ਲਿਖੋ(",\n"); }
+                    ਜੇ shown > 0 { emit_text(",\n"); }
                     spaces(6);
                     emit_form(seed, e, f, ਸੱਚ, 6);
                     shown = shown + 1;
                 }
                 f = f + 1;
             }
-            ਲਿਖੋ("\n");
+            emit_text("\n");
             spaces(4);
-            ਲਿਖੋ("]\n");
+            emit_text("]\n");
             spaces(2);
-            ਲਿਖੋ("}");
+            emit_text("}");
             printed = printed + 1;
         }
         e = e + 1;
     }
-    ਜੇ printed == 0 { ਲਿਖੋ("[]\n"); }
-    ਨਹੀਂਤਾਂ { ਲਿਖੋ("\n]\n"); }
+    ਜੇ printed == 0 { emit_text("[]\n"); }
+    ਨਹੀਂਤਾਂ { emit_text("\n]\n"); }
     ਵਾਪਸ 0;
 }
 ਕੰਮ form_matches(seed: ਲਿਖਤ, entry: ਪੂਰਨ੩੨, idx: ਪੂਰਨ੩੨,
@@ -832,45 +894,4354 @@
     }
     ਵਾਪਸ ਸੱਚ;
 }
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gap_field: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gap_start: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gap_len: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gap_count: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gap_pool: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gap_rows: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gap_row_gap: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ surf_gap: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ surf_start: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ surf_len: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ surf_pool: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ audit_state: [ਪੂਰਨ੩੨; 16];
+// audit_state: 0 keys 1 gaps 2 gap pool 3 row entries
+// 4 surfaces 5 surf pool 6 rows 7 raw tokens
+// 8 corrected tokens 9 raw matched 10 corrected matched
+ਕੰਮ build_keys(seed: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ keys = 0;
+    ਬਦਲ pool = 0;
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < ਗਿਣਤੀ[0] {
+        ਰੱਖ total = form_count(seed, e);
+        ਬਦਲ f = 0;
+        ਜਦਤੱਕ f < total {
+            ਰੱਖ form_ok = form_at(seed, e, f);
+            ਜੇ !form_ok { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ nlen = normalize(seed, ਗਿਣਤੀ[4], ਗਿਣਤੀ[5]);
+            ਜੇ nlen <= 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ keys >= 1024 || pool + nlen > 65000 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ਕੁੰਜੀਸ਼ੁਰੂ[keys] = pool;
+            ਕੁੰਜੀਲੰਬਾਈ[keys] = nlen;
+            ਕੁੰਜੀਐਂਟਰੀ[keys] = e;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < nlen {
+                ਕੁੰਜੀਬਫਰ[pool + i] = ਨਾਰਮਬਫਰ[i];
+                i = i + 1;
+            }
+            pool = pool + nlen;
+            keys = keys + 1;
+            f = f + 1;
+        }
+        e = e + 1;
+    }
+    audit_state[0] = keys;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ norm_in_keys(nlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < audit_state[0] {
+        ਜੇ ਕੁੰਜੀਲੰਬਾਈ[k] == nlen {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < nlen {
+                ਜੇ ਕੁੰਜੀਬਫਰ[ਕੁੰਜੀਸ਼ੁਰੂ[k] + i] !=
+                    ਨਾਰਮਬਫਰ[i] { same = ਝੂਠ; }
+                i = i + 1;
+            }
+            ਜੇ same { ਵਾਪਸ ਸੱਚ; }
+        }
+        k = k + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ is_punct(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ (cp >= 33 && cp <= 47) || (cp >= 58 && cp <= 64) ||
+        (cp >= 91 && cp <= 96) || (cp >= 123 && cp <= 126) ||
+        cp == 161 || cp == 171 || cp == 187 || cp == 191 ||
+        (cp >= 8208 && cp <= 8231) ||
+        (cp >= 8240 && cp <= 8259) ||
+        (cp >= 12289 && cp <= 12305) ||
+        (cp >= 65281 && cp <= 65374) {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ gap_find(field: ਪੂਰਨ੩੨, nlen: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ g = 0;
+    ਜਦਤੱਕ g < audit_state[1] {
+        ਜੇ gap_field[g] == field && gap_len[g] == nlen {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < nlen {
+                ਜੇ gap_pool[gap_start[g] + i] !=
+                    ਨਾਰਮਬਫਰ[i] { same = ਝੂਠ; }
+                i = i + 1;
+            }
+            ਜੇ same { ਵਾਪਸ g; }
+        }
+        g = g + 1;
+    }
+    ਜੇ audit_state[1] >= 512 ||
+        audit_state[2] + nlen > 65536 { ਵਾਪਸ -1; }
+    ਰੱਖ at = audit_state[1];
+    gap_field[at] = field;
+    gap_start[at] = audit_state[2];
+    gap_len[at] = nlen;
+    gap_count[at] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < nlen {
+        gap_pool[audit_state[2] + i] = ਨਾਰਮਬਫਰ[i];
+        i = i + 1;
+    }
+    audit_state[2] = audit_state[2] + nlen;
+    audit_state[1] = at + 1;
+    ਵਾਪਸ at;
+}
+ਕੰਮ gap_add_row(g: ਪੂਰਨ੩੨, row_id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < audit_state[3] {
+        ਜੇ gap_row_gap[i] == g && gap_rows[i] == row_id {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਜੇ audit_state[3] >= 65536 { ਵਾਪਸ ਝੂਠ; }
+    gap_row_gap[audit_state[3]] = g;
+    gap_rows[audit_state[3]] = row_id;
+    audit_state[3] = audit_state[3] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ gap_add_surface(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < audit_state[4] {
+        ਜੇ surf_gap[i] == g && surf_len[i] == len {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < len {
+                ਜੇ surf_pool[surf_start[i] + j] !=
+                    ਬਾਈਟ(corpus, start + j) {
+                    same = ਝੂਠ;
+                }
+                j = j + 1;
+            }
+            ਜੇ same { ਵਾਪਸ ਸੱਚ; }
+        }
+        i = i + 1;
+    }
+    ਜੇ audit_state[4] >= 4096 ||
+        audit_state[5] + len > 65536 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ at = audit_state[4];
+    surf_gap[at] = g;
+    surf_start[at] = audit_state[5];
+    surf_len[at] = len;
+    i = 0;
+    ਜਦਤੱਕ i < len {
+        surf_pool[audit_state[5] + i] =
+            ਬਾਈਟ(corpus, start + i);
+        i = i + 1;
+    }
+    audit_state[5] = audit_state[5] + len;
+    audit_state[4] = at + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ audit_token_inner(corpus: ਲਿਖਤ, tstart: ਪੂਰਨ੩੨,
+        tend: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨,
+        row_id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ lead = tstart;
+    ਬਦਲ have_token = 0;
+    ਜਦਤੱਕ lead < tend && have_token == 0 {
+        ਰੱਖ ok_lead = decode(corpus, lead);
+        ਜੇ !ok_lead { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ is_p = is_punct(ਗਿਣਤੀ[2]);
+        ਜੇ is_p { lead = lead + ਗਿਣਤੀ[3]; }
+        ਜੇ !is_p { have_token = 1; }
+    }
+    ਜੇ have_token == 0 { ਵਾਪਸ ਸੱਚ; }
+    // Strip trailing punctuation codepoints.
+    ਰੱਖ tok_start = lead;
+    ਬਦਲ last_start = tok_start;
+    ਬਦਲ last_end = tok_start;
+    ਬਦਲ scan = tok_start;
+    ਜਦਤੱਕ scan < tend {
+        ਰੱਖ ok = decode(corpus, scan);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !is_punct(ਗਿਣਤੀ[2]) {
+            last_start = scan;
+            last_end = scan + ਗਿਣਤੀ[3];
+        }
+        scan = scan + ਗਿਣਤੀ[3];
+    }
+    ਰੱਖ tlen = last_end - tok_start;
+    ਜੇ tlen <= 0 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ field == 0 {
+        audit_state[7] = audit_state[7] + 1;
+    } ਨਹੀਂਤਾਂ {
+        audit_state[8] = audit_state[8] + 1;
+    }
+    ਰੱਖ nlen = normalize(corpus, tok_start, tlen);
+    ਜੇ nlen < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ norm_in_keys(nlen) {
+        ਜੇ field == 0 {
+            audit_state[9] = audit_state[9] + 1;
+        } ਨਹੀਂਤਾਂ {
+            audit_state[10] = audit_state[10] + 1;
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਰੱਖ g = gap_find(field, nlen);
+    ਜੇ g < 0 { ਵਾਪਸ ਝੂਠ; }
+    gap_count[g] = gap_count[g] + 1;
+    ਰੱਖ row_ok = gap_add_row(g, row_id);
+    ਜੇ !row_ok { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ gap_add_surface(corpus, tok_start, tlen, g);
+}
+ਕੰਮ audit_field(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨,
+        row_id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = start;
+    ਰੱਖ end = start + len;
+    ਜਦਤੱਕ i < end {
+        ਰੱਖ ok = decode(corpus, i);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ space = is_space(ਗਿਣਤੀ[2]);
+        ਜੇ space { i = i + ਗਿਣਤੀ[3]; }
+        ਜੇ !space {
+            ਰੱਖ tstart = i;
+            ਬਦਲ stopped = 0;
+            ਜਦਤੱਕ i < end && stopped == 0 {
+                ਰੱਖ ok2 = decode(corpus, i);
+                ਜੇ !ok2 { ਵਾਪਸ ਝੂਠ; }
+                ਰੱਖ space2 = is_space(ਗਿਣਤੀ[2]);
+                ਜੇ space2 { stopped = 1; }
+                ਜੇ !space2 { i = i + ਗਿਣਤੀ[3]; }
+            }
+            ਰੱਖ tok_ok = audit_token_inner(corpus,
+                tstart, i, field, row_id);
+            ਜੇ !tok_ok { ਵਾਪਸ ਝੂਠ; }
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ parse_int(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ value = 0;
+    ਬਦਲ i = 0;
+    ਜੇ len <= 0 { ਵਾਪਸ -1; }
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b = ਬਾਈਟ(s, start + i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -1; }
+        value = value * 10 + (b - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ value;
+}
+ਕੰਮ field_eq(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨,
+        name: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ slice_eq(s, start, len, name, 0, ਲੰਬਾਈ(name));
+}
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ col_start: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ col_len: [ਪੂਰਨ੩੨; 64];
+ਕੰਮ split_tabs(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ count = 0;
+    ਬਦਲ col = start;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i <= len {
+        ਜੇ i == len || ਬਾਈਟ(s, start + i) == 9 {
+            ਜੇ count >= 64 { ਵਾਪਸ -1; }
+            col_start[count] = col;
+            col_len[count] = start + i - col;
+            count = count + 1;
+            col = start + i + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ count;
+}
+ਕੰਮ pool_json_string(pool_kind: ਪੂਰਨ੩੨, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) {
+    emit_text("\"");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ b = 0;
+        ਜੇ pool_kind == 0 { b = gap_pool[start + i]; }
+        ਜੇ pool_kind == 1 { b = surf_pool[start + i]; }
+        ਜੇ pool_kind == 2 { b = sgap_pool[start + i]; }
+        ਜੇ pool_kind == 3 { b = ssurf_pool[start + i]; }
+        ਜੇ b == 34 { emit_text("\\\""); }
+        ਜੇ b == 92 { emit_text("\\\\"); }
+        ਜੇ b < 32 {
+            emit_text("\\u00");
+            ਰੱਖ hex = "0123456789abcdef";
+            emit_text(ਟੁਕੜਾ(hex, b / 16, 1));
+            emit_text(ਟੁਕੜਾ(hex, b % 16, 1));
+        }
+        ਜੇ b >= 32 && b != 34 && b != 92 {
+            emit_byte_value(b);
+        }
+        i = i + 1;
+    }
+    emit_text("\"");
+}
+ਕੰਮ emit_byte_value(b: ਪੂਰਨ੩੨) {
+    ਜੇ sink_state[0] == 1 {
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(b) {
+            sink_state[1] = 1;
+        }
+        ਵਾਪਸ;
+    }
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b);
+    emit_text(ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ());
+}
+ਕੰਮ gap_cmp(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Field order: corrected_surface (1) before
+    // raw_original (0) alphabetically.
+    ਬਦਲ fa = 1;
+    ਬਦਲ fb = 1;
+    ਜੇ gap_field[a] == 1 { fa = 0; }
+    ਜੇ gap_field[b] == 1 { fb = 0; }
+    ਜੇ fa != fb { ਵਾਪਸ fa - fb; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < gap_len[a] && i < gap_len[b] {
+        ਰੱਖ ba = gap_pool[gap_start[a] + i];
+        ਰੱਖ bb = gap_pool[gap_start[b] + i];
+        ਜੇ ba != bb { ਵਾਪਸ ba - bb; }
+        i = i + 1;
+    }
+    ਵਾਪਸ gap_len[a] - gap_len[b];
+}
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gap_order: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ surf_order: [ਪੂਰਨ੩੨; 4096];
+ਕੰਮ surf_cmp(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < surf_len[a] && i < surf_len[b] {
+        ਰੱਖ ba = surf_pool[surf_start[a] + i];
+        ਰੱਖ bb = surf_pool[surf_start[b] + i];
+        ਜੇ ba != bb { ਵਾਪਸ ba - bb; }
+        i = i + 1;
+    }
+    ਵਾਪਸ surf_len[a] - surf_len[b];
+}
+ਕੰਮ audit_emit() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < audit_state[1] {
+        gap_order[i] = i;
+        i = i + 1;
+    }
+    // Insertion sort gaps.
+    i = 1;
+    ਜਦਤੱਕ i < audit_state[1] {
+        ਰੱਖ cur = gap_order[i];
+        ਬਦਲ j = i - 1;
+        ਜਦਤੱਕ j >= 0 && gap_cmp(gap_order[j], cur) > 0 {
+            gap_order[j + 1] = gap_order[j];
+            j = j - 1;
+        }
+        gap_order[j + 1] = cur;
+        i = i + 1;
+    }
+    ਬਦਲ raw_gaps = 0;
+    ਬਦਲ corr_gaps = 0;
+    i = 0;
+    ਜਦਤੱਕ i < audit_state[1] {
+        ਜੇ gap_field[i] == 0 {
+            raw_gaps = raw_gaps + 1;
+        } ਨਹੀਂਤਾਂ { corr_gaps = corr_gaps + 1; }
+        i = i + 1;
+    }
+    emit_text("{\n  \"counts\": {\n");
+    emit_text("    \"corrected_surface_tokens\": ");
+    num(audit_state[8]);
+    emit_text(",\n    \"raw_original_tokens\": ");
+    num(audit_state[7]);
+    emit_text(",\n    \"rows\": ");
+    num(audit_state[6]);
+    emit_text("\n  },\n  \"gaps\": [");
+    i = 0;
+    ਜਦਤੱਕ i < audit_state[1] {
+        ਰੱਖ g = gap_order[i];
+        ਜੇ i > 0 { emit_text(","); }
+        emit_text("\n    {\n      \"field\": ");
+        ਜੇ gap_field[g] == 0 {
+            emit_text("\"raw_original\"");
+        } ਨਹੀਂਤਾਂ {
+            emit_text("\"corrected_surface\"");
+        }
+        emit_text(",\n      \"normalized\": ");
+        pool_json_string(0, gap_start[g], gap_len[g]);
+        emit_text(",\n      \"observed_surfaces\": [");
+        // Collect + sort surfaces for this gap.
+        ਬਦਲ scount = 0;
+        ਬਦਲ q = 0;
+        ਜਦਤੱਕ q < audit_state[4] {
+            ਜੇ surf_gap[q] == g {
+                surf_order[scount] = q;
+                scount = scount + 1;
+            }
+            q = q + 1;
+        }
+        ਬਦਲ a = 1;
+        ਜਦਤੱਕ a < scount {
+            ਰੱਖ cur = surf_order[a];
+            ਬਦਲ b = a - 1;
+            ਜਦਤੱਕ b >= 0 &&
+                surf_cmp(surf_order[b], cur) > 0 {
+                surf_order[b + 1] = surf_order[b];
+                b = b - 1;
+            }
+            surf_order[b + 1] = cur;
+            a = a + 1;
+        }
+        q = 0;
+        ਜਦਤੱਕ q < scount {
+            ਜੇ q > 0 { emit_text(","); }
+            emit_text("\n        ");
+            pool_json_string(1,
+                surf_start[surf_order[q]],
+                surf_len[surf_order[q]]);
+            q = q + 1;
+        }
+        ਜੇ scount > 0 { emit_text("\n      "); }
+        emit_text("],\n      \"occurrences\": ");
+        num(gap_count[g]);
+        emit_text(",\n      \"row_ids\": [");
+        ਬਦਲ shown = 0;
+        q = 0;
+        ਜਦਤੱਕ q < audit_state[3] {
+            ਜੇ gap_row_gap[q] == g {
+                ਜੇ shown > 0 { emit_text(","); }
+                emit_text("\n        ");
+                num(gap_rows[q]);
+                shown = shown + 1;
+            }
+            q = q + 1;
+        }
+        ਜੇ shown > 0 { emit_text("\n      "); }
+        emit_text("]\n    }");
+        i = i + 1;
+    }
+    ਜੇ audit_state[1] > 0 { emit_text("\n  "); }
+    emit_text("],\n  \"matched_exact_token_occurrences\": {\n");
+    emit_text("    \"corrected_surface\": ");
+    num(audit_state[10]);
+    emit_text(",\n    \"raw_original\": ");
+    num(audit_state[9]);
+    emit_text("\n  },\n  \"status\": \"editorial_review_only\",\n");
+    emit_text("  \"unmatched_key_count_by_field\": ");
+    ਜੇ corr_gaps == 0 && raw_gaps == 0 {
+        emit_text("{}\n}\n");
+    }
+    ਜੇ corr_gaps > 0 || raw_gaps > 0 {
+        emit_text("{\n");
+        ਜੇ corr_gaps > 0 {
+            emit_text("    \"corrected_surface\": ");
+            num(corr_gaps);
+            ਜੇ raw_gaps > 0 { emit_text(","); }
+            emit_text("\n");
+        }
+        ਜੇ raw_gaps > 0 {
+            emit_text("    \"raw_original\": ");
+            num(raw_gaps);
+            emit_text("\n");
+        }
+        emit_text("  }\n}\n");
+    }
+}
+ਕੰਮ audit_run(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ, corpus: ਲਿਖਤ,
+        mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        audit_state[i] = 0;
+        i = i + 1;
+    }
+    ਬਦਲ keys_ok = ਝੂਠ;
+    ਜੇ mode == 0 { keys_ok = build_keys(seed); }
+    ਜੇ mode != 0 {
+        keys_ok = build_keys_all(seed, expansion,
+            review);
+    }
+    ਜੇ !keys_ok { ਵਾਪਸ 1; }
+    ਬਦਲ header_cols = -1;
+    ਬਦਲ idx_number = -1;
+    ਬਦਲ idx_raw = -1;
+    ਬਦਲ idx_corr = -1;
+    ਬਦਲ idx_runtime = -1;
+    ਬਦਲ pos = 0;
+    ਰੱਖ total = ਲੰਬਾਈ(corpus);
+    ਜਦਤੱਕ pos < total {
+        ਬਦਲ line_end = pos;
+        ਜਦਤੱਕ line_end < total &&
+            ਬਾਈਟ(corpus, line_end) != 10 {
+            line_end = line_end + 1;
+        }
+        ਬਦਲ line_len = line_end - pos;
+        ਜੇ line_len > 0 &&
+            ਬਾਈਟ(corpus, pos + line_len - 1) == 13 {
+            line_len = line_len - 1;
+        }
+        ਜੇ line_len > 0 && ਬਾਈਟ(corpus, pos) == 35 {
+            // comment line
+        } ਨਹੀਂਤਾਂ ਜੇ header_cols < 0 {
+            header_cols = split_tabs(corpus, pos, line_len);
+            ਜੇ header_cols <= 0 { ਵਾਪਸ 1; }
+            ਬਦਲ c = 0;
+            ਜਦਤੱਕ c < header_cols {
+                ਜੇ field_eq(corpus, col_start[c],
+                        col_len[c], "number") {
+                    idx_number = c;
+                }
+                ਜੇ field_eq(corpus, col_start[c],
+                        col_len[c], "raw_original") {
+                    idx_raw = c;
+                }
+                ਜੇ field_eq(corpus, col_start[c],
+                        col_len[c], "corrected_surface") {
+                    idx_corr = c;
+                }
+                ਜੇ field_eq(corpus, col_start[c],
+                        col_len[c], "runtime_executable") {
+                    idx_runtime = c;
+                }
+                c = c + 1;
+            }
+            ਜੇ idx_number < 0 || idx_raw < 0 ||
+                idx_corr < 0 || idx_runtime < 0 {
+                ਵਾਪਸ 1;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ cols = split_tabs(corpus, pos, line_len);
+            ਜੇ cols != header_cols { ਵਾਪਸ 1; }
+            ਜੇ !field_eq(corpus, col_start[idx_runtime],
+                    col_len[idx_runtime], "false") {
+                ਵਾਪਸ 1;
+            }
+            ਰੱਖ row_id = parse_int(corpus,
+                col_start[idx_number],
+                col_len[idx_number]);
+            ਜੇ row_id < 0 { ਵਾਪਸ 1; }
+            audit_state[6] = audit_state[6] + 1;
+            // Save column slices: split_tabs arrays are
+            // overwritten by nested calls? audit_field
+            // does not split, so slices stay valid.
+            ਰੱਖ raw_start = col_start[idx_raw];
+            ਰੱਖ raw_len = col_len[idx_raw];
+            ਰੱਖ corr_start = col_start[idx_corr];
+            ਰੱਖ corr_len = col_len[idx_corr];
+            ਰੱਖ ok_raw = audit_field(corpus, raw_start,
+                raw_len, 0, row_id);
+            ਜੇ !ok_raw { ਵਾਪਸ 1; }
+            ਰੱਖ ok_corr = audit_field(corpus, corr_start,
+                corr_len, 1, row_id);
+            ਜੇ !ok_corr { ਵਾਪਸ 1; }
+        }
+        pos = line_end + 1;
+    }
+    ਜੇ header_cols < 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ audit_corpus(seed: ਲਿਖਤ, corpus: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ rc = audit_run(seed, "x", "x", corpus, 0);
+    ਜੇ rc != 0 { ਵਾਪਸ rc; }
+    audit_emit();
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ exp_fstart(row: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ exp_start[row * 8 + field];
+}
+ਕੰਮ exp_flen(row: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ exp_len[row * 8 + field];
+}
+ਕੰਮ entry_head_start(entry: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ entry < 279 { ਵਾਪਸ fstart_of(entry, 0); }
+    ਵਾਪਸ exp_fstart(entry - 279, 1);
+}
+ਕੰਮ entry_head_len(entry: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ entry < 279 { ਵਾਪਸ flen_of(entry, 0); }
+    ਵਾਪਸ exp_flen(entry - 279, 1);
+}
+ਕੰਮ entry_field_start(entry: ਪੂਰਨ੩੨,
+        which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // which: 0 pos 1 domain 2 gloss_en
+    ਜੇ entry < 279 {
+        ਜੇ which == 0 { ਵਾਪਸ fstart_of(entry, 3); }
+        ਜੇ which == 1 { ਵਾਪਸ fstart_of(entry, 4); }
+        ਵਾਪਸ fstart_of(entry, 5);
+    }
+    ਜੇ which == 0 { ਵਾਪਸ exp_fstart(entry - 279, 4); }
+    ਜੇ which == 1 { ਵਾਪਸ exp_fstart(entry - 279, 5); }
+    ਵਾਪਸ exp_fstart(entry - 279, 6);
+}
+ਕੰਮ entry_field_len(entry: ਪੂਰਨ੩੨,
+        which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ entry < 279 {
+        ਜੇ which == 0 { ਵਾਪਸ flen_of(entry, 3); }
+        ਜੇ which == 1 { ਵਾਪਸ flen_of(entry, 4); }
+        ਵਾਪਸ flen_of(entry, 5);
+    }
+    ਜੇ which == 0 { ਵਾਪਸ exp_flen(entry - 279, 4); }
+    ਜੇ which == 1 { ਵਾਪਸ exp_flen(entry - 279, 5); }
+    ਵਾਪਸ exp_flen(entry - 279, 6);
+}
+ਕੰਮ entry_text(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        entry: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ entry < 279 { ਵਾਪਸ seed; }
+    ਵਾਪਸ expansion;
+}
+ਕੰਮ locator_entry(expansion: ਲਿਖਤ, review: ਲਿਖਤ,
+        start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ len > 5 && slice_eq(review, start, 5,
+            "seed:", 0, 5) {
+        ਰੱਖ n = parse_int(review, start + 5, len - 5);
+        ਜੇ n >= 1 && n <= 279 { ਵਾਪਸ n - 1; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ len > 4 && slice_eq(review, start, 4,
+            "ext:", 0, 4) {
+        ਬਦਲ r = 0;
+        ਜਦਤੱਕ r < ext_state[0] {
+            ਜੇ slice_eq(review, start + 4, len - 4,
+                    expansion, exp_fstart(r, 0),
+                    exp_flen(r, 0)) {
+                ਵਾਪਸ 279 + r;
+            }
+            r = r + 1;
+        }
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ base_form_count(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        entry: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ entry < 279 { ਵਾਪਸ form_count(seed, entry); }
+    ਬਦਲ total = 1;
+    ਬਦਲ field = 2;
+    ਜਦਤੱਕ field <= 3 {
+        ਰੱਖ len = exp_flen(entry - 279, field);
+        ਜੇ len > 0 {
+            total = total + 1;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < len {
+                ਜੇ ਬਾਈਟ(expansion,
+                        exp_fstart(entry - 279, field) + i)
+                    == 44 {
+                    total = total + 1;
+                }
+                i = i + 1;
+            }
+        }
+        field = field + 1;
+    }
+    ਵਾਪਸ total;
+}
+ਕੰਮ review_form_count(entry: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ total = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ext_state[3] {
+        ਜੇ rform_entry[i] == entry {
+            total = total + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ total;
+}
+ਕੰਮ all_form_count(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        entry: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ base_form_count(seed, expansion, entry) +
+        review_form_count(entry);
+}
+// Sets form_state for form idx of entry.
+ਕੰਮ all_form_at(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ, entry: ਪੂਰਨ੩੨,
+        idx: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ base = base_form_count(seed, expansion, entry);
+    ਜੇ idx < base {
+        ਜੇ entry < 279 {
+            ਰੱਖ ok = form_at(seed, entry, idx);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            form_state[0] = 0;
+            form_state[1] = ਗਿਣਤੀ[4];
+            form_state[2] = ਗਿਣਤੀ[5];
+            form_state[3] = ਗਿਣਤੀ[6];
+            ਜੇ idx == 0 { form_state[4] = 0; }
+            ਜੇ idx > 0 { form_state[4] = 1; }
+            ਵਾਪਸ ਸੱਚ;
+        }
+        ਜੇ idx == 0 {
+            form_state[0] = 1;
+            form_state[1] = exp_fstart(entry - 279, 1);
+            form_state[2] = exp_flen(entry - 279, 1);
+            form_state[3] = 1;
+            form_state[4] = 0;
+            ਵਾਪਸ ਸੱਚ;
+        }
+        ਬਦਲ seen = 1;
+        ਬਦਲ field = 2;
+        ਜਦਤੱਕ field <= 3 {
+            ਰੱਖ start = exp_fstart(entry - 279, field);
+            ਰੱਖ len = exp_flen(entry - 279, field);
+            ਜੇ len > 0 {
+                ਬਦਲ pos = 0;
+                ਜਦਤੱਕ pos <= len {
+                    ਬਦਲ end = pos;
+                    ਜਦਤੱਕ end < len &&
+                        ਬਾਈਟ(expansion, start + end) != 44 {
+                        end = end + 1;
+                    }
+                    ਜੇ seen == idx {
+                        form_state[0] = 1;
+                        form_state[1] = start + pos;
+                        form_state[2] = end - pos;
+                        ਜੇ field == 2 { form_state[3] = 2; }
+                        ਜੇ field == 3 { form_state[3] = 4; }
+                        form_state[4] = 1;
+                        ਵਾਪਸ ਸੱਚ;
+                    }
+                    seen = seen + 1;
+                    pos = end + 1;
+                }
+            }
+            field = field + 1;
+        }
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ want = idx - base;
+    ਬਦਲ seen = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ext_state[3] {
+        ਜੇ rform_entry[i] == entry {
+            ਜੇ seen == want {
+                ਰੱਖ r = rform_review[i];
+                form_state[0] = 2;
+                form_state[1] = rev_start[r * 5];
+                form_state[2] = rev_len[r * 5];
+                form_state[3] = script_bits(review,
+                    rev_start[r * 5], rev_len[r * 5]);
+                form_state[4] = 2;
+                form_state[5] = r;
+                ਵਾਪਸ ਸੱਚ;
+            }
+            seen = seen + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ form_text(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ form_state[0] == 0 { ਵਾਪਸ seed; }
+    ਜੇ form_state[0] == 1 { ਵਾਪਸ expansion; }
+    ਵਾਪਸ review;
+}
+ਕੰਮ script_name_bits(bits: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ bits == 1 { ਵਾਪਸ "Guru"; }
+    ਜੇ bits == 2 { ਵਾਪਸ "Latn"; }
+    ਜੇ bits == 4 { ਵਾਪਸ "Arab"; }
+    ਜੇ bits == 8 { ਵਾਪਸ "Deva"; }
+    ਜੇ bits == 0 { ਵਾਪਸ "Zyyy"; }
+    ਵਾਪਸ "Zzzz";
+}
+
+ਕੰਮ expansion_id(expansion: ਲਿਖਤ, row: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਰੱਖ ok1 = ਸ਼ਾ੨੫੬::ਸ਼ਾਲਿਖਤ("npud_expansion_v03:");
+    ਜੇ !ok1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < exp_flen(row, 0) {
+        ਰੱਖ ok = ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(
+            ਬਾਈਟ(expansion, exp_fstart(row, 0) + i));
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਰੱਖ ok2 = ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ();
+    ਜੇ !ok2 { ਵਾਪਸ ਝੂਠ; }
+    i = 0;
+    ਜਦਤੱਕ i < 12 {
+        ਆਈਡੀ[(279 + row) * 12 + i] =
+            ਸ਼ਾ੨੫੬::ਸ਼ਾਡਾਈਜੈਸਟਬਾਈਟ(i);
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ key_ok(expansion: ਲਿਖਤ, row: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ len = exp_flen(row, 0);
+    ਜੇ len <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b = ਬਾਈਟ(expansion, exp_fstart(row, 0) + i);
+        ਬਦਲ ok = ਝੂਠ;
+        ਜੇ b >= 97 && b <= 122 { ok = ਸੱਚ; }
+        ਜੇ b >= 48 && b <= 57 { ok = ਸੱਚ; }
+        ਜੇ i > 0 && b == 45 { ok = ਸੱਚ; }
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ exp_aliases_ok(expansion: ਲਿਖਤ, row: ਪੂਰਨ੩੨,
+        field: ਪੂਰਨ੩੨, want: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ start = exp_fstart(row, field);
+    ਰੱਖ len = exp_flen(row, field);
+    ਜੇ len == 0 { ਵਾਪਸ ਸੱਚ; }
+    ਬਦਲ pos = 0;
+    ਜਦਤੱਕ pos <= len {
+        ਬਦਲ end = pos;
+        ਜਦਤੱਕ end < len &&
+            ਬਾਈਟ(expansion, start + end) != 44 {
+            end = end + 1;
+        }
+        ਜੇ end == pos { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ script_bits(expansion, start + pos,
+                end - pos) != want { ਵਾਪਸ ਝੂਠ; }
+        pos = end + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ validate_expansion(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ext_state[0] != 62 || ext_state[1] != 96 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ext_state[0] {
+        ਰੱਖ kok = key_ok(expansion, r);
+        ਜੇ !kok { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ exp_flen(r, 1) == 0 || exp_flen(r, 4) == 0 ||
+            exp_flen(r, 5) == 0 || exp_flen(r, 6) == 0 ||
+            exp_flen(r, 7) == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ script_bits(expansion, exp_fstart(r, 1),
+                exp_flen(r, 1)) != 1 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ a1 = exp_aliases_ok(expansion, r, 2, 2);
+        ਜੇ !a1 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ a2 = exp_aliases_ok(expansion, r, 3, 4);
+        ਜੇ !a2 { ਵਾਪਸ ਝੂਠ; }
+        // Duplicate key / sense (head,pos,en) vs seed+ext.
+        ਬਦਲ q = 0;
+        ਜਦਤੱਕ q < r {
+            ਜੇ slice_eq(expansion, exp_fstart(r, 0),
+                    exp_flen(r, 0), expansion,
+                    exp_fstart(q, 0), exp_flen(q, 0)) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            q = q + 1;
+        }
+        ਬਦਲ e = 0;
+        ਜਦਤੱਕ e < 279 + r {
+            ਰੱਖ etext = entry_text(seed, expansion, e);
+            ਜੇ slice_eq(expansion, exp_fstart(r, 1),
+                    exp_flen(r, 1), etext,
+                    entry_head_start(e),
+                    entry_head_len(e)) &&
+                slice_eq(expansion, exp_fstart(r, 4),
+                    exp_flen(r, 4), etext,
+                    entry_field_start(e, 0),
+                    entry_field_len(e, 0)) &&
+                slice_eq(expansion, exp_fstart(r, 6),
+                    exp_flen(r, 6), etext,
+                    entry_field_start(e, 2),
+                    entry_field_len(e, 2)) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            e = e + 1;
+        }
+        ਰੱਖ idok = expansion_id(expansion, r);
+        ਜੇ !idok { ਵਾਪਸ ਝੂਠ; }
+        r = r + 1;
+    }
+    // Unique ids across all 341.
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < 341 {
+        ਬਦਲ q = 0;
+        ਜਦਤੱਕ q < e {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < 12 {
+                ਜੇ ਆਈਡੀ[e * 12 + i] !=
+                    ਆਈਡੀ[q * 12 + i] { same = ਝੂਠ; }
+                i = i + 1;
+            }
+            ਜੇ same { ਵਾਪਸ ਝੂਠ; }
+            q = q + 1;
+        }
+        e = e + 1;
+    }
+    // Review rows.
+    ext_state[3] = 0;
+    ਬਦਲ held = 0;
+    r = 0;
+    ਜਦਤੱਕ r < ext_state[1] {
+        ਜੇ rev_len[r * 5] == 0 || rev_len[r * 5 + 3] == 0 ||
+            rev_len[r * 5 + 4] == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ decision = -1;
+        ਜੇ field_eq(review, rev_start[r * 5 + 1],
+                rev_len[r * 5 + 1], "candidate_link") {
+            decision = 1;
+        }
+        ਜੇ field_eq(review, rev_start[r * 5 + 1],
+                rev_len[r * 5 + 1], "needs_review") {
+            decision = 0;
+            held = held + 1;
+        }
+        ਜੇ decision < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ nlen = normalize(review, rev_start[r * 5],
+            rev_len[r * 5]);
+        ਜੇ nlen <= 0 { ਵਾਪਸ ਝੂਠ; }
+        // Duplicate normalized surface: park in key pool.
+        ਬਦਲ q = 0;
+        ਜਦਤੱਕ q < r {
+            ਰੱਖ qlen = normalize(review, rev_start[q * 5],
+                rev_len[q * 5]);
+            ਜੇ qlen == nlen {
+                // Re-normalize r and compare via pool park.
+                ਬਦਲ i = 0;
+                ਜਦਤੱਕ i < qlen {
+                    ਕੁੰਜੀਬਫਰ[65000 + i] = ਨਾਰਮਬਫਰ[i];
+                    i = i + 1;
+                }
+                ਰੱਖ rlen = normalize(review,
+                    rev_start[r * 5], rev_len[r * 5]);
+                ਬਦਲ same = ਸੱਚ;
+                i = 0;
+                ਜਦਤੱਕ i < rlen {
+                    ਜੇ ਨਾਰਮਬਫਰ[i] !=
+                        ਕੁੰਜੀਬਫਰ[65000 + i] {
+                        same = ਝੂਠ;
+                    }
+                    i = i + 1;
+                }
+                ਜੇ same { ਵਾਪਸ ਝੂਠ; }
+            }
+            q = q + 1;
+        }
+        // Targets.
+        ਰੱਖ tstart = rev_start[r * 5 + 2];
+        ਰੱਖ tlen = rev_len[r * 5 + 2];
+        ਜੇ decision == 1 && tlen == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ tlen > 0 {
+            ਬਦਲ pos = 0;
+            ਜਦਤੱਕ pos <= tlen {
+                ਬਦਲ end = pos;
+                ਜਦਤੱਕ end < tlen &&
+                    ਬਾਈਟ(review, tstart + end) != 44 {
+                    end = end + 1;
+                }
+                ਜੇ end == pos { ਵਾਪਸ ਝੂਠ; }
+                ਰੱਖ entry = locator_entry(expansion,
+                    review, tstart + pos, end - pos);
+                ਜੇ entry < 0 { ਵਾਪਸ ਝੂਠ; }
+                // Duplicate target in same row.
+                ਬਦਲ pos2 = 0;
+                ਜਦਤੱਕ pos2 < pos {
+                    ਬਦਲ end2 = pos2;
+                    ਜਦਤੱਕ end2 < tlen &&
+                        ਬਾਈਟ(review, tstart + end2) != 44 {
+                        end2 = end2 + 1;
+                    }
+                    ਜੇ slice_eq(review, tstart + pos,
+                            end - pos, review,
+                            tstart + pos2, end2 - pos2) {
+                        ਵਾਪਸ ਝੂਠ;
+                    }
+                    pos2 = end2 + 1;
+                }
+                ਜੇ decision == 1 {
+                    ਰੱਖ added = maybe_add_review_form(
+                        seed, expansion, review, entry, r);
+                    ਜੇ !added { ਵਾਪਸ ਝੂਠ; }
+                }
+                pos = end + 1;
+            }
+        }
+        r = r + 1;
+    }
+    ਜੇ held != 14 { ਵਾਪਸ ਝੂਠ; }
+    // Held not indexed; candidate targets indexed.
+    r = 0;
+    ਜਦਤੱਕ r < ext_state[1] {
+        ਰੱਖ nlen = normalize(review, rev_start[r * 5],
+            rev_len[r * 5]);
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < nlen {
+            ਕੁੰਜੀਬਫਰ[65000 + i] = ਨਾਰਮਬਫਰ[i];
+            i = i + 1;
+        }
+        ਬਦਲ decision = 0;
+        ਜੇ field_eq(review, rev_start[r * 5 + 1],
+                rev_len[r * 5 + 1], "candidate_link") {
+            decision = 1;
+        }
+        ਜੇ decision == 0 {
+            ਜੇ any_form_matches(seed, expansion, review,
+                    nlen) { ਵਾਪਸ ਝੂਠ; }
+        }
+        r = r + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ maybe_add_review_form(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ, entry: ਪੂਰਨ੩੨,
+        r: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ total = all_form_count(seed, expansion, entry);
+    ਬਦਲ f = 0;
+    ਜਦਤੱਕ f < total {
+        ਰੱਖ ok = all_form_at(seed, expansion, review,
+            entry, f);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ftext = form_text(seed, expansion, review);
+        ਜੇ slice_eq(review, rev_start[r * 5],
+                rev_len[r * 5], ftext, form_state[1],
+                form_state[2]) {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        f = f + 1;
+    }
+    ਜੇ ext_state[3] >= 256 { ਵਾਪਸ ਝੂਠ; }
+    rform_entry[ext_state[3]] = entry;
+    rform_review[ext_state[3]] = r;
+    ext_state[3] = ext_state[3] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ any_form_matches(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ, qlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < 341 {
+        ਰੱਖ total = all_form_count(seed, expansion, e);
+        ਬਦਲ f = 0;
+        ਜਦਤੱਕ f < total {
+            ਰੱਖ ok = all_form_at(seed, expansion, review,
+                e, f);
+            ਜੇ ok {
+                ਰੱਖ ftext = form_text(seed, expansion,
+                    review);
+                ਰੱਖ nlen = normalize(ftext, form_state[1],
+                    form_state[2]);
+                ਜੇ nlen == qlen {
+                    ਬਦਲ same = ਸੱਚ;
+                    ਬਦਲ i = 0;
+                    ਜਦਤੱਕ i < nlen {
+                        ਜੇ ਨਾਰਮਬਫਰ[i] !=
+                            ਕੁੰਜੀਬਫਰ[65000 + i] {
+                            same = ਝੂਠ;
+                        }
+                        i = i + 1;
+                    }
+                    ਜੇ same { ਵਾਪਸ ਸੱਚ; }
+                }
+            }
+            f = f + 1;
+        }
+        e = e + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ comp_row_for(completion: ਲਿਖਤ,
+        entry: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ext_state[2] {
+        ਜੇ comp_len[r * 5] > 5 {
+            ਰੱਖ n = parse_int(completion,
+                comp_start[r * 5] + 5,
+                comp_len[r * 5] - 5);
+            ਜੇ n == entry + 1 { ਵਾਪਸ r; }
+        }
+        r = r + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ validate_completion(seed: ਲਿਖਤ, gloss: ਲਿਖਤ,
+        completion: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ext_state[2] != 201 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ext_state[2] {
+        ਜੇ !slice_eq(completion, comp_start[r * 5], 5,
+                "seed:", 0, 5) { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ n = parse_int(completion,
+            comp_start[r * 5] + 5, comp_len[r * 5] - 5);
+        ਜੇ n < 1 || n > 279 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ entry = n - 1;
+        ਜੇ gloss_row(seed, gloss, entry) >= 0 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !slice_eq(completion, comp_start[r * 5 + 1],
+                comp_len[r * 5 + 1], seed,
+                fstart_of(entry, 0), flen_of(entry, 0)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !slice_eq(completion, comp_start[r * 5 + 2],
+                comp_len[r * 5 + 2], seed,
+                fstart_of(entry, 3), flen_of(entry, 3)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !slice_eq(completion, comp_start[r * 5 + 3],
+                comp_len[r * 5 + 3], seed,
+                fstart_of(entry, 5), flen_of(entry, 5)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ comp_len[r * 5 + 4] == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ bits = script_bits(completion,
+            comp_start[r * 5 + 4], comp_len[r * 5 + 4]);
+        ਜੇ bits & 1 == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ q = 0;
+        ਜਦਤੱਕ q < r {
+            ਜੇ slice_eq(completion, comp_start[r * 5],
+                    comp_len[r * 5], completion,
+                    comp_start[q * 5], comp_len[q * 5]) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            q = q + 1;
+        }
+        r = r + 1;
+    }
+    // Every missing seed gloss covered.
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < 279 {
+        ਜੇ gloss_row(seed, gloss, e) < 0 {
+            ਜੇ comp_row_for(completion, e) < 0 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        e = e + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ emit_all_form(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ, entry: ਪੂਰਨ੩੨, idx: ਪੂਰਨ੩੨,
+        pretty: ਤਰਕ, indent: ਪੂਰਨ੩੨) {
+    ਰੱਖ ok = all_form_at(seed, expansion, review,
+        entry, idx);
+    ਜੇ !ok { ਵਾਪਸ; }
+    ਰੱਖ ftext = form_text(seed, expansion, review);
+    ਰੱਖ fstart = form_state[1];
+    ਰੱਖ flen = form_state[2];
+    ਰੱਖ bits = form_state[3];
+    ਰੱਖ fkind = form_state[4];
+    ਰੱਖ rrow = form_state[5];
+    ਜੇ pretty {
+        emit_text("{\n");
+        spaces(indent + 2);
+    }
+    ਜੇ !pretty { emit_text("{"); }
+    ਬਦਲ first = ਸੱਚ;
+    ਜੇ fkind == 2 {
+        key("executable", pretty, indent + 2, first);
+        first = ਝੂਠ;
+        emit_text("false");
+    }
+    key("kind", pretty, indent + 2, first);
+    first = ਝੂਠ;
+    ਜੇ fkind == 0 { json_string("headword", 0, 8); }
+    ਜੇ fkind == 1 {
+        json_string("editorial_candidate", 0, 19);
+    }
+    ਜੇ fkind == 2 {
+        json_string(review, rev_start[rrow * 5 + 3],
+            rev_len[rrow * 5 + 3]);
+    }
+    ਜੇ fkind == 2 {
+        key("review_key", pretty, indent + 2, ਝੂਠ);
+        // review_key is normalized surface; emit via
+        // normalized buffer bytes.
+        ਰੱਖ nlen = normalize(review, rev_start[rrow * 5],
+            rev_len[rrow * 5]);
+        emit_text("\"");
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < nlen {
+            emit_byte_value(ਨਾਰਮਬਫਰ[i]);
+            i = i + 1;
+        }
+        emit_text("\"");
+        key("review_status", pretty, indent + 2, ਝੂਠ);
+        json_string("editorial_draft", 0, 15);
+    }
+    key("script", pretty, indent + 2, ਝੂਠ);
+    ਰੱਖ sn = script_name_bits(bits);
+    // Multi-script names: join sorted script names.
+    ਜੇ bits == 1 || bits == 2 || bits == 4 ||
+        bits == 8 || bits == 0 || bits == 16 {
+        json_string(sn, 0, ਲੰਬਾਈ(sn));
+    }
+    ਜੇ bits != 1 && bits != 2 && bits != 4 &&
+        bits != 8 && bits != 0 && bits != 16 {
+        emit_text("\"");
+        ਬਦਲ shown = 0;
+        // Sorted: Arab, Deva, Guru, Latn, Zzzz
+        ਜੇ bits & 4 != 0 {
+            emit_text("Arab");
+            shown = shown + 1;
+        }
+        ਜੇ bits & 8 != 0 {
+            ਜੇ shown > 0 { emit_text("+"); }
+            emit_text("Deva");
+            shown = shown + 1;
+        }
+        ਜੇ bits & 1 != 0 {
+            ਜੇ shown > 0 { emit_text("+"); }
+            emit_text("Guru");
+            shown = shown + 1;
+        }
+        ਜੇ bits & 2 != 0 {
+            ਜੇ shown > 0 { emit_text("+"); }
+            emit_text("Latn");
+            shown = shown + 1;
+        }
+        ਜੇ bits & 16 != 0 {
+            ਜੇ shown > 0 { emit_text("+"); }
+            emit_text("Zzzz");
+            shown = shown + 1;
+        }
+        emit_text("\"");
+    }
+    ਜੇ fkind == 2 {
+        key("source_id", pretty, indent + 2, ਝੂਠ);
+        json_string("npud_corpus_form_review_v03", 0, 27);
+    }
+    key("text", pretty, indent + 2, ਝੂਠ);
+    json_string(ftext, fstart, flen);
+    ਜੇ pretty { emit_text("\n"); spaces(indent); }
+    emit_text("}");
+}
+ਕੰਮ emit_all_entry(seed: ਲਿਖਤ, gloss: ਲਿਖਤ,
+        expansion: ਲਿਖਤ, review: ਲਿਖਤ,
+        completion: ਲਿਖਤ, entry: ਪੂਰਨ੩੨,
+        pretty: ਤਰਕ, indent: ਪੂਰਨ੩੨) {
+    ਰੱਖ etext = entry_text(seed, expansion, entry);
+    ਜੇ pretty { emit_text("{\n"); spaces(indent + 2); }
+    ਜੇ !pretty { emit_text("{"); }
+    key("domain", pretty, indent + 2, ਸੱਚ);
+    json_string(etext, entry_field_start(entry, 1),
+        entry_field_len(entry, 1));
+    key("executable", pretty, indent + 2, ਝੂਠ);
+    emit_text("false");
+    key("forms", pretty, indent + 2, ਝੂਠ);
+    ਰੱਖ total = all_form_count(seed, expansion, entry);
+    ਜੇ pretty { emit_text("[\n"); }
+    ਜੇ !pretty { emit_text("["); }
+    ਬਦਲ f = 0;
+    ਜਦਤੱਕ f < total {
+        ਜੇ f > 0 {
+            ਜੇ pretty { emit_text(",\n"); }
+            ਜੇ !pretty && ext_state[5] == 1 {
+                emit_text(",");
+            }
+            ਜੇ !pretty && ext_state[5] != 1 {
+                emit_text(", ");
+            }
+        }
+        ਜੇ pretty { spaces(indent + 4); }
+        emit_all_form(seed, expansion, review, entry, f,
+            pretty, indent + 4);
+        f = f + 1;
+    }
+    ਜੇ pretty { emit_text("\n"); spaces(indent + 2); }
+    emit_text("]");
+    key("gloss_en", pretty, indent + 2, ਝੂਠ);
+    json_string(etext, entry_field_start(entry, 2),
+        entry_field_len(entry, 2));
+    key("gloss_pa", pretty, indent + 2, ਝੂਠ);
+    ਬਦਲ comp_row = -1;
+    ਜੇ entry < 279 {
+        ਰੱਖ gr = gloss_row(seed, gloss, entry);
+        ਜੇ gr >= 0 {
+            json_string(gloss, ਗਲੌਸਸ਼ੁਰੂ[gr * 3 + 2],
+                ਗਲੌਸਲੰਬਾਈ[gr * 3 + 2]);
+        }
+        ਜੇ gr < 0 && ext_state[4] == 1 {
+            comp_row = comp_row_for(completion, entry);
+            ਜੇ comp_row >= 0 {
+                json_string(completion,
+                    comp_start[comp_row * 5 + 4],
+                    comp_len[comp_row * 5 + 4]);
+            }
+            ਜੇ comp_row < 0 { emit_text("null"); }
+        }
+        ਜੇ gr < 0 && ext_state[4] != 1 {
+            emit_text("null");
+        }
+    }
+    ਜੇ entry >= 279 {
+        json_string(expansion, exp_fstart(entry - 279, 7),
+            exp_flen(entry - 279, 7));
+    }
+    ਜੇ comp_row >= 0 {
+        key("gloss_pa_provenance", pretty, indent + 2,
+            ਝੂਠ);
+        ਜੇ pretty { emit_text("{\n"); spaces(indent + 4); }
+        ਜੇ !pretty { emit_text("{"); }
+        key("locator", pretty, indent + 4, ਸੱਚ);
+        json_string(completion, comp_start[comp_row * 5],
+            comp_len[comp_row * 5]);
+        key("review_status", pretty, indent + 4, ਝੂਠ);
+        json_string("editorial_draft", 0, 15);
+        key("source_id", pretty, indent + 4, ਝੂਠ);
+        json_string("npud_pa_gloss_completion_v04", 0, 28);
+        key("source_sha256", pretty, indent + 4, ਝੂਠ);
+        json_string(
+            "97d170db2accdd8100f215395a113a9eb9937e021dd202cc3474d9c7a22285bf",
+            0, 64);
+        ਜੇ pretty { emit_text("\n"); spaces(indent + 2); }
+        emit_text("}");
+    }
+    key("headword", pretty, indent + 2, ਝੂਠ);
+    json_string(etext, entry_head_start(entry),
+        entry_head_len(entry));
+    key("id", pretty, indent + 2, ਝੂਠ);
+    emit_text("\"npud-");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 12 {
+        ਰੱਖ hex = "0123456789abcdef";
+        ਰੱਖ b = ਆਈਡੀ[entry * 12 + i];
+        emit_text(ਟੁਕੜਾ(hex, b / 16, 1));
+        emit_text(ਟੁਕੜਾ(hex, b % 16, 1));
+        i = i + 1;
+    }
+    emit_text("\"");
+    key("language_code", pretty, indent + 2, ਝੂਠ);
+    json_string("pa", 0, 2);
+    key("lemma", pretty, indent + 2, ਝੂਠ);
+    json_string(etext, entry_head_start(entry),
+        entry_head_len(entry));
+    key("locator", pretty, indent + 2, ਝੂਠ);
+    ਜੇ entry < 279 {
+        emit_text("\"seed:");
+        num(entry + 1);
+        emit_text("\"");
+    }
+    ਜੇ entry >= 279 {
+        emit_text("\"ext:");
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < exp_flen(entry - 279, 0) {
+            emit_byte_value(ਬਾਈਟ(expansion,
+                exp_fstart(entry - 279, 0) + j));
+            j = j + 1;
+        }
+        emit_text("\"");
+    }
+    key("pos", pretty, indent + 2, ਝੂਠ);
+    json_string(etext, entry_field_start(entry, 0),
+        entry_field_len(entry, 0));
+    key("regional_labels", pretty, indent + 2, ਝੂਠ);
+    emit_text("[]");
+    key("review_status", pretty, indent + 2, ਝੂਠ);
+    json_string("editorial_draft", 0, 15);
+    key("source_id", pretty, indent + 2, ਝੂਠ);
+    ਜੇ entry < 279 { json_string("npud_seed", 0, 9); }
+    ਜੇ entry >= 279 {
+        json_string("npud_expansion_v03", 0, 18);
+    }
+    ਜੇ pretty { emit_text("\n"); spaces(indent); }
+    emit_text("}");
+}
+
+ਕੰਮ summary_counts(seed: ਲਿਖਤ, gloss: ਲਿਖਤ,
+        expansion: ਲਿਖਤ, review: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ headwords = 0;
+    ਬਦਲ glosses = 0;
+    ਬਦਲ arab = 0;
+    ਬਦਲ guru = 0;
+    ਬਦਲ latn = 0;
+    ਬਦਲ other_alias = 0;
+    ਬਦਲ keys = 0;
+    ਬਦਲ pool = 0;
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < 341 {
+        ਬਦਲ seen_head = ਝੂਠ;
+        ਬਦਲ q = 0;
+        ਜਦਤੱਕ q < e {
+            ਰੱਖ etext = entry_text(seed, expansion, e);
+            ਰੱਖ qtext = entry_text(seed, expansion, q);
+            ਜੇ slice_eq(etext, entry_head_start(e),
+                    entry_head_len(e), qtext,
+                    entry_head_start(q),
+                    entry_head_len(q)) {
+                seen_head = ਸੱਚ;
+            }
+            q = q + 1;
+        }
+        ਜੇ !seen_head { headwords = headwords + 1; }
+        ਜੇ e < 279 {
+            ਜੇ gloss_row(seed, gloss, e) >= 0 {
+                glosses = glosses + 1;
+            }
+            ਜੇ gloss_row(seed, gloss, e) < 0 &&
+                ext_state[4] == 1 {
+                glosses = glosses + 1;
+            }
+        }
+        ਜੇ e >= 279 { glosses = glosses + 1; }
+        ਰੱਖ total = all_form_count(seed, expansion, e);
+        ਬਦਲ f = 0;
+        ਜਦਤੱਕ f < total {
+            ਰੱਖ ok = all_form_at(seed, expansion, review,
+                e, f);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ form_state[4] != 0 {
+                // Alias script name may be composite;
+                // Python Counter keys are full names.
+                // Count single-script aliases here and
+                // composite separately (none in data:
+                // verified by differential gate).
+                ਜੇ form_state[3] == 4 {
+                    arab = arab + 1;
+                }
+                ਜੇ form_state[3] == 1 {
+                    guru = guru + 1;
+                }
+                ਜੇ form_state[3] == 2 {
+                    latn = latn + 1;
+                }
+                ਜੇ form_state[3] != 1 &&
+                    form_state[3] != 2 &&
+                    form_state[3] != 4 {
+                    other_alias = other_alias + 1;
+                }
+            }
+            ਰੱਖ ftext = form_text(seed, expansion, review);
+            ਰੱਖ nlen = normalize(ftext, form_state[1],
+                form_state[2]);
+            ਜੇ nlen <= 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ keys >= 2048 || pool + nlen > 65000 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ਕੁੰਜੀਸ਼ੁਰੂ[keys] = pool;
+            ਕੁੰਜੀਲੰਬਾਈ[keys] = nlen;
+            ਕੁੰਜੀਐਂਟਰੀ[keys] = e;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < nlen {
+                ਕੁੰਜੀਬਫਰ[pool + i] = ਨਾਰਮਬਫਰ[i];
+                i = i + 1;
+            }
+            pool = pool + nlen;
+            keys = keys + 1;
+            f = f + 1;
+        }
+        e = e + 1;
+    }
+    ਜੇ other_alias > 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ distinct = 0;
+    ਬਦਲ ambiguous = 0;
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < keys {
+        ਬਦਲ first = ਸੱਚ;
+        ਬਦਲ amb = ਝੂਠ;
+        ਬਦਲ q = 0;
+        ਜਦਤੱਕ q < keys {
+            ਜੇ q != k && key_eq(k, q) {
+                ਜੇ q < k { first = ਝੂਠ; }
+                ਜੇ ਕੁੰਜੀਐਂਟਰੀ[q] != ਕੁੰਜੀਐਂਟਰੀ[k] {
+                    amb = ਸੱਚ;
+                }
+            }
+            q = q + 1;
+        }
+        ਜੇ first {
+            distinct = distinct + 1;
+            ਜੇ amb { ambiguous = ambiguous + 1; }
+        }
+        k = k + 1;
+    }
+    sum_state[0] = headwords;
+    sum_state[1] = glosses;
+    sum_state[2] = arab;
+    sum_state[3] = guru;
+    sum_state[4] = latn;
+    sum_state[5] = distinct;
+    sum_state[6] = ambiguous;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ all_summary(seed: ਲਿਖਤ, gloss: ਲਿਖਤ,
+        expansion: ਲਿਖਤ, review: ਲਿਖਤ,
+        completion: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !summary_counts(seed, gloss, expansion,
+            review) { ਵਾਪਸ 1; }
+    ਰੱਖ headwords = sum_state[0];
+    ਰੱਖ glosses = sum_state[1];
+    ਰੱਖ arab = sum_state[2];
+    ਰੱਖ guru = sum_state[3];
+    ਰੱਖ latn = sum_state[4];
+    ਰੱਖ distinct = sum_state[5];
+    ਰੱਖ ambiguous = sum_state[6];
+    emit_text("{\n");
+    ਜੇ ext_state[4] == 1 {
+        emit_text("  \"added_punjabi_glosses\": 201,\n");
+    }
+    emit_text("  \"alias_links\": ");
+    num(arab + guru + latn);
+    emit_text(",\n  \"alias_scripts\": {\n");
+    emit_text("    \"Arab\": ");
+    num(arab);
+    emit_text(",\n    \"Guru\": ");
+    num(guru);
+    emit_text(",\n    \"Latn\": ");
+    num(latn);
+    emit_text("\n  },\n  \"ambiguous_lookup_keys\": ");
+    num(ambiguous);
+    emit_text(",\n  \"approved_entries\": 0,\n");
+    ਜੇ ext_state[4] == 1 {
+        emit_text("  \"bilingual_senses\": 341,\n");
+    }
+    emit_text("  \"candidate_link_keys\": 82,\n");
+    emit_text("  \"executable_entries\": 0,\n");
+    emit_text("  \"external_records\": 0,\n");
+    emit_text("  \"headwords\": ");
+    num(headwords);
+    emit_text(",\n  \"held_form_keys\": 14,\n");
+    emit_text("  \"new_senses\": 62,\n");
+    emit_text("  \"normalized_lookup_keys\": ");
+    num(distinct);
+    emit_text(",\n  \"production_approved\": false,\n");
+    emit_text("  \"punjabi_glosses\": ");
+    num(glosses);
+    emit_text(",\n  \"reviewed_form_keys\": 96,\n");
+    ਜੇ ext_state[4] == 1 {
+        emit_text("  \"revision\": \"0.4.0\",\n");
+    }
+    ਜੇ ext_state[4] != 1 {
+        emit_text("  \"revision\": \"0.3.0\",\n");
+    }
+    emit_text("  \"schema_version\": 1,\n");
+    emit_text("  \"seed_senses\": 279,\n");
+    emit_text("  \"senses\": 341\n}\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ emit_review_record(expansion: ਲਿਖਤ, review: ਲਿਖਤ,
+        r: ਪੂਰਨ੩੨, pretty: ਤਰਕ, indent: ਪੂਰਨ੩੨) {
+    ਜੇ pretty { emit_text("{\n"); spaces(indent + 2); }
+    ਜੇ !pretty { emit_text("{"); }
+    key("candidate_ids", pretty, indent + 2, ਸੱਚ);
+    ਰੱਖ tstart = rev_start[r * 5 + 2];
+    ਰੱਖ tlen = rev_len[r * 5 + 2];
+    ਜੇ pretty && tlen > 0 { emit_text("[\n"); }
+    ਜੇ !pretty || tlen == 0 { emit_text("["); }
+    ਬਦਲ shown = 0;
+    ਜੇ tlen > 0 {
+        ਬਦਲ pos = 0;
+        ਜਦਤੱਕ pos <= tlen {
+            ਬਦਲ end = pos;
+            ਜਦਤੱਕ end < tlen &&
+                ਬਾਈਟ(review, tstart + end) != 44 {
+                end = end + 1;
+            }
+            ਰੱਖ entry = locator_entry(expansion, review,
+                tstart + pos, end - pos);
+            ਜੇ shown > 0 {
+                ਜੇ pretty { emit_text(",\n"); }
+                ਜੇ !pretty { emit_text(","); }
+            }
+            ਜੇ pretty { spaces(indent + 4); }
+            emit_text("\"npud-");
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < 12 {
+                ਰੱਖ hex = "0123456789abcdef";
+                ਰੱਖ b = ਆਈਡੀ[entry * 12 + i];
+                emit_text(ਟੁਕੜਾ(hex, b / 16, 1));
+                emit_text(ਟੁਕੜਾ(hex, b % 16, 1));
+                i = i + 1;
+            }
+            emit_text("\"");
+            shown = shown + 1;
+            pos = end + 1;
+        }
+    }
+    ਜੇ pretty && shown > 0 {
+        emit_text("\n");
+        spaces(indent + 2);
+    }
+    emit_text("]");
+    key("candidate_locators", pretty, indent + 2, ਝੂਠ);
+    ਜੇ pretty && tlen > 0 { emit_text("[\n"); }
+    ਜੇ !pretty || tlen == 0 { emit_text("["); }
+    shown = 0;
+    ਜੇ tlen > 0 {
+        ਬਦਲ pos = 0;
+        ਜਦਤੱਕ pos <= tlen {
+            ਬਦਲ end = pos;
+            ਜਦਤੱਕ end < tlen &&
+                ਬਾਈਟ(review, tstart + end) != 44 {
+                end = end + 1;
+            }
+            ਜੇ shown > 0 {
+                ਜੇ pretty { emit_text(",\n"); }
+                ਜੇ !pretty { emit_text(","); }
+            }
+            ਜੇ pretty { spaces(indent + 4); }
+            json_string(review, tstart + pos, end - pos);
+            shown = shown + 1;
+            pos = end + 1;
+        }
+    }
+    ਜੇ pretty && shown > 0 {
+        emit_text("\n");
+        spaces(indent + 2);
+    }
+    emit_text("]");
+    key("corpus_sha256", pretty, indent + 2, ਝੂਠ);
+    json_string(
+        "504807e1f16ba2475abd7a5f7d9c0919e85ed93c2681e51dbfd0aacfbb181507",
+        0, 64);
+    key("decision", pretty, indent + 2, ਝੂਠ);
+    json_string(review, rev_start[r * 5 + 1],
+        rev_len[r * 5 + 1]);
+    key("executable", pretty, indent + 2, ਝੂਠ);
+    emit_text("false");
+    key("form_kind", pretty, indent + 2, ਝੂਠ);
+    json_string(review, rev_start[r * 5 + 3],
+        rev_len[r * 5 + 3]);
+    key("normalized", pretty, indent + 2, ਝੂਠ);
+    ਰੱਖ nlen = normalize(review, rev_start[r * 5],
+        rev_len[r * 5]);
+    emit_text("\"");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < nlen {
+        emit_byte_value(ਨਾਰਮਬਫਰ[i]);
+        i = i + 1;
+    }
+    emit_text("\"");
+    key("note", pretty, indent + 2, ਝੂਠ);
+    json_string(review, rev_start[r * 5 + 4],
+        rev_len[r * 5 + 4]);
+    ਜੇ exp_audit_state[4] == 1 {
+        key("observations", pretty, indent + 2, ਝੂਠ);
+        ਰੱਖ olen = review_norm_at(review, r, 64000);
+        ਬਦਲ ocount = 0;
+        ਬਦਲ ogi = 0;
+        ਜਦਤੱਕ ogi < sstate[1] {
+            ਜੇ sgap_norm_eq(sgap_order[ogi], olen) {
+                ocount = ocount + 1;
+            }
+            ogi = ogi + 1;
+        }
+        ਜੇ ocount == 0 { emit_text("[]"); }
+        ਜੇ ocount > 0 {
+            emit_text("[\n");
+            ਬਦਲ oshown = 0;
+            ogi = 0;
+            ਜਦਤੱਕ ogi < sstate[1] {
+                ਰੱਖ og = sgap_order[ogi];
+                ਜੇ sgap_norm_eq(og, olen) {
+                    ਜੇ oshown > 0 { emit_text(",\n"); }
+                    spaces(indent + 4);
+                    emit_gap(og, indent + 4, 1);
+                    oshown = oshown + 1;
+                }
+                ogi = ogi + 1;
+            }
+            emit_text("\n");
+            spaces(indent + 2);
+            emit_text("]");
+        }
+    }
+    key("regional_labels", pretty, indent + 2, ਝੂਠ);
+    emit_text("[]");
+    key("review_status", pretty, indent + 2, ਝੂਠ);
+    ਜੇ field_eq(review, rev_start[r * 5 + 1],
+            rev_len[r * 5 + 1], "candidate_link") {
+        json_string("editorial_draft", 0, 15);
+    }
+    ਜੇ !field_eq(review, rev_start[r * 5 + 1],
+            rev_len[r * 5 + 1], "candidate_link") {
+        json_string("needs_linguistic_review", 0, 23);
+    }
+    key("source_id", pretty, indent + 2, ਝੂਠ);
+    json_string("npud_corpus_form_review_v03", 0, 27);
+    key("surface", pretty, indent + 2, ਝੂਠ);
+    json_string(review, rev_start[r * 5], rev_len[r * 5]);
+    ਜੇ pretty { emit_text("\n"); spaces(indent); }
+    emit_text("}");
+}
+ਕੰਮ all_form_matches(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ, entry: ਪੂਰਨ੩੨, idx: ਪੂਰਨ੩੨,
+        qlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ qlen == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ok = all_form_at(seed, expansion, review,
+        entry, idx);
+    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ftext = form_text(seed, expansion, review);
+    ਰੱਖ nlen = normalize(ftext, form_state[1],
+        form_state[2]);
+    ਜੇ nlen != qlen { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < nlen {
+        ਜੇ ਨਾਰਮਬਫਰ[i] != ਕੁੰਜੀਬਫਰ[65000 + i] {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ all_lookup(seed: ਲਿਖਤ, gloss: ਲਿਖਤ,
+        expansion: ਲਿਖਤ, review: ਲਿਖਤ,
+        completion: ਲਿਖਤ, query: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ qlen = normalize(query, 0, ਲੰਬਾਈ(query));
+    ਜੇ qlen < 0 { ਵਾਪਸ 1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < qlen {
+        ਕੁੰਜੀਬਫਰ[65000 + i] = ਨਾਰਮਬਫਰ[i];
+        i = i + 1;
+    }
+    emit_text("{\n  \"execution_authority\": false,\n");
+    emit_text("  \"form_review\": ");
+    ਬਦਲ review_row = -1;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ext_state[1] {
+        ਰੱਖ nlen = normalize(review, rev_start[r * 5],
+            rev_len[r * 5]);
+        ਜੇ nlen == qlen {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < nlen {
+                ਜੇ ਨਾਰਮਬਫਰ[j] !=
+                    ਕੁੰਜੀਬਫਰ[65000 + j] { same = ਝੂਠ; }
+                j = j + 1;
+            }
+            ਜੇ same { review_row = r; }
+        }
+        r = r + 1;
+    }
+    ਜੇ review_row < 0 { emit_text("null"); }
+    ਜੇ review_row >= 0 {
+        emit_review_record(expansion, review, review_row,
+            ਸੱਚ, 2);
+    }
+    emit_text(",\n  \"matches\": [");
+    ਬਦਲ printed = 0;
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < 341 {
+        ਰੱਖ total = all_form_count(seed, expansion, e);
+        ਬਦਲ matches = 0;
+        ਬਦਲ f = 0;
+        ਜਦਤੱਕ f < total {
+            ਜੇ all_form_matches(seed, expansion, review,
+                    e, f, qlen) {
+                matches = matches + 1;
+            }
+            f = f + 1;
+        }
+        ਜੇ matches > 0 {
+            ਜੇ printed > 0 { emit_text(","); }
+            emit_text("\n    {\n      \"entry\": ");
+            emit_all_entry(seed, gloss, expansion, review,
+                completion, e, ਸੱਚ, 6);
+            emit_text(",\n      \"matched_forms\": [\n");
+            ਬਦਲ shown = 0;
+            f = 0;
+            ਜਦਤੱਕ f < total {
+                ਜੇ all_form_matches(seed, expansion,
+                        review, e, f, qlen) {
+                    ਜੇ shown > 0 { emit_text(",\n"); }
+                    spaces(8);
+                    emit_all_form(seed, expansion, review,
+                        e, f, ਸੱਚ, 8);
+                    shown = shown + 1;
+                }
+                f = f + 1;
+            }
+            emit_text("\n      ]\n    }");
+            printed = printed + 1;
+        }
+        e = e + 1;
+    }
+    ਜੇ printed > 0 { emit_text("\n  "); }
+    emit_text("],\n  \"query\": ");
+    json_string(query, 0, ਲੰਬਾਈ(query));
+    emit_text("\n}\n");
+    ਵਾਪਸ 0;
+}
+// Expansion audit-corpus (C4 continue): seed audit +
+// expanded audit + review evidence, byte-identical to
+// npud_expansion.py audit-corpus.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sgap_field: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sgap_start: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sgap_len: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sgap_count: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sgap_pool: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sgap_rows: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sgap_row_gap: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ssurf_gap: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ssurf_start: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ssurf_len: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ssurf_pool: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sstate: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sgap_order: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rev_order: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ uniq_order: [ਪੂਰਨ੩੨; 512];
+ਕੰਮ build_keys_all(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ keys = 0;
+    ਬਦਲ pool = 0;
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < 341 {
+        ਰੱਖ total = all_form_count(seed, expansion, e);
+        ਬਦਲ f = 0;
+        ਜਦਤੱਕ f < total {
+            ਰੱਖ ok = all_form_at(seed, expansion,
+                review, e, f);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ ftext = form_text(seed, expansion,
+                review);
+            ਰੱਖ nlen = normalize(ftext, form_state[1],
+                form_state[2]);
+            ਜੇ nlen <= 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ keys >= 2048 || pool + nlen > 64000 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ਕੁੰਜੀਸ਼ੁਰੂ[keys] = pool;
+            ਕੁੰਜੀਲੰਬਾਈ[keys] = nlen;
+            ਕੁੰਜੀਐਂਟਰੀ[keys] = e;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < nlen {
+                ਕੁੰਜੀਬਫਰ[pool + i] = ਨਾਰਮਬਫਰ[i];
+                i = i + 1;
+            }
+            pool = pool + nlen;
+            keys = keys + 1;
+            f = f + 1;
+        }
+        e = e + 1;
+    }
+    audit_state[0] = keys;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ snapshot_seed_audit() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        sstate[i] = audit_state[i];
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < audit_state[1] {
+        sgap_field[i] = gap_field[i];
+        sgap_start[i] = gap_start[i];
+        sgap_len[i] = gap_len[i];
+        sgap_count[i] = gap_count[i];
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < audit_state[2] {
+        sgap_pool[i] = gap_pool[i];
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < audit_state[3] {
+        sgap_rows[i] = gap_rows[i];
+        sgap_row_gap[i] = gap_row_gap[i];
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < audit_state[4] {
+        ssurf_gap[i] = surf_gap[i];
+        ssurf_start[i] = surf_start[i];
+        ssurf_len[i] = surf_len[i];
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < audit_state[5] {
+        ssurf_pool[i] = surf_pool[i];
+        i = i + 1;
+    }
+}
+ਕੰਮ sgap_cmp(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ fa = 1;
+    ਬਦਲ fb = 1;
+    ਜੇ sgap_field[a] == 1 { fa = 0; }
+    ਜੇ sgap_field[b] == 1 { fb = 0; }
+    ਜੇ fa != fb { ਵਾਪਸ fa - fb; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < sgap_len[a] && i < sgap_len[b] {
+        ਰੱਖ ba = sgap_pool[sgap_start[a] + i];
+        ਰੱਖ bb = sgap_pool[sgap_start[b] + i];
+        ਜੇ ba != bb { ਵਾਪਸ ba - bb; }
+        i = i + 1;
+    }
+    ਵਾਪਸ sgap_len[a] - sgap_len[b];
+}
+ਕੰਮ ssurf_cmp(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ssurf_len[a] && i < ssurf_len[b] {
+        ਰੱਖ ba = ssurf_pool[ssurf_start[a] + i];
+        ਰੱਖ bb = ssurf_pool[ssurf_start[b] + i];
+        ਜੇ ba != bb { ਵਾਪਸ ba - bb; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ssurf_len[a] - ssurf_len[b];
+}
+ਕੰਮ sort_sgaps() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < sstate[1] {
+        sgap_order[i] = i;
+        i = i + 1;
+    }
+    i = 1;
+    ਜਦਤੱਕ i < sstate[1] {
+        ਰੱਖ cur = sgap_order[i];
+        ਬਦਲ j = i - 1;
+        ਜਦਤੱਕ j >= 0 &&
+            sgap_cmp(sgap_order[j], cur) > 0 {
+            sgap_order[j + 1] = sgap_order[j];
+            j = j - 1;
+        }
+        sgap_order[j + 1] = cur;
+        i = i + 1;
+    }
+}
+ਕੰਮ sort_gaps() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < audit_state[1] {
+        gap_order[i] = i;
+        i = i + 1;
+    }
+    i = 1;
+    ਜਦਤੱਕ i < audit_state[1] {
+        ਰੱਖ cur = gap_order[i];
+        ਬਦਲ j = i - 1;
+        ਜਦਤੱਕ j >= 0 &&
+            gap_cmp(gap_order[j], cur) > 0 {
+            gap_order[j + 1] = gap_order[j];
+            j = j - 1;
+        }
+        gap_order[j + 1] = cur;
+        i = i + 1;
+    }
+}
+// snap 0 = live gap arrays, 1 = seed snapshot arrays.
+ਕੰਮ emit_gap(g: ਪੂਰਨ੩੨, base: ਪੂਰਨ੩੨,
+        snap: ਪੂਰਨ੩੨) {
+    ਬਦਲ gfield = gap_field[g];
+    ਬਦਲ gstart = gap_start[g];
+    ਬਦਲ glen = gap_len[g];
+    ਬਦਲ gcount = gap_count[g];
+    ਬਦਲ gpool = 0;
+    ਬਦਲ spool = 1;
+    ਬਦਲ nsurf = audit_state[4];
+    ਬਦਲ nrows = audit_state[3];
+    ਜੇ snap == 1 {
+        gfield = sgap_field[g];
+        gstart = sgap_start[g];
+        glen = sgap_len[g];
+        gcount = sgap_count[g];
+        gpool = 2;
+        spool = 3;
+        nsurf = sstate[4];
+        nrows = sstate[3];
+    }
+    emit_text("{\n");
+    spaces(base + 2);
+    emit_text("\"field\": ");
+    ਜੇ gfield == 0 {
+        emit_text("\"raw_original\"");
+    } ਨਹੀਂਤਾਂ {
+        emit_text("\"corrected_surface\"");
+    }
+    emit_text(",\n");
+    spaces(base + 2);
+    emit_text("\"normalized\": ");
+    pool_json_string(gpool, gstart, glen);
+    emit_text(",\n");
+    spaces(base + 2);
+    emit_text("\"observed_surfaces\": [");
+    ਬਦਲ scount = 0;
+    ਬਦਲ q = 0;
+    ਜਦਤੱਕ q < nsurf {
+        ਬਦਲ sg = surf_gap[q];
+        ਜੇ snap == 1 { sg = ssurf_gap[q]; }
+        ਜੇ sg == g {
+            surf_order[scount] = q;
+            scount = scount + 1;
+        }
+        q = q + 1;
+    }
+    ਬਦਲ a = 1;
+    ਜਦਤੱਕ a < scount {
+        ਰੱਖ cur = surf_order[a];
+        ਬਦਲ b = a - 1;
+        ਬਦਲ moving = 1;
+        ਜਦਤੱਕ b >= 0 && moving == 1 {
+            ਬਦਲ cmp = surf_cmp(surf_order[b], cur);
+            ਜੇ snap == 1 {
+                cmp = ssurf_cmp(surf_order[b], cur);
+            }
+            ਜੇ cmp > 0 {
+                surf_order[b + 1] = surf_order[b];
+                b = b - 1;
+            } ਨਹੀਂਤਾਂ { moving = 0; }
+        }
+        surf_order[b + 1] = cur;
+        a = a + 1;
+    }
+    q = 0;
+    ਜਦਤੱਕ q < scount {
+        ਜੇ q > 0 { emit_text(","); }
+        emit_text("\n");
+        spaces(base + 4);
+        ਬਦਲ sstart = surf_start[surf_order[q]];
+        ਬਦਲ slen = surf_len[surf_order[q]];
+        ਜੇ snap == 1 {
+            sstart = ssurf_start[surf_order[q]];
+            slen = ssurf_len[surf_order[q]];
+        }
+        pool_json_string(spool, sstart, slen);
+        q = q + 1;
+    }
+    ਜੇ scount > 0 {
+        emit_text("\n");
+        spaces(base + 2);
+    }
+    emit_text("],\n");
+    spaces(base + 2);
+    emit_text("\"occurrences\": ");
+    num(gcount);
+    emit_text(",\n");
+    spaces(base + 2);
+    emit_text("\"row_ids\": [");
+    ਬਦਲ shown = 0;
+    q = 0;
+    ਜਦਤੱਕ q < nrows {
+        ਬਦਲ rg = gap_row_gap[q];
+        ਬਦਲ rid = gap_rows[q];
+        ਜੇ snap == 1 {
+            rg = sgap_row_gap[q];
+            rid = sgap_rows[q];
+        }
+        ਜੇ rg == g {
+            ਜੇ shown > 0 { emit_text(","); }
+            emit_text("\n");
+            spaces(base + 4);
+            num(rid);
+            shown = shown + 1;
+        }
+        q = q + 1;
+    }
+    ਜੇ shown > 0 {
+        emit_text("\n");
+        spaces(base + 2);
+    }
+    emit_text("]\n");
+    spaces(base);
+    emit_text("}");
+}
+ਕੰਮ sgap_norm_eq(g: ਪੂਰਨ੩੨, nlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ sgap_len[g] != nlen { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < nlen {
+        ਜੇ sgap_pool[sgap_start[g] + i] !=
+            ਕੁੰਜੀਬਫਰ[64000 + i] { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ review_norm_at(review: ਲਿਖਤ, r: ਪੂਰਨ੩੨,
+        at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ nlen = normalize(review, rev_start[r * 5],
+        rev_len[r * 5]);
+    ਜੇ nlen < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < nlen {
+        ਕੁੰਜੀਬਫਰ[at + i] = ਨਾਰਮਬਫਰ[i];
+        i = i + 1;
+    }
+    ਵਾਪਸ nlen;
+}
+ਕੰਮ rev_norm_cmp(review: ਲਿਖਤ, a: ਪੂਰਨ੩੨,
+        b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ alen = review_norm_at(review, a, 63000);
+    ਰੱਖ blen = review_norm_at(review, b, 63500);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < alen && i < blen {
+        ਰੱਖ ba = ਕੁੰਜੀਬਫਰ[63000 + i];
+        ਰੱਖ bb = ਕੁੰਜੀਬਫਰ[63500 + i];
+        ਜੇ ba != bb { ਵਾਪਸ ba - bb; }
+        i = i + 1;
+    }
+    ਵਾਪਸ alen - blen;
+}
+ਕੰਮ expansion_pinned_ok(review: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ext_state[1] {
+        ਰੱਖ nlen = review_norm_at(review, r,
+            64000);
+        ਬਦਲ found = 0;
+        ਬਦਲ g = 0;
+        ਜਦਤੱਕ g < sstate[1] {
+            ਜੇ sgap_norm_eq(g, nlen) { found = 1; }
+            g = g + 1;
+        }
+        ਜੇ found == 0 { ਵਾਪਸ ਝੂਠ; }
+        r = r + 1;
+    }
+    ਬਦਲ g2 = 0;
+    ਜਦਤੱਕ g2 < sstate[1] {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < sgap_len[g2] {
+            ਕੁੰਜੀਬਫਰ[64000 + i] =
+                sgap_pool[sgap_start[g2] + i];
+            i = i + 1;
+        }
+        ਬਦਲ found2 = 0;
+        ਬਦਲ r2 = 0;
+        ਜਦਤੱਕ r2 < ext_state[1] {
+            ਰੱਖ nlen2 = review_norm_at(review, r2,
+                63500);
+            ਜੇ nlen2 == sgap_len[g2] {
+                ਬਦਲ same = 1;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < nlen2 {
+                    ਜੇ ਕੁੰਜੀਬਫਰ[63500 + j] !=
+                        ਕੁੰਜੀਬਫਰ[64000 + j] {
+                        same = 0;
+                    }
+                    j = j + 1;
+                }
+                ਜੇ same == 1 { found2 = 1; }
+            }
+            r2 = r2 + 1;
+        }
+        ਜੇ found2 == 0 { ਵਾਪਸ ਝੂਠ; }
+        g2 = g2 + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ expansion_prepare(review: ਲਿਖਤ) {
+    exp_audit_state[1] = 0;
+    exp_audit_state[2] = 0;
+    ਬਦਲ i2 = 0;
+    ਜਦਤੱਕ i2 < audit_state[1] {
+        ਜੇ gap_field[i2] == 0 {
+            exp_audit_state[1] = exp_audit_state[1] + 1;
+        } ਨਹੀਂਤਾਂ { exp_audit_state[2] = exp_audit_state[2] + 1; }
+        i2 = i2 + 1;
+    }
+    // Review evidence order: normalized byte order.
+    i2 = 0;
+    ਜਦਤੱਕ i2 < ext_state[1] {
+        rev_order[i2] = i2;
+        i2 = i2 + 1;
+    }
+    i2 = 1;
+    ਜਦਤੱਕ i2 < ext_state[1] {
+        ਰੱਖ cur = rev_order[i2];
+        ਬਦਲ j2 = i2 - 1;
+        ਬਦਲ moving = 1;
+        ਜਦਤੱਕ j2 >= 0 && moving == 1 {
+            ਜੇ rev_norm_cmp(review, rev_order[j2],
+                    cur) > 0 {
+                rev_order[j2 + 1] = rev_order[j2];
+                j2 = j2 - 1;
+            } ਨਹੀਂਤਾਂ { moving = 0; }
+        }
+        rev_order[j2 + 1] = cur;
+        i2 = i2 + 1;
+    }
+}
+ਕੰਮ expansion_emit_head(expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ) {
+    emit_text("{\n  \"corpus_sha256\": \"");
+    ਬਦਲ hi = 0;
+    ਜਦਤੱਕ hi < 64 {
+        emit_byte_value(ਕੁੰਜੀਬਫਰ[64500 + hi]);
+        hi = hi + 1;
+    }
+    emit_text("\",\n  \"counts\": {\n");
+    emit_text("    \"corrected_surface_tokens\": ");
+    num(audit_state[8]);
+    emit_text(",\n    \"raw_original_tokens\": ");
+    num(audit_state[7]);
+    emit_text(",\n    \"rows\": ");
+    num(audit_state[6]);
+    emit_text("\n  },\n");
+    emit_text("  \"execution_authority\": false,\n");
+    emit_text("  \"expanded_exact_token_occurrences\": {\n");
+    emit_text("    \"corrected_surface\": ");
+    num(audit_state[10]);
+    emit_text(",\n    \"raw_original\": ");
+    num(audit_state[9]);
+    emit_text("\n  },\n  \"remaining_gaps\": [");
+    ਬਦਲ i2 = 0;
+    ਜਦਤੱਕ i2 < audit_state[1] {
+        ਜੇ i2 > 0 { emit_text(","); }
+        emit_text("\n    ");
+        emit_gap(gap_order[i2], 4, 0);
+        i2 = i2 + 1;
+    }
+    ਜੇ audit_state[1] > 0 { emit_text("\n  "); }
+    emit_text("],\n  \"remaining_unmatched_keys\": ");
+    ਜੇ exp_audit_state[2] == 0 &&
+        exp_audit_state[1] == 0 {
+        emit_text("{}");
+    }
+    ਜੇ exp_audit_state[2] > 0 ||
+        exp_audit_state[1] > 0 {
+        emit_text("{\n");
+        ਜੇ exp_audit_state[2] > 0 {
+            emit_text("    \"corrected_surface\": ");
+            num(exp_audit_state[2]);
+            ਜੇ exp_audit_state[1] > 0 {
+                emit_text(",");
+            }
+            emit_text("\n");
+        }
+        ਜੇ exp_audit_state[1] > 0 {
+            emit_text("    \"raw_original\": ");
+            num(exp_audit_state[1]);
+            emit_text("\n");
+        }
+        emit_text("  }");
+    }
+    emit_text(",\n  \"review_evidence\": [");
+    exp_audit_state[4] = 1;
+    i2 = 0;
+    ਜਦਤੱਕ i2 < ext_state[1] {
+        ਜੇ i2 > 0 { emit_text(","); }
+        emit_text("\n    ");
+        emit_review_record(expansion, review,
+            rev_order[i2], ਸੱਚ, 4);
+        i2 = i2 + 1;
+    }
+    exp_audit_state[4] = 0;
+    ਜੇ ext_state[1] > 0 { emit_text("\n  "); }
+    emit_text("],\n  \"reviewed_baseline\": ");
+    ਜੇ exp_audit_state[0] == 1 { emit_text("true"); }
+    ਜੇ exp_audit_state[0] != 1 { emit_text("false"); }
+    emit_text(",\n  \"seed_exact_token_occurrences\": {\n");
+    emit_text("    \"corrected_surface\": ");
+    num(sstate[10]);
+    emit_text(",\n    \"raw_original\": ");
+    num(sstate[9]);
+    emit_text("\n  },\n");
+    emit_text("  \"status\": \"editorial_review_only\",\n");
+}
+ਕੰਮ expansion_emit_unreviewed(review: ਲਿਖਤ) {
+    emit_text("  \"unreviewed_seed_gap_keys\": [");
+    // Sorted unique seed gap keys absent from review.
+    ਬਦਲ shown = 0;
+    ਬਦਲ ui = 0;
+    ਜਦਤੱਕ ui < sstate[1] {
+        uniq_order[ui] = sgap_order[ui];
+        ui = ui + 1;
+    }
+    ui = 1;
+    ਜਦਤੱਕ ui < sstate[1] {
+        ਰੱਖ ucur = uniq_order[ui];
+        ਬਦਲ uj = ui - 1;
+        ਬਦਲ umoving = 1;
+        ਜਦਤੱਕ uj >= 0 && umoving == 1 {
+            ਰੱਖ og2 = uniq_order[uj];
+            ਬਦਲ cmp2 = 0;
+            ਬਦਲ ci = 0;
+            ਜਦਤੱਕ ci < sgap_len[og2] &&
+                ci < sgap_len[ucur] && cmp2 == 0 {
+                ਰੱਖ ba2 = sgap_pool[sgap_start[og2] + ci];
+                ਰੱਖ bb2 = sgap_pool[sgap_start[ucur] + ci];
+                ਜੇ ba2 != bb2 { cmp2 = ba2 - bb2; }
+                ci = ci + 1;
+            }
+            ਜੇ cmp2 == 0 {
+                cmp2 = sgap_len[og2] - sgap_len[ucur];
+            }
+            ਜੇ cmp2 > 0 {
+                uniq_order[uj + 1] = uniq_order[uj];
+                uj = uj - 1;
+            } ਨਹੀਂਤਾਂ { umoving = 0; }
+        }
+        uniq_order[uj + 1] = ucur;
+        ui = ui + 1;
+    }
+    ਬਦਲ gi = 0;
+    ਜਦਤੱਕ gi < sstate[1] {
+        ਰੱਖ g3 = uniq_order[gi];
+        ਬਦਲ dup = 0;
+        ਬਦਲ gj = 0;
+        ਜਦਤੱਕ gj < gi {
+            ਰੱਖ og = uniq_order[gj];
+            ਜੇ sgap_len[og] == sgap_len[g3] {
+                ਬਦਲ same2 = 1;
+                ਬਦਲ j3 = 0;
+                ਜਦਤੱਕ j3 < sgap_len[g3] {
+                    ਜੇ sgap_pool[sgap_start[og] + j3] !=
+                        sgap_pool[sgap_start[g3] + j3] {
+                        same2 = 0;
+                    }
+                    j3 = j3 + 1;
+                }
+                ਜੇ same2 == 1 { dup = 1; }
+            }
+            gj = gj + 1;
+        }
+        ਜੇ dup == 0 {
+            ਬਦਲ k = 0;
+            ਜਦਤੱਕ k < sgap_len[g3] {
+                ਕੁੰਜੀਬਫਰ[64000 + k] =
+                    sgap_pool[sgap_start[g3] + k];
+                k = k + 1;
+            }
+            ਬਦਲ found3 = 0;
+            ਬਦਲ r3 = 0;
+            ਜਦਤੱਕ r3 < ext_state[1] {
+                ਰੱਖ nlen3 = review_norm_at(review, r3,
+                    63500);
+                ਜੇ nlen3 == sgap_len[g3] {
+                    ਬਦਲ same3 = 1;
+                    ਬਦਲ j4 = 0;
+                    ਜਦਤੱਕ j4 < nlen3 {
+                        ਜੇ ਕੁੰਜੀਬਫਰ[63500 + j4] !=
+                            ਕੁੰਜੀਬਫਰ[64000 + j4] {
+                            same3 = 0;
+                        }
+                        j4 = j4 + 1;
+                    }
+                    ਜੇ same3 == 1 { found3 = 1; }
+                }
+                r3 = r3 + 1;
+            }
+            ਜੇ found3 == 0 {
+                ਜੇ shown > 0 { emit_text(","); }
+                emit_text("\n    ");
+                pool_json_string(2, sgap_start[g3],
+                    sgap_len[g3]);
+                shown = shown + 1;
+            }
+        }
+        gi = gi + 1;
+    }
+    ਜੇ shown > 0 { emit_text("\n  "); }
+    emit_text("]\n}\n");
+}
+ਕੰਮ expansion_audit(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ, corpus: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ pinned = pin_ok(corpus,
+        "504807e1f16ba2475abd7a5f7d9c0919e85ed93c2681e51dbfd0aacfbb181507");
+    exp_audit_state[0] = 0;
+    ਜੇ pinned { exp_audit_state[0] = 1; }
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਲਿਖਤ(corpus) { ਵਾਪਸ 1; }
+    ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ 1; }
+    ਬਦਲ hi = 0;
+    ਜਦਤੱਕ hi < 64 {
+        ਰੱਖ hd = ਸ਼ਾ੨੫੬::ਸ਼ਾਹੈਕਸਅੰਕ(hi);
+        ਕੁੰਜੀਬਫਰ[64500 + hi] = ਬਾਈਟ(hd, 0);
+        hi = hi + 1;
+    }
+    ਰੱਖ seed_rc = audit_run(seed, expansion, review,
+        corpus, 0);
+    ਜੇ seed_rc != 0 { ਵਾਪਸ seed_rc; }
+    snapshot_seed_audit();
+    sort_sgaps();
+    ਰੱਖ exp_rc = audit_run(seed, expansion, review,
+        corpus, 1);
+    ਜੇ exp_rc != 0 { ਵਾਪਸ exp_rc; }
+    sort_gaps();
+    ਜੇ pinned && !expansion_pinned_ok(review) {
+        ਵਾਪਸ 1;
+    }
+    expansion_prepare(review);
+    expansion_emit_head(expansion, review);
+    expansion_emit_unreviewed(review);
+    ਵਾਪਸ 0;
+}
+// Complete build-sqlite + sqlite-lookup (C4 continue):
+// byte-identical lookup output to npud_complete.py;
+// DB image layout differs (own writer), contents and
+// indexes exact under the sqlite3 oracle.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ form_entry: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ form_idx_arr: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ form_norm_start: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ form_norm_len: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ form_norm_pool: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sense_order: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ form_order: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ db_state: [ਪੂਰਨ੩੨; 8];
+// db_state: 0 forms 1 sort mode 2 match forms
+// 3 match senses 4 review row or -1
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ match_form_row: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ match_sense_row: [ਪੂਰਨ੩੨; 512];
+ਕੰਮ col_bytes_of(t: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(t) {
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(ਬਾਈਟ(t, i)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ col_id(entry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !col_bytes_of("npud-") { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 12 {
+        ਰੱਖ hex = "0123456789abcdef";
+        ਰੱਖ b = ਆਈਡੀ[entry * 12 + i];
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(
+                ਬਾਈਟ(hex, b / 16)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(
+                ਬਾਈਟ(hex, b % 16)) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਐਸਕਿਊਲਾਈਟ::col_text_end();
+}
+ਕੰਮ col_locator(expansion: ਲਿਖਤ,
+        entry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ entry < 279 {
+        ਜੇ !col_bytes_of("seed:") { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ v = entry + 1;
+        ਬਦਲ div = 100;
+        ਬਦਲ started = 0;
+        ਜਦਤੱਕ div > 0 {
+            ਜੇ v >= div { started = 1; }
+            ਜੇ started == 1 || div == 1 {
+                ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(
+                        48 + v / div) {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                v = v % div;
+            }
+            div = div / 10;
+        }
+    }
+    ਜੇ entry >= 279 {
+        ਜੇ !col_bytes_of("ext:") { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < exp_flen(entry - 279, 0) {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(ਬਾਈਟ(expansion,
+                    exp_fstart(entry - 279, 0) + j)) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            j = j + 1;
+        }
+    }
+    ਵਾਪਸ ਐਸਕਿਊਲਾਈਟ::col_text_end();
+}
+ਕੰਮ col_source(entry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ entry < 279 {
+        ਵਾਪਸ ਐਸਕਿਊਲਾਈਟ::col_text("npud_seed");
+    }
+    ਵਾਪਸ ਐਸਕਿਊਲਾਈਟ::col_text("npud_expansion_v03");
+}
+ਕੰਮ prepare_forms(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ total = 0;
+    ਬਦਲ pool = 0;
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < 341 {
+        ਰੱਖ fcount = all_form_count(seed, expansion,
+            e);
+        ਬਦਲ f = 0;
+        ਜਦਤੱਕ f < fcount {
+            ਜੇ total >= 2048 { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ ok = all_form_at(seed, expansion,
+                review, e, f);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ ftext = form_text(seed, expansion,
+                review);
+            ਰੱਖ nlen = normalize(ftext, form_state[1],
+                form_state[2]);
+            ਜੇ nlen <= 0 || pool + nlen > 65536 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            form_entry[total] = e;
+            form_idx_arr[total] = f;
+            form_norm_start[total] = pool;
+            form_norm_len[total] = nlen;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < nlen {
+                form_norm_pool[pool + i] = ਨਾਰਮਬਫਰ[i];
+                i = i + 1;
+            }
+            pool = pool + nlen;
+            total = total + 1;
+            f = f + 1;
+        }
+        e = e + 1;
+    }
+    db_state[0] = total;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ id_cmp(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 12 {
+        ਰੱਖ ba = ਆਈਡੀ[a * 12 + i];
+        ਰੱਖ bb = ਆਈਡੀ[b * 12 + i];
+        ਜੇ ba != bb { ਵਾਪਸ ba - bb; }
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ locator_byte(expansion: ਲਿਖਤ, entry: ਪੂਰਨ੩੨,
+        pos: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ entry >= 279 {
+        ਜੇ pos < 4 {
+            ਰੱਖ pfx = "ext:";
+            ਵਾਪਸ ਬਾਈਟ(pfx, pos);
+        }
+        ਵਾਪਸ ਬਾਈਟ(expansion,
+            exp_fstart(entry - 279, 0) + pos - 4);
+    }
+    ਜੇ pos < 5 {
+        ਰੱਖ pfx2 = "seed:";
+        ਵਾਪਸ ਬਾਈਟ(pfx2, pos);
+    }
+    ਬਦਲ v = entry + 1;
+    ਬਦਲ digits = 1;
+    ਜੇ v >= 10 { digits = 2; }
+    ਜੇ v >= 100 { digits = 3; }
+    ਬਦਲ div = 1;
+    ਬਦਲ k = pos - 5;
+    ਜਦਤੱਕ k + 1 < digits {
+        div = div * 10;
+        k = k + 1;
+    }
+    ਵਾਪਸ 48 + v / div % 10;
+}
+ਕੰਮ locator_len(expansion: ਲਿਖਤ,
+        entry: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ entry >= 279 {
+        ਵਾਪਸ 4 + exp_flen(entry - 279, 0);
+    }
+    ਬਦਲ digits = 1;
+    ਜੇ entry + 1 >= 10 { digits = 2; }
+    ਜੇ entry + 1 >= 100 { digits = 3; }
+    ਵਾਪਸ 5 + digits;
+}
+ਕੰਮ sense_cmp(expansion: ਲਿਖਤ, a: ਪੂਰਨ੩੨,
+        b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ db_state[1] == 0 { ਵਾਪਸ id_cmp(a, b); }
+    // source: npud_expansion_v03 < npud_seed
+    ਬਦਲ sa = 1;
+    ਬਦਲ sb = 1;
+    ਜੇ a >= 279 { sa = 0; }
+    ਜੇ b >= 279 { sb = 0; }
+    ਜੇ sa != sb { ਵਾਪਸ sa - sb; }
+    ਰੱਖ la = locator_len(expansion, a);
+    ਰੱਖ lb = locator_len(expansion, b);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < la && i < lb {
+        ਰੱਖ ba = locator_byte(expansion, a, i);
+        ਰੱਖ bb = locator_byte(expansion, b, i);
+        ਜੇ ba != bb { ਵਾਪਸ ba - bb; }
+        i = i + 1;
+    }
+    ਵਾਪਸ la - lb;
+}
+ਕੰਮ sort_senses(expansion: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 341 {
+        sense_order[i] = i;
+        i = i + 1;
+    }
+    i = 1;
+    ਜਦਤੱਕ i < 341 {
+        ਰੱਖ cur = sense_order[i];
+        ਬਦਲ j = i - 1;
+        ਬਦਲ moving = 1;
+        ਜਦਤੱਕ j >= 0 && moving == 1 {
+            ਜੇ sense_cmp(expansion, sense_order[j],
+                    cur) > 0 {
+                sense_order[j + 1] = sense_order[j];
+                j = j - 1;
+            } ਨਹੀਂਤਾਂ { moving = 0; }
+        }
+        sense_order[j + 1] = cur;
+        i = i + 1;
+    }
+}
+ਕੰਮ form_cmp(fa: ਪੂਰਨ੩੨, fb: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ db_state[1] == 3 {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < form_norm_len[fa] &&
+            i < form_norm_len[fb] {
+            ਰੱਖ ba = form_norm_pool[
+                form_norm_start[fa] + i];
+            ਰੱਖ bb = form_norm_pool[
+                form_norm_start[fb] + i];
+            ਜੇ ba != bb { ਵਾਪਸ ba - bb; }
+            i = i + 1;
+        }
+        ਜੇ form_norm_len[fa] != form_norm_len[fb] {
+            ਵਾਪਸ form_norm_len[fa] - form_norm_len[fb];
+        }
+    }
+    ਰੱਖ c = id_cmp(form_entry[fa], form_entry[fb]);
+    ਜੇ c != 0 { ਵਾਪਸ c; }
+    ਵਾਪਸ form_idx_arr[fa] - form_idx_arr[fb];
+}
+ਕੰਮ sort_forms() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < db_state[0] {
+        form_order[i] = i;
+        i = i + 1;
+    }
+    i = 1;
+    ਜਦਤੱਕ i < db_state[0] {
+        ਰੱਖ cur = form_order[i];
+        ਬਦਲ j = i - 1;
+        ਬਦਲ moving = 1;
+        ਜਦਤੱਕ j >= 0 && moving == 1 {
+            ਜੇ form_cmp(form_order[j], cur) > 0 {
+                form_order[j + 1] = form_order[j];
+                j = j - 1;
+            } ਨਹੀਂਤਾਂ { moving = 0; }
+        }
+        form_order[j + 1] = cur;
+        i = i + 1;
+    }
+}
+ਕੰਮ gloss_pa_slice(seed: ਲਿਖਤ, gloss: ਲਿਖਤ,
+        completion: ਲਿਖਤ, entry: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ entry >= 279 {
+        ਵਾਪਸ ਟੁਕੜਾ(seed, 0, 0);
+    }
+    ਰੱਖ gr = gloss_row(seed, gloss, entry);
+    ਜੇ gr >= 0 {
+        ਵਾਪਸ ਟੁਕੜਾ(gloss, ਗਲੌਸਸ਼ੁਰੂ[gr * 3 + 2],
+            ਗਲੌਸਲੰਬਾਈ[gr * 3 + 2]);
+    }
+    ਰੱਖ cr = comp_row_for(completion, entry);
+    ਜੇ cr >= 0 {
+        ਵਾਪਸ ਟੁਕੜਾ(completion, comp_start[cr * 5 + 4],
+            comp_len[cr * 5 + 4]);
+    }
+    ਵਾਪਸ ਟੁਕੜਾ(seed, 0, 0);
+}
+ਕੰਮ compact_summary_col() -> ਤਰਕ {
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() { ਵਾਪਸ ਝੂਠ; }
+    sink_state[0] = 1;
+    sink_state[1] = 0;
+    emit_text("{\"added_punjabi_glosses\":201,");
+    emit_text("\"alias_links\":");
+    num(sum_state[2] + sum_state[3] + sum_state[4]);
+    emit_text(",\"alias_scripts\":{\"Arab\":");
+    num(sum_state[2]);
+    emit_text(",\"Guru\":");
+    num(sum_state[3]);
+    emit_text(",\"Latn\":");
+    num(sum_state[4]);
+    emit_text("},\"ambiguous_lookup_keys\":");
+    num(sum_state[6]);
+    emit_text(",\"approved_entries\":0,");
+    emit_text("\"bilingual_senses\":341,");
+    emit_text("\"candidate_link_keys\":82,");
+    emit_text("\"executable_entries\":0,");
+    emit_text("\"external_records\":0,");
+    emit_text("\"headwords\":");
+    num(sum_state[0]);
+    emit_text(",\"held_form_keys\":14,");
+    emit_text("\"new_senses\":62,");
+    emit_text("\"normalized_lookup_keys\":");
+    num(sum_state[5]);
+    emit_text(",\"production_approved\":false,");
+    emit_text("\"punjabi_glosses\":");
+    num(sum_state[1]);
+    emit_text(",\"reviewed_form_keys\":96,");
+    emit_text("\"revision\":\"0.4.0\",");
+    emit_text("\"schema_version\":1,");
+    emit_text("\"seed_senses\":279,");
+    emit_text("\"senses\":341}");
+    sink_state[0] = 0;
+    ਜੇ sink_state[1] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਐਸਕਿਊਲਾਈਟ::col_text_end();
+}
+ਕੰਮ db_metadata() -> ਤਰਕ {
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(0, 1) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("execution_authority") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("false") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(0, 2) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("production_approved") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("false") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(0, 3) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("revision") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("\"0.4.0\"") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(0, 4) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("schema_version") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("1") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(0, 5) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("source_sha256") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(
+        "\"97d170db2accdd8100f215395a113a9eb9937e021dd202cc3474d9c7a22285bf\"") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(0, 6) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("summary") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !compact_summary_col() { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਐਸਕਿਊਲਾਈਟ::row_end();
+}
+ਕੰਮ db_senses(seed: ਲਿਖਤ, gloss: ਲਿਖਤ,
+        expansion: ਲਿਖਤ, review: ਲਿਖਤ,
+        completion: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < 341 {
+        ਰੱਖ etext = entry_text(seed, expansion, e);
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(1, e + 1) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !col_id(e) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_int(e) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(ਟੁਕੜਾ(etext,
+                entry_head_start(e),
+                entry_head_len(e))) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(ਟੁਕੜਾ(etext,
+                entry_head_start(e),
+                entry_head_len(e))) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(ਟੁਕੜਾ(etext,
+                entry_field_start(e, 0),
+                entry_field_len(e, 0))) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(ਟੁਕੜਾ(etext,
+                entry_field_start(e, 2),
+                entry_field_len(e, 2))) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ e >= 279 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(ਟੁਕੜਾ(expansion,
+                    exp_fstart(e - 279, 7),
+                    exp_flen(e - 279, 7))) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ e < 279 {
+            ਰੱਖ pa = gloss_pa_slice(seed, gloss,
+                completion, e);
+            ਜੇ ਲੰਬਾਈ(pa) == 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(pa) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ !col_source(e) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !col_locator(expansion, e) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("editorial_draft") {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_int(0) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        sink_state[0] = 1;
+        sink_state[1] = 0;
+        ext_state[5] = 1;
+        emit_all_entry(seed, gloss, expansion, review,
+            completion, e, ਝੂਠ, 0);
+        ext_state[5] = 0;
+        sink_state[0] = 0;
+        ਜੇ sink_state[1] != 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_end() { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ ਝੂਠ; }
+        e = e + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ form_script_col(bits: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ shown = 0;
+    ਜੇ bits & 4 != 0 {
+        ਜੇ !col_bytes_of("Arab") { ਵਾਪਸ ਝੂਠ; }
+        shown = shown + 1;
+    }
+    ਜੇ bits & 8 != 0 {
+        ਜੇ shown > 0 {
+            ਜੇ !col_bytes_of("+") { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ !col_bytes_of("Deva") { ਵਾਪਸ ਝੂਠ; }
+        shown = shown + 1;
+    }
+    ਜੇ bits & 1 != 0 {
+        ਜੇ shown > 0 {
+            ਜੇ !col_bytes_of("+") { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ !col_bytes_of("Guru") { ਵਾਪਸ ਝੂਠ; }
+        shown = shown + 1;
+    }
+    ਜੇ bits & 2 != 0 {
+        ਜੇ shown > 0 {
+            ਜੇ !col_bytes_of("+") { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ !col_bytes_of("Latn") { ਵਾਪਸ ਝੂਠ; }
+        shown = shown + 1;
+    }
+    ਜੇ bits & 16 != 0 {
+        ਜੇ shown > 0 {
+            ਜੇ !col_bytes_of("+") { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ !col_bytes_of("Zzzz") { ਵਾਪਸ ਝੂਠ; }
+        shown = shown + 1;
+    }
+    ਜੇ shown == 0 {
+        ਜੇ !col_bytes_of("Zyyy") { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਵਾਪਸ ਐਸਕਿਊਲਾਈਟ::col_text_end();
+}
+ਕੰਮ db_forms(seed: ਲਿਖਤ, gloss: ਲਿਖਤ,
+        expansion: ਲਿਖਤ, review: ਲਿਖਤ,
+        completion: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ fi = 0;
+    ਜਦਤੱਕ fi < db_state[0] {
+        ਰੱਖ e = form_entry[fi];
+        ਰੱਖ f = form_idx_arr[fi];
+        ਰੱਖ ok = all_form_at(seed, expansion, review,
+            e, f);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ftext = form_text(seed, expansion, review);
+        ਰੱਖ fstart = form_state[1];
+        ਰੱਖ flen = form_state[2];
+        ਰੱਖ fbits = form_state[3];
+        ਰੱਖ fkind = form_state[4];
+        ਰੱਖ frev = form_state[5];
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(2, fi + 1) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !col_id(e) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_int(f) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < form_norm_len[fi] {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(form_norm_pool[
+                    form_norm_start[fi] + i]) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            i = i + 1;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_end() { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(ਟੁਕੜਾ(ftext,
+                fstart, flen)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !form_script_col(fbits) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ fkind == 0 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("headword") {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ fkind == 1 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(
+                    "editorial_candidate") {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ fkind == 2 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(ਟੁਕੜਾ(review,
+                    rev_start[frev * 5 + 3],
+                    rev_len[frev * 5 + 3])) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        sink_state[0] = 1;
+        sink_state[1] = 0;
+        ext_state[5] = 1;
+        emit_all_form(seed, expansion, review, e, f,
+            ਝੂਠ, 0);
+        ext_state[5] = 0;
+        sink_state[0] = 0;
+        ਜੇ sink_state[1] != 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_end() { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ ਝੂਠ; }
+        fi = fi + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ db_review(expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ext_state[1] {
+        ਰੱਖ r = rev_order[i];
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(3, i + 1) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਰੱਖ nlen = review_norm_at(review, r, 64000);
+        ਜੇ nlen <= 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < nlen {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(
+                    ਕੁੰਜੀਬਫਰ[64000 + j]) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            j = j + 1;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_end() { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(ਟੁਕੜਾ(review,
+                rev_start[r * 5 + 1],
+                rev_len[r * 5 + 1])) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        sink_state[0] = 1;
+        sink_state[1] = 0;
+        ext_state[5] = 1;
+        exp_audit_state[4] = 0;
+        emit_review_record(expansion, review, r,
+            ਝੂਠ, 0);
+        ext_state[5] = 0;
+        sink_state[0] = 0;
+        ਜੇ sink_state[1] != 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_end() { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ db_indexes(expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ) -> ਤਰਕ {
+    // 0 metadata key
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 6 {
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_begin(0, i + 1) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ i == 0 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(
+                    "execution_authority") {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ i == 1 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text(
+                    "production_approved") {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ i == 2 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("revision") {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ i == 3 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("schema_version") {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ i == 4 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("source_sha256") {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ i == 5 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("summary") {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_end() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    // 1 senses id
+    db_state[1] = 0;
+    sort_senses(expansion);
+    i = 0;
+    ਜਦਤੱਕ i < 341 {
+        ਰੱਖ e = sense_order[i];
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_begin(1, e + 1) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !col_id(e) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_end() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    // 2 senses ordinal
+    i = 0;
+    ਜਦਤੱਕ i < 341 {
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_begin(2, i + 1) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_int(i) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_end() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    // 3 senses (source_id, locator)
+    db_state[1] = 1;
+    sort_senses(expansion);
+    i = 0;
+    ਜਦਤੱਕ i < 341 {
+        ਰੱਖ e2 = sense_order[i];
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_begin(3, e2 + 1) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !col_source(e2) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !col_locator(expansion, e2) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_end() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    // 4 forms (sense_id, ordinal)
+    db_state[1] = 2;
+    sort_forms();
+    i = 0;
+    ਜਦਤੱਕ i < db_state[0] {
+        ਰੱਖ fi = form_order[i];
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_begin(4, fi + 1) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !col_id(form_entry[fi]) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_int(form_idx_arr[fi]) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_end() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    // 5 forms_lookup (normalized, sense_id, ordinal)
+    db_state[1] = 3;
+    sort_forms();
+    i = 0;
+    ਜਦਤੱਕ i < db_state[0] {
+        ਰੱਖ fi2 = form_order[i];
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_begin(5, fi2 + 1) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < form_norm_len[fi2] {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(form_norm_pool[
+                    form_norm_start[fi2] + j]) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            j = j + 1;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_end() { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !col_id(form_entry[fi2]) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_int(form_idx_arr[fi2]) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_end() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    // 6 form_review normalized
+    i = 0;
+    ਜਦਤੱਕ i < ext_state[1] {
+        ਰੱਖ r = rev_order[i];
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_begin(6, i + 1) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਰੱਖ nlen = review_norm_at(review, r, 64000);
+        ਜੇ nlen <= 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_begin() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਬਦਲ j2 = 0;
+        ਜਦਤੱਕ j2 < nlen {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_byte(
+                    ਕੁੰਜੀਬਫਰ[64000 + j2]) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            j2 = j2 + 1;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_end() { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_end() {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ complete_build_sqlite(seed: ਲਿਖਤ, gloss: ਲਿਖਤ,
+        expansion: ਲਿਖਤ, review: ਲਿਖਤ,
+        completion: ਲਿਖਤ, out_path: ਲਿਖਤ)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(out_path) != 0 {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !summary_counts(seed, gloss, expansion,
+            review) { ਵਾਪਸ 1; }
+    ਜੇ !prepare_forms(seed, expansion, review) {
+        ਵਾਪਸ 1;
+    }
+    expansion_prepare(review);
+    ਐਸਕਿਊਲਾਈਟ::reset();
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_table("metadata",
+        "CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL)") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_table("senses",
+        "CREATE TABLE senses(\n id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL UNIQUE,\n headword TEXT NOT NULL, lemma TEXT NOT NULL, pos TEXT NOT NULL,\n gloss_en TEXT NOT NULL CHECK(length(gloss_en)>0),\n gloss_pa TEXT NOT NULL CHECK(length(gloss_pa)>0),\n source_id TEXT NOT NULL, locator TEXT NOT NULL,\n review_status TEXT NOT NULL CHECK(review_status='editorial_draft'),\n executable INTEGER NOT NULL CHECK(executable=0), record_json TEXT NOT NULL,\n UNIQUE(source_id, locator)\n)") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_table("forms",
+        "CREATE TABLE forms(\n sense_id TEXT NOT NULL REFERENCES senses(id), ordinal INTEGER NOT NULL,\n normalized TEXT NOT NULL CHECK(length(normalized)>0),\n surface TEXT NOT NULL, script TEXT NOT NULL, kind TEXT NOT NULL,\n form_json TEXT NOT NULL, PRIMARY KEY(sense_id,ordinal)\n)") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_table("form_review",
+        "CREATE TABLE form_review(\n normalized TEXT PRIMARY KEY, decision TEXT NOT NULL\n CHECK(decision IN ('candidate_link','needs_review')), record_json TEXT NOT NULL\n)") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_index(
+            "sqlite_autoindex_metadata_1",
+            "metadata", "") { ਵਾਪਸ 1; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_index(
+            "sqlite_autoindex_senses_1",
+            "senses", "") { ਵਾਪਸ 1; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_index(
+            "sqlite_autoindex_senses_2",
+            "senses", "") { ਵਾਪਸ 1; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_index(
+            "sqlite_autoindex_senses_3",
+            "senses", "") { ਵਾਪਸ 1; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_index(
+            "sqlite_autoindex_forms_1",
+            "forms", "") { ਵਾਪਸ 1; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_index("forms_lookup", "forms",
+        "CREATE INDEX forms_lookup ON forms(normalized,sense_id,ordinal)") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_index(
+            "sqlite_autoindex_form_review_1",
+            "form_review", "") { ਵਾਪਸ 1; }
+    ਜੇ !db_metadata() { ਵਾਪਸ 1; }
+    ਜੇ !db_senses(seed, gloss, expansion, review,
+            completion) { ਵਾਪਸ 1; }
+    ਜੇ !db_forms(seed, gloss, expansion, review,
+            completion) { ਵਾਪਸ 1; }
+    ਜੇ !db_review(expansion, review) { ਵਾਪਸ 1; }
+    ਜੇ !db_indexes(expansion, review) { ਵਾਪਸ 1; }
+    ਰੱਖ n = ਐਸਕਿਊਲਾਈਟ::build();
+    ਜੇ n <= 0 { ਵਾਪਸ 1; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::validate() != 11 { ਵਾਪਸ 1; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(0) != 6 { ਵਾਪਸ 1; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(1) != 341 { ਵਾਪਸ 1; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(2) != db_state[0] {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(3) != 96 { ਵਾਪਸ 1; }
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = ਐਸਕਿਊਲਾਈਟ::output_byte(i);
+        ਜੇ b < 0 { ਵਾਪਸ 1; }
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(b) { ਵਾਪਸ 1; }
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b) < 0 { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ 1; }
+    ਜੇ ਬਾਈਨਰੀ::ਲਿਖੋਬਾਈਨਰੀ(out_path) < 0 {
+        ਵਾਪਸ 1;
+    }
+    emit_text("{\n  \"execution_authority\": false,\n");
+    emit_text("  \"path\": ");
+    json_string(out_path, 0, ਲੰਬਾਈ(out_path));
+    emit_text(",\n  \"sha256\": \"");
+    ਬਦਲ hi = 0;
+    ਜਦਤੱਕ hi < 64 {
+        emit_text(ਸ਼ਾ੨੫੬::ਸ਼ਾਹੈਕਸਅੰਕ(hi));
+        hi = hi + 1;
+    }
+    emit_text("\"\n}\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ reader_col_eq(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨, want: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_type(t, row, col) != 2 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(t, row, col) !=
+        ਲੰਬਾਈ(want) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(want) {
+        ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(t, row, col, i) !=
+            ਬਾਈਟ(want, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ reader_col_eq_query(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨, qlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_type(t, row, col) != 2 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(t, row, col) != qlen {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < qlen {
+        ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(t, row, col, i) !=
+            ਕੁੰਜੀਬਫਰ[64000 + i] { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ reader_col_same(t1: ਪੂਰਨ੩੨, r1: ਪੂਰਨ੩੨,
+        c1: ਪੂਰਨ੩੨, t2: ਪੂਰਨ੩੨, r2: ਪੂਰਨ੩੨,
+        c2: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ len = ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(t1, r1, c1);
+    ਜੇ len < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(t2, r2, c2) != len {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(t1, r1, c1, i) !=
+            ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(t2, r2, c2, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ reader_col_text(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਰੱਖ len = ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(t, row, col);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(
+            ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(t, row, col, i));
+        i = i + 1;
+    }
+    ਵਾਪਸ ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+}
+ਕੰਮ dom_executable_ok(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ text = reader_col_text(t, row, col);
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(text);
+    ਜੇ root < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ex = ਜੇਸਨਡੋਮ::get(root, "executable");
+    ਜੇ ex < 0 { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ ਜੇਸਨਡੋਮ::node_type(ex) == 1;
+}
+ਕੰਮ emit_pretty_col(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨, indent: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ text = reader_col_text(t, row, col);
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(text);
+    ਜੇ root < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n = ਜੇਸਨਸੰਖੇਪ::pretty_indent(text, root,
+        indent);
+    ਜੇ n < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        emit_byte_value(ਜੇਸਨਸੰਖੇਪ::byte_at(i));
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ meta_value_ok(meta: ਪੂਰਨ੩੨, key_name: ਲਿਖਤ,
+        want: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(meta) {
+        ਜੇ reader_col_eq(meta, r, 0, key_name) {
+            ਵਾਪਸ reader_col_eq(meta, r, 1, want);
+        }
+        r = r + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+// ---- Lexical metrics (C4 cont.) ----
+// Parity with npud_wikidata_batch.lexical_metrics on
+// a staging DB (reader bounds: image 2097152, rows
+// 4096 total) + complete baseline + corpus TSV.
+// Output compact sorted-key JSON, parsed-equal gate.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_state: [ਪੂਰਨ੩੨; 32];
+// 0 ext keys 1 ext pool 2 gloss langs 3 lang pool
+// 4 form ids 5 fid pool 6 scripts 7 script pool
+// 8 baseline distinct 9 overlap 10 entries
+// 11 without senses 12 held count
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_counts: [ਪੂਰਨ੩੨; 16];
+// 0 rows 1 raw tok 2 raw base 3 raw src 4 raw only
+// 5 corr tok 6 corr base 7 corr src 8 corr only
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_key_start: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_key_len: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_pool: [ਪੂਰਨ੩੨; 131072];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_lang_start: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_lang_len: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_lang_count: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_lang_pool: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_fid_start: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_fid_len: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_fid_pool: [ਪੂਰਨ੩੨; 131072];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_scr_start: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_scr_len: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_scr_count: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_scr_pool: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_held: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_order: [ਪੂਰਨ੩੨; 4096];
+
+ਕੰਮ met_pool_eq(kind: ਪੂਰਨ੩੨, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(t, row, col) != len {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ b = 0;
+        ਜੇ kind == 0 { b = met_pool[start + i]; }
+        ਜੇ kind == 1 { b = met_scr_pool[start + i]; }
+        ਜੇ b != ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(t, row, col, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ met_add_ext_key(forms: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    ਰੱਖ len = ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(forms, row, 3);
+    ਜੇ len < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < met_state[0] {
+        ਜੇ met_pool_eq(0, met_key_start[k],
+                met_key_len[k], forms, row, 3) {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        k = k + 1;
+    }
+    ਜੇ met_state[0] >= 4096
+        || met_state[1] + len > 131072 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    met_key_start[met_state[0]] = met_state[1];
+    met_key_len[met_state[0]] = len;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        met_pool[met_state[1] + i] =
+            ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(forms, row, 3, i);
+        i = i + 1;
+    }
+    met_state[1] = met_state[1] + len;
+    met_state[0] = met_state[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ met_add_script(forms: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    ਰੱਖ len = ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(forms, row, 4);
+    ਜੇ len < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < met_state[6] {
+        ਜੇ met_pool_eq(1, met_scr_start[k],
+                met_scr_len[k], forms, row, 4) {
+            met_scr_count[k] = met_scr_count[k] + 1;
+            ਵਾਪਸ ਸੱਚ;
+        }
+        k = k + 1;
+    }
+    ਜੇ met_state[6] >= 64
+        || met_state[7] + len > 4096 { ਵਾਪਸ ਝੂਠ; }
+    met_scr_start[met_state[6]] = met_state[7];
+    met_scr_len[met_state[6]] = len;
+    met_scr_count[met_state[6]] = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        met_scr_pool[met_state[7] + i] =
+            ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(forms, row, 4, i);
+        i = i + 1;
+    }
+    met_state[7] = met_state[7] + len;
+    met_state[6] = met_state[6] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// tags_json array of strings; collect wikidata:Ln-Fn.
+ਕੰਮ met_add_form_ids(forms: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    ਰੱਖ text = reader_col_text(forms, row, 6);
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(text);
+    ਜੇ root < 0 || ਜੇਸਨਡੋਮ::node_type(root) != 5 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ node = ਜੇਸਨਡੋਮ::child(root);
+    ਜਦਤੱਕ node >= 0 {
+        ਜੇ ਜੇਸਨਡੋਮ::node_type(node) != 4 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਰੱਖ start = ਜੇਸਨਡੋਮ::str_start(node);
+        ਰੱਖ len = ਜੇਸਨਡੋਮ::str_len(node);
+        // prefix wikidata:L then digits -F digits
+        ਬਦਲ ok = 1;
+        ਰੱਖ prefix = "wikidata:L";
+        ਜੇ len < 14 { ok = 0; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ ok == 1 && i < 10 {
+            ਜੇ ਜੇਸਨਡੋਮ::pool_byte(start + i)
+                != ਬਾਈਟ(prefix, i) { ok = 0; }
+            i = i + 1;
+        }
+        ਬਦਲ p = 10;
+        ਜੇ ok == 1 {
+            ਜੇ ਜੇਸਨਡੋਮ::pool_byte(start + p) < 49
+                || ਜੇਸਨਡੋਮ::pool_byte(start + p) > 57 {
+                ok = 0;
+            }
+            ਜਦਤੱਕ p < len
+                && ਜੇਸਨਡੋਮ::pool_byte(start + p) >= 48
+                && ਜੇਸਨਡੋਮ::pool_byte(start + p) <= 57 {
+                p = p + 1;
+            }
+            ਜੇ p + 2 >= len
+                || ਜੇਸਨਡੋਮ::pool_byte(start + p) != 45
+                || ਜੇਸਨਡੋਮ::pool_byte(start + p + 1)
+                    != 70 {
+                ok = 0;
+            }
+            ਜੇ ok == 1 {
+                p = p + 2;
+                ਜੇ ਜੇਸਨਡੋਮ::pool_byte(start + p) < 49
+                    || ਜੇਸਨਡੋਮ::pool_byte(start + p)
+                        > 57 {
+                    ok = 0;
+                }
+                ਜਦਤੱਕ p < len
+                    && ਜੇਸਨਡੋਮ::pool_byte(start + p)
+                        >= 48
+                    && ਜੇਸਨਡੋਮ::pool_byte(start + p)
+                        <= 57 {
+                    p = p + 1;
+                }
+                ਜੇ p != len { ok = 0; }
+            }
+        }
+        ਜੇ ok == 1 {
+            ਬਦਲ seen = 0;
+            ਬਦਲ k = 0;
+            ਜਦਤੱਕ k < met_state[4] {
+                ਜੇ met_fid_len[k] == len {
+                    ਬਦਲ same = 1;
+                    ਬਦਲ j = 0;
+                    ਜਦਤੱਕ j < len {
+                        ਜੇ met_fid_pool[
+                                met_fid_start[k] + j]
+                            != ਜੇਸਨਡੋਮ::pool_byte(
+                                start + j) {
+                            same = 0;
+                        }
+                        j = j + 1;
+                    }
+                    ਜੇ same == 1 { seen = 1; }
+                }
+                k = k + 1;
+            }
+            ਜੇ seen == 0 {
+                ਜੇ met_state[4] >= 4096
+                    || met_state[5] + len > 131072 {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                met_fid_start[met_state[4]] =
+                    met_state[5];
+                met_fid_len[met_state[4]] = len;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < len {
+                    met_fid_pool[met_state[5] + j] =
+                        ਜੇਸਨਡੋਮ::pool_byte(start + j);
+                    j = j + 1;
+                }
+                met_state[5] = met_state[5] + len;
+                met_state[4] = met_state[4] + 1;
+            }
+        }
+        node = ਜੇਸਨਡੋਮ::next(node);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ met_add_gloss_langs(senses: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    ਰੱਖ text = reader_col_text(senses, row, 4);
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(text);
+    ਜੇ root < 0 || ਜੇਸਨਡੋਮ::node_type(root) != 5 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    // Distinct languages within this sense record.
+    ਬਦਲ node = ਜੇਸਨਡੋਮ::child(root);
+    ਜਦਤੱਕ node >= 0 {
+        ਰੱਖ lang = ਜੇਸਨਡੋਮ::get(node, "language_code");
+        ਜੇ lang < 0
+            || ਜੇਸਨਡੋਮ::node_type(lang) != 4 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਰੱਖ start = ਜੇਸਨਡੋਮ::str_start(lang);
+        ਰੱਖ len = ਜੇਸਨਡੋਮ::str_len(lang);
+        ਬਦਲ dup = 0;
+        ਬਦਲ prev = ਜੇਸਨਡੋਮ::child(root);
+        ਜਦਤੱਕ prev >= 0 && prev != node {
+            ਰੱਖ pl = ਜੇਸਨਡੋਮ::get(prev,
+                "language_code");
+            ਜੇ ਜੇਸਨਡੋਮ::str_len(pl) == len {
+                ਬਦਲ same = 1;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < len {
+                    ਜੇ ਜੇਸਨਡੋਮ::pool_byte(
+                            ਜੇਸਨਡੋਮ::str_start(pl) + j)
+                        != ਜੇਸਨਡੋਮ::pool_byte(
+                            start + j) {
+                        same = 0;
+                    }
+                    j = j + 1;
+                }
+                ਜੇ same == 1 { dup = 1; }
+            }
+            prev = ਜੇਸਨਡੋਮ::next(prev);
+        }
+        ਜੇ dup == 0 {
+            ਬਦਲ seen = 0;
+            ਬਦਲ k = 0;
+            ਜਦਤੱਕ k < met_state[2] {
+                ਜੇ met_lang_len[k] == len {
+                    ਬਦਲ same = 1;
+                    ਬਦਲ j = 0;
+                    ਜਦਤੱਕ j < len {
+                        ਜੇ met_lang_pool[
+                                met_lang_start[k] + j]
+                            != ਜੇਸਨਡੋਮ::pool_byte(
+                                start + j) {
+                            same = 0;
+                        }
+                        j = j + 1;
+                    }
+                    ਜੇ same == 1 {
+                        met_lang_count[k] =
+                            met_lang_count[k] + 1;
+                        seen = 1;
+                    }
+                }
+                k = k + 1;
+            }
+            ਜੇ seen == 0 {
+                ਜੇ met_state[2] >= 256
+                    || met_state[3] + len > 16384 {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                met_lang_start[met_state[2]] =
+                    met_state[3];
+                met_lang_len[met_state[2]] = len;
+                met_lang_count[met_state[2]] = 1;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < len {
+                    met_lang_pool[met_state[3] + j] =
+                        ਜੇਸਨਡੋਮ::pool_byte(start + j);
+                    j = j + 1;
+                }
+                met_state[3] = met_state[3] + len;
+                met_state[2] = met_state[2] + 1;
+            }
+        }
+        node = ਜੇਸਨਡੋਮ::next(node);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ met_baseline_contains(nlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < met_state[8] {
+        ਰੱਖ f = form_order[i];
+        ਜੇ form_norm_len[f] == nlen {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < nlen {
+                ਜੇ form_norm_pool[form_norm_start[f] + j]
+                    != ਨਾਰਮਬਫਰ[j] { same = ਝੂਠ; }
+                j = j + 1;
+            }
+            ਜੇ same { ਵਾਪਸ ਸੱਚ; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ met_ext_contains_norm(nlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < met_state[0] {
+        ਜੇ met_key_len[k] == nlen {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < nlen {
+                ਜੇ met_pool[met_key_start[k] + j]
+                    != ਨਾਰਮਬਫਰ[j] { same = ਝੂਠ; }
+                j = j + 1;
+            }
+            ਜੇ same { ਵਾਪਸ ਸੱਚ; }
+        }
+        k = k + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ met_corpus_field(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = start;
+    ਰੱਖ end = start + len;
+    ਜਦਤੱਕ i < end {
+        ਰੱਖ ok = decode(corpus, i);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ space = is_space(ਗਿਣਤੀ[2]);
+        ਜੇ space { i = i + ਗਿਣਤੀ[3]; }
+        ਜੇ !space {
+            ਰੱਖ tstart = i;
+            ਬਦਲ stopped = 0;
+            ਜਦਤੱਕ i < end && stopped == 0 {
+                ਰੱਖ ok2 = decode(corpus, i);
+                ਜੇ !ok2 { ਵਾਪਸ ਝੂਠ; }
+                ਰੱਖ space2 = is_space(ਗਿਣਤੀ[2]);
+                ਜੇ space2 { stopped = 1; }
+                ਜੇ !space2 { i = i + ਗਿਣਤੀ[3]; }
+            }
+            // Strip leading/trailing punctuation.
+            ਬਦਲ lead = tstart;
+            ਬਦਲ scanning = 1;
+            ਜਦਤੱਕ lead < i && scanning == 1 {
+                ਰੱਖ ok3 = decode(corpus, lead);
+                ਜੇ !ok3 { ਵਾਪਸ ਝੂਠ; }
+                ਜੇ is_punct(ਗਿਣਤੀ[2]) {
+                    lead = lead + ਗਿਣਤੀ[3];
+                } ਨਹੀਂਤਾਂ { scanning = 0; }
+            }
+            ਬਦਲ last_end = lead;
+            ਬਦਲ scan = lead;
+            ਜਦਤੱਕ scan < i {
+                ਰੱਖ ok4 = decode(corpus, scan);
+                ਜੇ !ok4 { ਵਾਪਸ ਝੂਠ; }
+                ਜੇ !is_punct(ਗਿਣਤੀ[2]) {
+                    last_end = scan + ਗਿਣਤੀ[3];
+                }
+                scan = scan + ਗਿਣਤੀ[3];
+            }
+            ਜੇ last_end > lead {
+                ਰੱਖ nlen = normalize(corpus, lead,
+                    last_end - lead);
+                ਜੇ nlen < 0 { ਵਾਪਸ ਝੂਠ; }
+                ਰੱਖ base_at = 1 + field * 4;
+                met_counts[base_at] =
+                    met_counts[base_at] + 1;
+                ਰੱਖ in_base = met_baseline_contains(nlen);
+                ਰੱਖ in_ext = met_ext_contains_norm(nlen);
+                ਜੇ in_base {
+                    met_counts[base_at + 1] =
+                        met_counts[base_at + 1] + 1;
+                }
+                ਜੇ in_ext {
+                    met_counts[base_at + 2] =
+                        met_counts[base_at + 2] + 1;
+                    ਜੇ !in_base {
+                        met_counts[base_at + 3] =
+                            met_counts[base_at + 3] + 1;
+                    }
+                }
+            }
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ met_cmp_pool(kind: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨,
+        b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ astart = 0;
+    ਬਦਲ alen = 0;
+    ਬਦਲ bstart = 0;
+    ਬਦਲ blen = 0;
+    ਜੇ kind == 0 {
+        astart = met_lang_start[a];
+        alen = met_lang_len[a];
+        bstart = met_lang_start[b];
+        blen = met_lang_len[b];
+    }
+    ਜੇ kind == 1 {
+        astart = met_scr_start[a];
+        alen = met_scr_len[a];
+        bstart = met_scr_start[b];
+        blen = met_scr_len[b];
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < alen && i < blen {
+        ਬਦਲ ba = 0;
+        ਬਦਲ bb = 0;
+        ਜੇ kind == 0 {
+            ba = met_lang_pool[astart + i];
+            bb = met_lang_pool[bstart + i];
+        }
+        ਜੇ kind == 1 {
+            ba = met_scr_pool[astart + i];
+            bb = met_scr_pool[bstart + i];
+        }
+        ਜੇ ba != bb { ਵਾਪਸ ba - bb; }
+        i = i + 1;
+    }
+    ਵਾਪਸ alen - blen;
+}
+ਕੰਮ met_sort(kind: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        met_order[i] = i;
+        i = i + 1;
+    }
+    i = 1;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ cur = met_order[i];
+        ਬਦਲ j = i - 1;
+        ਬਦਲ moving = 1;
+        ਜਦਤੱਕ j >= 0 && moving == 1 {
+            ਜੇ met_cmp_pool(kind, met_order[j], cur)
+                > 0 {
+                met_order[j + 1] = met_order[j];
+                j = j - 1;
+            } ਨਹੀਂਤਾਂ { moving = 0; }
+        }
+        met_order[j + 1] = cur;
+        i = i + 1;
+    }
+}
+ਕੰਮ met_emit_pool_json(kind: ਪੂਰਨ੩੨, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) {
+    emit_text("\"");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ b = 0;
+        ਜੇ kind == 0 { b = met_lang_pool[start + i]; }
+        ਜੇ kind == 1 { b = met_scr_pool[start + i]; }
+        ਜੇ kind == 2 { b = met_pool[start + i]; }
+        ਜੇ b == 34 { emit_text("\\\""); }
+        ਜੇ b == 92 { emit_text("\\\\"); }
+        ਜੇ b < 32 {
+            emit_text("\\u00");
+            ਰੱਖ hex = "0123456789abcdef";
+            emit_text(ਟੁਕੜਾ(hex, b / 16, 1));
+            emit_text(ਟੁਕੜਾ(hex, b % 16, 1));
+        }
+        ਜੇ b >= 32 && b != 34 && b != 92 {
+            emit_byte_value(b);
+        }
+        i = i + 1;
+    }
+    emit_text("\"");
+}
+ਕੰਮ complete_metrics(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ, db_path: ਲਿਖਤ,
+        corpus: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ z = 0;
+    ਜਦਤੱਕ z < 32 {
+        met_state[z] = 0;
+        z = z + 1;
+    }
+    z = 0;
+    ਜਦਤੱਕ z < 16 {
+        met_counts[z] = 0;
+        z = z + 1;
+    }
+    ਜੇ !prepare_forms(seed, expansion, review) {
+        ਵਾਪਸ 1;
+    }
+    db_state[1] = 3;
+    sort_forms();
+    // Distinct baseline representatives into
+    // form_order[0..met_state[8]).
+    ਬਦਲ distinct = 0;
+    ਬਦਲ fi = 0;
+    ਜਦਤੱਕ fi < db_state[0] {
+        ਰੱਖ f = form_order[fi];
+        ਬਦਲ dup = 0;
+        ਜੇ distinct > 0 {
+            ਰੱਖ prev = form_order[distinct - 1];
+            ਜੇ form_norm_len[prev] == form_norm_len[f] {
+                ਬਦਲ same = 1;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < form_norm_len[f] {
+                    ਜੇ form_norm_pool[
+                            form_norm_start[prev] + j]
+                        != form_norm_pool[
+                            form_norm_start[f] + j] {
+                        same = 0;
+                    }
+                    j = j + 1;
+                }
+                ਜੇ same == 1 { dup = 1; }
+            }
+        }
+        ਜੇ dup == 0 {
+            form_order[distinct] = f;
+            distinct = distinct + 1;
+        }
+        fi = fi + 1;
+    }
+    met_state[8] = distinct;
+    ਰੱਖ image = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(db_path);
+    ਜੇ ਲੰਬਾਈ(image) < 4096 { ਵਾਪਸ 1; }
+    ਰੱਖ tables = ਐਸਕਿਊਲਪੜ੍ਹੋ::load(image);
+    ਜੇ tables < 0 { ਵਾਪਸ 1; }
+    ਰੱਖ entries = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table("entries");
+    ਰੱਖ senses = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table("senses");
+    ਰੱਖ forms = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table("forms");
+    ਜੇ entries < 0 || senses < 0 || forms < 0 {
+        ਵਾਪਸ 1;
+    }
+    met_state[10] = ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(entries);
+    ਬਦਲ fr = 0;
+    ਜਦਤੱਕ fr < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(forms) {
+        ਜੇ !met_add_ext_key(forms, fr) { ਵਾਪਸ 1; }
+        ਜੇ !met_add_script(forms, fr) { ਵਾਪਸ 1; }
+        ਜੇ !met_add_form_ids(forms, fr) { ਵਾਪਸ 1; }
+        fr = fr + 1;
+    }
+    ਬਦਲ sr = 0;
+    ਜਦਤੱਕ sr < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(senses) {
+        ਜੇ !met_add_gloss_langs(senses, sr) {
+            ਵਾਪਸ 1;
+        }
+        sr = sr + 1;
+    }
+    // Entries without senses + every entry has a form.
+    ਬਦਲ er = 0;
+    ਬਦਲ with_form = 0;
+    ਜਦਤੱਕ er < met_state[10] {
+        ਬਦਲ has_sense = 0;
+        sr = 0;
+        ਜਦਤੱਕ sr < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(senses) {
+            ਜੇ reader_col_same(entries, er, 0,
+                    senses, sr, 1) { has_sense = 1; }
+            sr = sr + 1;
+        }
+        ਜੇ has_sense == 0 {
+            met_state[11] = met_state[11] + 1;
+        }
+        ਬਦਲ has_form = 0;
+        fr = 0;
+        ਜਦਤੱਕ fr < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(forms) {
+            ਜੇ reader_col_same(entries, er, 0,
+                    forms, fr, 0) { has_form = 1; }
+            fr = fr + 1;
+        }
+        ਜੇ has_form == 1 { with_form = with_form + 1; }
+        er = er + 1;
+    }
+    ਜੇ with_form != met_state[10] { ਵਾਪਸ 1; }
+    // Baseline overlap of external distinct keys.
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < met_state[0] {
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < met_key_len[k] {
+            ਨਾਰਮਬਫਰ[j] = met_pool[met_key_start[k] + j];
+            j = j + 1;
+        }
+        ਜੇ met_baseline_contains(met_key_len[k]) {
+            met_state[9] = met_state[9] + 1;
+        }
+        k = k + 1;
+    }
+    // Held review keys present in external keys.
+    ਬਦਲ rr = 0;
+    ਜਦਤੱਕ rr < ext_state[1] {
+        ਜੇ field_eq(review, rev_start[rr * 5 + 1],
+                rev_len[rr * 5 + 1], "needs_review") {
+            ਰੱਖ nlen = normalize(review,
+                rev_start[rr * 5], rev_len[rr * 5]);
+            ਜੇ nlen < 0 { ਵਾਪਸ 1; }
+            ਜੇ met_ext_contains_norm(nlen) {
+                ਜੇ met_state[12] >= 128 { ਵਾਪਸ 1; }
+                // Store normalized bytes in met_pool
+                // tail via a fresh ext-key-like slot:
+                // reuse met_fid pool is wrong; append
+                // to met_pool and record start in
+                // met_held, len in met_order.
+                ਜੇ met_state[1] + nlen > 131072 {
+                    ਵਾਪਸ 1;
+                }
+                met_held[met_state[12]] = met_state[1];
+                met_order[met_state[12]] = nlen;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < nlen {
+                    met_pool[met_state[1] + j] =
+                        ਨਾਰਮਬਫਰ[j];
+                    j = j + 1;
+                }
+                met_state[1] = met_state[1] + nlen;
+                met_state[12] = met_state[12] + 1;
+            }
+        }
+        rr = rr + 1;
+    }
+    // Sort held keys by bytes (insertion, <=128).
+    ਬਦਲ hi = 1;
+    ਜਦਤੱਕ hi < met_state[12] {
+        ਰੱਖ cur_start = met_held[hi];
+        ਰੱਖ cur_len = met_order[hi];
+        ਬਦਲ hj = hi - 1;
+        ਬਦਲ moving = 1;
+        ਜਦਤੱਕ hj >= 0 && moving == 1 {
+            ਬਦਲ cmp = 0;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < met_order[hj] && j < cur_len
+                && cmp == 0 {
+                ਰੱਖ ba = met_pool[met_held[hj] + j];
+                ਰੱਖ bb = met_pool[cur_start + j];
+                ਜੇ ba != bb { cmp = ba - bb; }
+                j = j + 1;
+            }
+            ਜੇ cmp == 0 {
+                cmp = met_order[hj] - cur_len;
+            }
+            ਜੇ cmp > 0 {
+                met_held[hj + 1] = met_held[hj];
+                met_order[hj + 1] = met_order[hj];
+                hj = hj - 1;
+            } ਨਹੀਂਤਾਂ { moving = 0; }
+        }
+        met_held[hj + 1] = cur_start;
+        met_order[hj + 1] = cur_len;
+        hi = hi + 1;
+    }
+    // Corpus token occurrences (batch.py semantics).
+    ਬਦਲ pos = 0;
+    ਜਦਤੱਕ pos < ਲੰਬਾਈ(corpus) {
+        ਬਦਲ line_end = pos;
+        ਜਦਤੱਕ line_end < ਲੰਬਾਈ(corpus)
+            && ਬਾਈਟ(corpus, line_end) != 10 {
+            line_end = line_end + 1;
+        }
+        ਬਦਲ line_len = line_end - pos;
+        ਜੇ line_len > 0
+            && ਬਾਈਟ(corpus, pos + line_len - 1) == 13 {
+            line_len = line_len - 1;
+        }
+        ਜੇ line_len > 0 && ਬਾਈਟ(corpus, pos) != 35 {
+            ਰੱਖ cols = split_tabs(corpus, pos, line_len);
+            ਜੇ field_eq(corpus, col_start[0],
+                    col_len[0], "number") {
+                // header
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ cols != 16 { ਵਾਪਸ 1; }
+                ਜੇ !field_eq(corpus, col_start[14],
+                        col_len[14], "false") {
+                    ਵਾਪਸ 1;
+                }
+                met_counts[0] = met_counts[0] + 1;
+                ਰੱਖ raw_start = col_start[1];
+                ਰੱਖ raw_len = col_len[1];
+                ਰੱਖ corr_start = col_start[2];
+                ਰੱਖ corr_len = col_len[2];
+                ਜੇ !met_corpus_field(corpus, raw_start,
+                        raw_len, 0) { ਵਾਪਸ 1; }
+                ਜੇ !met_corpus_field(corpus, corr_start,
+                        corr_len, 1) { ਵਾਪਸ 1; }
+            }
+        }
+        pos = line_end + 1;
+    }
+    // Emit compact sorted-key JSON.
+    emit_text("{\"baseline_overlap_keys\":");
+    num(met_state[9]);
+    emit_text(",\"corpus_token_occurrences\":{");
+    emit_text("\"corrected_baseline_matches\":");
+    num(met_counts[6]);
+    ਜੇ met_counts[7] > 0 {
+        emit_text(",\"corrected_source_matches\":");
+        num(met_counts[7]);
+    }
+    ਜੇ met_counts[8] > 0 {
+        emit_text(",\"corrected_source_only_matches\":");
+        num(met_counts[8]);
+    }
+    emit_text(",\"corrected_tokens\":");
+    num(met_counts[5]);
+    emit_text(",\"raw_baseline_matches\":");
+    num(met_counts[2]);
+    ਜੇ met_counts[3] > 0 {
+        emit_text(",\"raw_source_matches\":");
+        num(met_counts[3]);
+    }
+    ਜੇ met_counts[4] > 0 {
+        emit_text(",\"raw_source_only_matches\":");
+        num(met_counts[4]);
+    }
+    emit_text(",\"raw_tokens\":");
+    num(met_counts[1]);
+    emit_text(",\"rows\":");
+    num(met_counts[0]);
+    emit_text("},\"distinct_external_lookup_keys\":");
+    num(met_state[0]);
+    emit_text(",\"entries_without_sense_records\":");
+    num(met_state[11]);
+    emit_text(",\"external_only_keys\":");
+    num(met_state[0] - met_state[9]);
+    emit_text(",\"held_form_evidence_keys\":[");
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < met_state[12] {
+        ਜੇ h > 0 { emit_text(","); }
+        met_emit_pool_json(2, met_held[h],
+            met_order[h]);
+        h = h + 1;
+    }
+    emit_text("],\"indexed_form_records_by_script\":{");
+    met_sort(1, met_state[6]);
+    ਬਦਲ si = 0;
+    ਜਦਤੱਕ si < met_state[6] {
+        ਜੇ si > 0 { emit_text(","); }
+        ਰੱਖ idx = met_order[si];
+        met_emit_pool_json(1, met_scr_start[idx],
+            met_scr_len[idx]);
+        emit_text(":");
+        num(met_scr_count[idx]);
+        si = si + 1;
+    }
+    emit_text("},\"sense_records_by_gloss_language\":{");
+    met_sort(0, met_state[2]);
+    ਬਦਲ li = 0;
+    ਜਦਤੱਕ li < met_state[2] {
+        ਜੇ li > 0 { emit_text(","); }
+        ਰੱਖ idx2 = met_order[li];
+        met_emit_pool_json(0, met_lang_start[idx2],
+            met_lang_len[idx2]);
+        emit_text(":");
+        num(met_lang_count[idx2]);
+        li = li + 1;
+    }
+    emit_text("},\"unique_source_form_ids\":");
+    num(met_state[4]);
+    emit_text("}\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ complete_sqlite_lookup(db_path: ਲਿਖਤ,
+        query: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ image = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(db_path);
+    ਜੇ ਲੰਬਾਈ(image) < 4096 { ਵਾਪਸ 1; }
+    ਰੱਖ tables = ਐਸਕਿਊਲਪੜ੍ਹੋ::load(image);
+    ਜੇ tables < 4 { ਵਾਪਸ 1; }
+    ਰੱਖ meta = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table("metadata");
+    ਰੱਖ senses = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table("senses");
+    ਰੱਖ forms = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table("forms");
+    ਰੱਖ review_t = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table(
+        "form_review");
+    ਜੇ meta < 0 || senses < 0 || forms < 0 ||
+        review_t < 0 { ਵਾਪਸ 1; }
+    ਜੇ !meta_value_ok(meta, "revision",
+            "\"0.4.0\"") { ਵਾਪਸ 1; }
+    ਜੇ !meta_value_ok(meta, "schema_version", "1") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !meta_value_ok(meta, "production_approved",
+            "false") { ਵਾਪਸ 1; }
+    ਜੇ !meta_value_ok(meta, "execution_authority",
+            "false") { ਵਾਪਸ 1; }
+    ਰੱਖ qlen = normalize(query, 0, ਲੰਬਾਈ(query));
+    ਜੇ qlen < 0 { ਵਾਪਸ 1; }
+    ਬਦਲ qi = 0;
+    ਜਦਤੱਕ qi < qlen {
+        ਕੁੰਜੀਬਫਰ[64000 + qi] = ਨਾਰਮਬਫਰ[qi];
+        qi = qi + 1;
+    }
+    db_state[2] = 0;
+    db_state[3] = 0;
+    db_state[4] = -1;
+    ਬਦਲ fr = 0;
+    ਜਦਤੱਕ fr < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(forms) {
+        ਜੇ reader_col_eq_query(forms, fr, 2, qlen) {
+            ਜੇ db_state[2] >= 2048 { ਵਾਪਸ 1; }
+            match_form_row[db_state[2]] = fr;
+            db_state[2] = db_state[2] + 1;
+        }
+        fr = fr + 1;
+    }
+    // Distinct senses in first-appearance order, with
+    // senses-row resolution and authority checks.
+    ਬਦਲ mi = 0;
+    ਜਦਤੱਕ mi < db_state[2] {
+        ਰੱਖ mfr = match_form_row[mi];
+        ਬਦਲ sr = -1;
+        ਬਦਲ s = 0;
+        ਜਦਤੱਕ s < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(senses) {
+            ਜੇ reader_col_same(forms, mfr, 0,
+                    senses, s, 0) { sr = s; }
+            s = s + 1;
+        }
+        ਜੇ sr < 0 { ਵਾਪਸ 1; }
+        ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_type(senses, sr, 10) != 1 ||
+            ਐਸਕਿਊਲਪੜ੍ਹੋ::col_int(senses, sr, 10) != 0 {
+            ਵਾਪਸ 1;
+        }
+        ਜੇ !dom_executable_ok(senses, sr, 11) {
+            ਵਾਪਸ 1;
+        }
+        ਜੇ !dom_executable_ok(forms, mfr, 6) {
+            ਵਾਪਸ 1;
+        }
+        ਬਦਲ seen = 0;
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ k < db_state[3] {
+            ਜੇ match_sense_row[k] == sr { seen = 1; }
+            k = k + 1;
+        }
+        ਜੇ seen == 0 {
+            ਜੇ db_state[3] >= 512 { ਵਾਪਸ 1; }
+            match_sense_row[db_state[3]] = sr;
+            db_state[3] = db_state[3] + 1;
+        }
+        mi = mi + 1;
+    }
+    ਬਦਲ rr = 0;
+    ਜਦਤੱਕ rr < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(review_t) {
+        ਜੇ reader_col_eq_query(review_t, rr, 0,
+                qlen) { db_state[4] = rr; }
+        rr = rr + 1;
+    }
+    ਜੇ db_state[4] >= 0 &&
+        reader_col_eq(review_t, db_state[4], 1,
+            "needs_review") && db_state[2] > 0 {
+        ਵਾਪਸ 1;
+    }
+    emit_text("{\n  \"execution_authority\": false,\n");
+    emit_text("  \"form_review\": ");
+    ਜੇ db_state[4] < 0 { emit_text("null"); }
+    ਜੇ db_state[4] >= 0 {
+        ਜੇ !emit_pretty_col(review_t, db_state[4], 2,
+                2) { ਵਾਪਸ 1; }
+    }
+    emit_text(",\n  \"matches\": [");
+    ਬਦਲ si = 0;
+    ਜਦਤੱਕ si < db_state[3] {
+        ਰੱਖ sr2 = match_sense_row[si];
+        ਜੇ si > 0 { emit_text(","); }
+        emit_text("\n    {\n      \"entry\": ");
+        ਜੇ !emit_pretty_col(senses, sr2, 11, 6) {
+            ਵਾਪਸ 1;
+        }
+        emit_text(",\n      \"matched_forms\": [\n");
+        ਬਦਲ shown = 0;
+        ਬਦਲ mj = 0;
+        ਜਦਤੱਕ mj < db_state[2] {
+            ਰੱਖ mfr2 = match_form_row[mj];
+            ਜੇ reader_col_same(forms, mfr2, 0,
+                    senses, sr2, 0) {
+                ਜੇ shown > 0 { emit_text(",\n"); }
+                emit_text("        ");
+                ਜੇ !emit_pretty_col(forms, mfr2, 6,
+                        8) { ਵਾਪਸ 1; }
+                shown = shown + 1;
+            }
+            mj = mj + 1;
+        }
+        emit_text("\n      ]\n    }");
+        si = si + 1;
+    }
+    ਜੇ db_state[3] > 0 { emit_text("\n  "); }
+    emit_text("],\n  \"query\": ");
+    json_string(query, 0, ਲੰਬਾਈ(query));
+    emit_text("\n}\n");
+    ਵਾਪਸ 0;
+}
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 4 &&
+        ਦਲੀਲ(1) == "complete-sqlite-lookup" {
+        ਵਾਪਸ complete_sqlite_lookup(ਦਲੀਲ(2),
+            ਦਲੀਲ(3));
+    }
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 5 { ਵਾਪਸ 2; }
-    ਰੱਖ command = ਦਲੀਲ(4);
-    ਜੇ command != "summary" && command != "lookup" &&
-        command != "export-jsonl" { ਵਾਪਸ 2; }
-    ਜੇ command == "lookup" && ਦਲੀਲਗਿਣਤੀ() != 6 { ਵਾਪਸ 2; }
-    ਜੇ command != "lookup" && ਦਲੀਲਗਿਣਤੀ() != 5 { ਵਾਪਸ 2; }
+    ਬਦਲ command = ਦਲੀਲ(4);
+    ਬਦਲ ext_mode = 0;
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() >= 8 {
+        ਰੱਖ maybe = ਦਲੀਲ(7);
+        ਜੇ maybe == "expansion-summary" ||
+            maybe == "expansion-lookup" ||
+            maybe == "expansion-audit" ||
+            maybe == "expansion-export" {
+            ext_mode = 1;
+            command = maybe;
+        }
+    }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() >= 10 {
+        ਰੱਖ maybe2 = ਦਲੀਲ(9);
+        ਜੇ maybe2 == "complete-summary" ||
+            maybe2 == "complete-lookup" ||
+            maybe2 == "complete-build-sqlite" ||
+            maybe2 == "complete-metrics" ||
+            maybe2 == "complete-export" {
+            ext_mode = 2;
+            command = maybe2;
+        }
+    }
+    ਜੇ ext_mode == 0 {
+        ਜੇ command != "summary" && command != "lookup" &&
+            command != "export-jsonl" &&
+            command != "audit-corpus" { ਵਾਪਸ 2; }
+        ਜੇ command == "lookup" &&
+            ਦਲੀਲਗਿਣਤੀ() != 6 { ਵਾਪਸ 2; }
+        ਜੇ command == "audit-corpus" &&
+            ਦਲੀਲਗਿਣਤੀ() != 6 { ਵਾਪਸ 2; }
+        ਜੇ command != "lookup" &&
+            command != "audit-corpus" &&
+            ਦਲੀਲਗਿਣਤੀ() != 5 { ਵਾਪਸ 2; }
+    }
+    ਜੇ ext_mode == 1 {
+        ਜੇ command == "expansion-lookup" &&
+            ਦਲੀਲਗਿਣਤੀ() != 9 { ਵਾਪਸ 2; }
+        ਜੇ command == "expansion-audit" &&
+            ਦਲੀਲਗਿਣਤੀ() != 9 { ਵਾਪਸ 2; }
+        ਜੇ command != "expansion-lookup" &&
+            command != "expansion-audit" &&
+            ਦਲੀਲਗਿਣਤੀ() != 8 { ਵਾਪਸ 2; }
+    }
+    ਜੇ ext_mode == 2 {
+        ਜੇ command == "complete-lookup" &&
+            ਦਲੀਲਗਿਣਤੀ() != 11 { ਵਾਪਸ 2; }
+        ਜੇ command == "complete-build-sqlite" &&
+            ਦਲੀਲਗਿਣਤੀ() != 11 { ਵਾਪਸ 2; }
+        ਜੇ command == "complete-metrics" &&
+            ਦਲੀਲਗਿਣਤੀ() != 12 { ਵਾਪਸ 2; }
+        ਜੇ command != "complete-lookup" &&
+            command != "complete-build-sqlite" &&
+            command != "complete-metrics" &&
+            ਦਲੀਲਗਿਣਤੀ() != 10 { ਵਾਪਸ 2; }
+    }
     ਰੱਖ seed = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1));
     ਰੱਖ gloss = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(2));
     ਰੱਖ manifest = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(3));
     ਜੇ ਲੰਬਾਈ(seed) == 0 || ਲੰਬਾਈ(gloss) == 0 ||
         ਲੰਬਾਈ(manifest) == 0 { ਵਾਪਸ 1; }
-    ਜੇ !contains(manifest, "\"schema_version\": 1") ||
-        !contains(manifest, "\"production_approved\": false") ||
-        !contains(manifest,
-            "4a7a8b039356d1c2ee08b9e20fe11d7be6bbed1d646bcf693535e7377509390d") ||
-        !contains(manifest,
-            "b3d29dcaf84e2fde3bbc5072df9ac530127b2d6399b63406ad6a3891ee569246") {
-        ਵਾਪਸ 1;
+    ਰੱਖ m1 = contains(manifest, "\"schema_version\": 1");
+    ਰੱਖ m2 = contains(manifest,
+        "\"production_approved\": false");
+    ਰੱਖ m3 = contains(manifest,
+        "4a7a8b039356d1c2ee08b9e20fe11d7be6bbed1d646bcf693535e7377509390d");
+    ਰੱਖ m4 = contains(manifest,
+        "b3d29dcaf84e2fde3bbc5072df9ac530127b2d6399b63406ad6a3891ee569246");
+    ਜੇ !m1 || !m2 || !m3 || !m4 { ਵਾਪਸ 1; }
+    ਰੱਖ pin1 = pin_ok(seed,
+        "4a7a8b039356d1c2ee08b9e20fe11d7be6bbed1d646bcf693535e7377509390d");
+    ਜੇ !pin1 { ਵਾਪਸ 1; }
+    ਰੱਖ pin2 = pin_ok(gloss,
+        "b3d29dcaf84e2fde3bbc5072df9ac530127b2d6399b63406ad6a3891ee569246");
+    ਜੇ !pin2 { ਵਾਪਸ 1; }
+    ਰੱਖ pr1 = parse_rows(seed, 6, 0);
+    ਜੇ !pr1 { ਵਾਪਸ 1; }
+    ਰੱਖ pr2 = parse_rows(gloss, 3, 1);
+    ਜੇ !pr2 { ਵਾਪਸ 1; }
+    ਰੱਖ vok = validate(seed, gloss);
+    ਜੇ !vok { ਵਾਪਸ 1; }
+    ਜੇ ext_mode == 0 {
+        ਜੇ command == "summary" {
+            ਵਾਪਸ summary(seed, gloss);
+        }
+        ਜੇ command == "lookup" {
+            ਵਾਪਸ lookup(seed, gloss, ਦਲੀਲ(5));
+        }
+        ਜੇ command == "audit-corpus" {
+            ਰੱਖ corpus = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(5));
+            ਜੇ ਲੰਬਾਈ(corpus) == 0 { ਵਾਪਸ 1; }
+            ਵਾਪਸ audit_corpus(seed, corpus);
+        }
+        ਬਦਲ e = 0;
+        ਜਦਤੱਕ e < ਗਿਣਤੀ[0] {
+            emit_entry(seed, gloss, e, ਝੂਠ, 0);
+            emit_text("\n");
+            e = e + 1;
+        }
+        ਵਾਪਸ 0;
     }
-    ਜੇ !pin_ok(seed,
-            "4a7a8b039356d1c2ee08b9e20fe11d7be6bbed1d646bcf693535e7377509390d") {
-        ਵਾਪਸ 1;
+    ਰੱਖ expansion = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(4));
+    ਰੱਖ review = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(5));
+    ਰੱਖ exp_manifest = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(6));
+    ਜੇ ਲੰਬਾਈ(expansion) == 0 || ਲੰਬਾਈ(review) == 0 ||
+        ਲੰਬਾਈ(exp_manifest) == 0 { ਵਾਪਸ 1; }
+    ਰੱਖ e1 = contains(exp_manifest,
+        "\"source_id\": \"npud_expansion_v03\"");
+    ਰੱਖ e2 = contains(exp_manifest,
+        "\"production_approved\": false");
+    ਰੱਖ e3 = contains(exp_manifest,
+        "019d48f6ce21c3c0981367d45f2ffe2c8c90e049e9f3e3912bafc1effce9e52f");
+    ਰੱਖ e4 = contains(exp_manifest,
+        "3415b398ac855824bff4903a6305f1fbc3bdf333368f9fe8ba727ca78b25dca3");
+    ਰੱਖ e5 = contains(exp_manifest,
+        "504807e1f16ba2475abd7a5f7d9c0919e85ed93c2681e51dbfd0aacfbb181507");
+    ਜੇ !e1 || !e2 || !e3 || !e4 || !e5 { ਵਾਪਸ 1; }
+    ਰੱਖ ep1 = pin_ok(expansion,
+        "019d48f6ce21c3c0981367d45f2ffe2c8c90e049e9f3e3912bafc1effce9e52f");
+    ਜੇ !ep1 { ਵਾਪਸ 1; }
+    ਰੱਖ ep2 = pin_ok(review,
+        "3415b398ac855824bff4903a6305f1fbc3bdf333368f9fe8ba727ca78b25dca3");
+    ਜੇ !ep2 { ਵਾਪਸ 1; }
+    ਰੱਖ pr3 = parse_rows(expansion, 8, 2);
+    ਜੇ !pr3 { ਵਾਪਸ 1; }
+    ਰੱਖ pr4 = parse_rows(review, 5, 3);
+    ਜੇ !pr4 { ਵਾਪਸ 1; }
+    ਰੱਖ evok = validate_expansion(seed, expansion,
+        review);
+    ਜੇ !evok { ਵਾਪਸ 1; }
+    ext_state[4] = 0;
+    ਬਦਲ completion = "x";
+    ਜੇ ext_mode == 2 {
+        completion = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(7));
+        ਰੱਖ comp_manifest = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(8));
+        ਜੇ ਲੰਬਾਈ(completion) == 0 ||
+            ਲੰਬਾਈ(comp_manifest) == 0 { ਵਾਪਸ 1; }
+        ਰੱਖ c1 = contains(comp_manifest,
+            "\"source_id\": \"npud_pa_gloss_completion_v04\"");
+        ਰੱਖ c2 = contains(comp_manifest,
+            "\"production_approved\": false");
+        ਰੱਖ c3 = contains(comp_manifest,
+            "97d170db2accdd8100f215395a113a9eb9937e021dd202cc3474d9c7a22285bf");
+        ਜੇ !c1 || !c2 || !c3 { ਵਾਪਸ 1; }
+        ਰੱਖ cp1 = pin_ok(completion,
+            "97d170db2accdd8100f215395a113a9eb9937e021dd202cc3474d9c7a22285bf");
+        ਜੇ !cp1 { ਵਾਪਸ 1; }
+        ਰੱਖ pr5 = parse_rows(completion, 5, 4);
+        ਜੇ !pr5 { ਵਾਪਸ 1; }
+        ਰੱਖ cvok = validate_completion(seed, gloss,
+            completion);
+        ਜੇ !cvok { ਵਾਪਸ 1; }
+        ext_state[4] = 1;
     }
-    ਜੇ !pin_ok(gloss,
-            "b3d29dcaf84e2fde3bbc5072df9ac530127b2d6399b63406ad6a3891ee569246") {
-        ਵਾਪਸ 1;
+    ਜੇ command == "expansion-summary" ||
+        command == "complete-summary" {
+        ਵਾਪਸ all_summary(seed, gloss, expansion, review,
+            completion);
     }
-    ਜੇ !parse_rows(seed, 6, 0) { ਵਾਪਸ 1; }
-    ਜੇ !parse_rows(gloss, 3, 1) { ਵਾਪਸ 1; }
-    ਜੇ !validate(seed, gloss) { ਵਾਪਸ 1; }
-    ਜੇ command == "summary" { ਵਾਪਸ summary(seed, gloss); }
-    ਜੇ command == "lookup" {
-        ਵਾਪਸ lookup(seed, gloss, ਦਲੀਲ(5));
+    ਜੇ command == "expansion-lookup" {
+        ਵਾਪਸ all_lookup(seed, gloss, expansion, review,
+            completion, ਦਲੀਲ(8));
     }
+    ਜੇ command == "expansion-audit" {
+        ਰੱਖ corpus = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(8));
+        ਜੇ ਲੰਬਾਈ(corpus) == 0 { ਵਾਪਸ 1; }
+        ਵਾਪਸ expansion_audit(seed, expansion, review,
+            corpus);
+    }
+    ਜੇ command == "complete-lookup" {
+        ਵਾਪਸ all_lookup(seed, gloss, expansion, review,
+            completion, ਦਲੀਲ(10));
+    }
+    ਜੇ command == "complete-build-sqlite" {
+        ਵਾਪਸ complete_build_sqlite(seed, gloss,
+            expansion, review, completion, ਦਲੀਲ(10));
+    }
+    ਜੇ command == "complete-metrics" {
+        ਰੱਖ corpus = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(11));
+        ਜੇ ਲੰਬਾਈ(corpus) == 0 { ਵਾਪਸ 1; }
+        ਵਾਪਸ complete_metrics(seed, expansion,
+            review, ਦਲੀਲ(10), corpus);
+    }
+    ਜੇ command == "complete-export" {
+        ext_state[5] = 1;
+    }
+    // export-jsonl (sorted keys)
     ਬਦਲ e = 0;
-    ਜਦਤੱਕ e < ਗਿਣਤੀ[0] {
-        emit_entry(seed, gloss, e, ਝੂਠ, 0);
-        ਲਿਖੋ("\n");
+    ਜਦਤੱਕ e < 341 {
+        emit_all_entry(seed, gloss, expansion, review,
+            completion, e, ਝੂਠ, 0);
+        emit_text("\n");
         e = e + 1;
     }
     ਵਾਪਸ 0;

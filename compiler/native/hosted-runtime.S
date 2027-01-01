@@ -5,7 +5,9 @@
 # 56 arena_end, 64 net_tids[64], 576 net_lens[64],
 # 1024 path_buf[8192], 9216 tmp_buf[8192], 17408 line_buf[8192],
 # 25600 name_buf[2048], 27648 proc_buf[20485], 49152 read_arena[65536],
-# 131072 net_bufs[64][65536]. STATE+900 is a permanent zero byte.
+# 131072 net_bufs[64][65536], 4329472 udp_senders[64][8],
+# 4329984 bin_stage ptr/len/cap, 4330496 proc_slots[9][4097]
+# (STATE total 4395008). STATE+900 is a permanent zero byte.
     .intel_syntax noprefix
     .text
     .globl nirmal_write
@@ -36,6 +38,19 @@
     .globl pthread_join
     .globl malloc
     .globl free
+    .globl nirmal_net_connect_ip
+    .globl nirmal_net_udp_bind
+    .globl nirmal_net_udp_send
+    .globl nirmal_net_udp_recv
+    .globl nirmal_net_udp_sender
+    .globl nirmal_bin_read
+    .globl nirmal_bin_stage
+    .globl nirmal_bin_write
+    .globl nirmal_bin_clear
+    .globl nirmal_process_run8
+    .globl nirmal_bin_text
+    .globl nirmal_bin_exists
+    .globl nirmal_bin_chunk
 
 # spinlock at STATE+edi
 lock_state:
@@ -971,15 +986,15 @@ process_exec:
     push rbx
     push r12
     push r13
-    sub rsp, 96
+    sub rsp, 160
     mov rbx, rdi
     lea rax, [rsp + 32]
-    lea rcx, [rip + STATE + 27648]
+    lea rcx, [rip + STATE + 4330496]
     mov [rax], rcx
     xor ecx, ecx
 1:  cmp rcx, rbx
     jae 2f
-    lea rdx, [rip + STATE + 27648 + 4097]
+    lea rdx, [rip + STATE + 4330496 + 4097]
     mov rax, rcx
     imul rax, rax, 4097
     add rdx, rax
@@ -1050,7 +1065,7 @@ process_exec:
 3:  mov edi, [rsp]
     mov eax, 3
     syscall
-    lea rdi, [rip + STATE + 27648]
+    lea rdi, [rip + STATE + 4330496]
     lea rsi, [rsp + 32]
     mov rdx, [rip + STATE + 16]
     mov eax, 59
@@ -1073,7 +1088,7 @@ process_exec:
     mov eax, 3
     syscall
 90: mov eax, -1
-99: add rsp, 96
+99: add rsp, 160
     pop r13
     pop r12
     pop rbx
@@ -1096,7 +1111,7 @@ copy_proc_slot:
     je 8f
     inc ecx
     jmp 2b
-3:  lea rax, [rip + STATE + 27648]
+3:  lea rax, [rip + STATE + 4330496]
     mov ecx, edx
     imul rcx, rcx, 4097
     add rax, rcx
@@ -1248,7 +1263,10 @@ net_socket_ok:
     cmp dword ptr [rsp + 32], 4
     jne 7f
     cmp dword ptr [rsp + 16], 1
+    je 61f
+    cmp dword ptr [rsp + 16], 2
     jne 7f
+61:
     mov dword ptr [rsp + 32], 16
     mov rdi, rbx
     mov rsi, rsp
@@ -1260,8 +1278,6 @@ net_socket_ok:
     cmp dword ptr [rsp + 32], 16
     jne 7f
     cmp word ptr [rsp], 2
-    jne 7f
-    cmp dword ptr [rsp + 4], 0x0100007f
     jne 7f
     mov eax, 1
     jmp 9f
@@ -2029,3 +2045,747 @@ free:
     mov edi, 32
     call unlock_state
 9:  ret
+
+
+# ---- slice C4: non-loopback TCP, UDP, binary IO, run8 ----
+# ip halves: hi = a*256+b, lo = c*256+d (each 0..65535)
+nirmal_net_connect_ip:
+    test edi, edi
+    js 90f
+    cmp edi, 65535
+    ja 90f
+    test esi, esi
+    js 90f
+    cmp esi, 65535
+    ja 90f
+    test edx, edx
+    jle 90f
+    cmp edx, 65535
+    ja 90f
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 48
+    mov ebx, edi
+    mov r12d, esi
+    mov r15d, edx
+    mov edi, ecx
+    mov [rsp + 40], ecx
+    call timeout_ok
+    test eax, eax
+    je 91f
+    mov edi, 2
+    mov esi, 0x80001
+    xor edx, edx
+    mov eax, 41
+    syscall
+    test rax, rax
+    js 91f
+    mov r13, rax
+    mov rdi, rax
+    mov esi, 3
+    xor edx, edx
+    mov eax, 72
+    syscall
+    test rax, rax
+    js 92f
+    mov r14, rax
+    mov rdi, r13
+    mov esi, 4
+    mov rdx, r14
+    or rdx, 0x800
+    mov eax, 72
+    syscall
+    test rax, rax
+    jne 92f
+    mov word ptr [rsp], 2
+    mov eax, r15d
+    xchg al, ah
+    mov [rsp + 2], ax
+    mov eax, ebx
+    shr eax, 8
+    mov [rsp + 4], al
+    mov [rsp + 5], bl
+    mov eax, r12d
+    shr eax, 8
+    mov [rsp + 6], al
+    mov [rsp + 7], r12b
+    mov qword ptr [rsp + 8], 0
+    mov rdi, r13
+    mov rsi, rsp
+    mov edx, 16
+    mov eax, 42
+    syscall
+    test rax, rax
+    je 5f
+    cmp rax, -115
+    jne 92f
+    mov edi, [rsp + 40]
+    call net_deadline
+    cmp rax, -1
+    je 92f
+    mov edi, r13d
+    mov esi, 4
+    mov rdx, rax
+    call net_wait
+    cmp eax, 1
+    jne 92f
+    mov dword ptr [rsp + 32], 4
+    mov rdi, r13
+    mov esi, 1
+    mov edx, 4
+    lea r10, [rsp + 24]
+    lea r8, [rsp + 32]
+    mov eax, 55
+    syscall
+    test rax, rax
+    jne 92f
+    cmp dword ptr [rsp + 24], 0
+    jne 92f
+5:  mov rdi, r13
+    mov esi, 4
+    mov rdx, r14
+    mov eax, 72
+    syscall
+    test rax, rax
+    jne 92f
+    mov edi, r13d
+    call net_socket_ok
+    test eax, eax
+    je 92f
+    mov rax, r13
+    jmp 99f
+92: mov rdi, r13
+    mov eax, 3
+    syscall
+91: mov eax, -1
+99: add rsp, 48
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+90: mov eax, -1
+    ret
+
+nirmal_net_udp_bind:
+    test edi, edi
+    js 8f
+    cmp edi, 65535
+    ja 8f
+    push rbx
+    push r12
+    sub rsp, 32
+    mov ebx, edi
+    mov edi, 2
+    mov esi, 0x80802
+    xor edx, edx
+    mov eax, 41
+    syscall
+    test rax, rax
+    js 7f
+    mov r12, rax
+    mov word ptr [rsp], 2
+    mov eax, ebx
+    xchg al, ah
+    mov [rsp + 2], ax
+    mov dword ptr [rsp + 4], 0
+    mov qword ptr [rsp + 8], 0
+    mov rdi, r12
+    mov rsi, rsp
+    mov edx, 16
+    mov eax, 49
+    syscall
+    test rax, rax
+    jne 6f
+    mov rax, r12
+    jmp 9f
+6:  mov rdi, r12
+    mov eax, 3
+    syscall
+7:  mov eax, -1
+9:  add rsp, 32
+    pop r12
+    pop rbx
+    ret
+8:  mov eax, -1
+    ret
+
+# udp_send(fd,hi,lo,port,ptr,len,timeout) one datagram
+nirmal_net_udp_send:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 48
+    mov [rsp + 32], edi
+    mov ebx, esi
+    mov r12d, edx
+    mov r13d, ecx
+    mov r14, r8
+    mov r15d, r9d
+    mov eax, [rsp + 96]
+    mov [rsp + 36], eax
+    call net_socket_ok
+    test eax, eax
+    je 90f
+    test ebx, ebx
+    js 90f
+    cmp ebx, 65535
+    ja 90f
+    test r12d, r12d
+    js 90f
+    cmp r12d, 65535
+    ja 90f
+    test r13d, r13d
+    jle 90f
+    cmp r13d, 65535
+    ja 90f
+    test r14, r14
+    je 90f
+    cmp r15d, 1
+    jl 90f
+    cmp r15d, 65536
+    ja 90f
+    mov edi, [rsp + 36]
+    call timeout_ok
+    test eax, eax
+    je 90f
+    mov edi, [rsp + 36]
+    call net_deadline
+    cmp rax, -1
+    je 90f
+    mov [rsp + 40], rax
+    mov word ptr [rsp], 2
+    mov eax, r13d
+    xchg al, ah
+    mov [rsp + 2], ax
+    mov eax, ebx
+    shr eax, 8
+    mov [rsp + 4], al
+    mov [rsp + 5], bl
+    mov eax, r12d
+    shr eax, 8
+    mov [rsp + 6], al
+    mov [rsp + 7], r12b
+    mov qword ptr [rsp + 8], 0
+1:  mov edi, [rsp + 32]
+    mov esi, 4
+    mov rdx, [rsp + 40]
+    call net_wait
+    cmp eax, 1
+    jne 90f
+    mov edi, [rsp + 32]
+    mov rsi, r14
+    mov edx, r15d
+    mov r10d, 0x4040
+    mov r8, rsp
+    mov r9d, 16
+    mov eax, 44
+    syscall
+    cmp rax, -4
+    je 2f
+    cmp rax, -11
+    je 2f
+    cmp eax, r15d
+    jne 90f
+    mov eax, r15d
+    jmp 99f
+2:  call now_ms
+    cmp rax, -1
+    je 90f
+    cmp rax, [rsp + 40]
+    jae 90f
+    jmp 1b
+90: mov eax, -1
+99: add rsp, 48
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+# udp_recv(fd,max,timeout) datagram into thread net buf
+nirmal_net_udp_recv:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 48
+    mov [rsp + 32], edi
+    mov r12d, esi
+    mov r13d, edx
+    call net_slot
+    cmp rax, -1
+    je 90f
+    mov r14, rax
+    lea rcx, [rip + STATE + 576]
+    mov dword ptr [rcx + r14*4], 0
+    lea rcx, [rip + STATE + 4329472]
+    mov qword ptr [rcx + r14*8], 0
+    mov edi, [rsp + 32]
+    call net_socket_ok
+    test eax, eax
+    je 90f
+    cmp r12d, 1
+    jl 90f
+    cmp r12d, 65536
+    ja 90f
+    mov edi, r13d
+    call timeout_ok
+    test eax, eax
+    je 90f
+    mov edi, r13d
+    call net_deadline
+    cmp rax, -1
+    je 90f
+    mov r15, rax
+1:  mov edi, [rsp + 32]
+    mov esi, 1
+    mov rdx, r15
+    call net_wait
+    cmp eax, 1
+    jne 90f
+    lea rsi, [rip + STATE + 131072]
+    mov rax, r14
+    imul rax, rax, 65536
+    add rsi, rax
+    mov dword ptr [rsp + 16], 16
+    mov edi, [rsp + 32]
+    mov edx, r12d
+    mov r10d, 0x40
+    mov r8, rsp
+    lea r9, [rsp + 16]
+    mov eax, 45
+    syscall
+    cmp rax, -4
+    je 2f
+    cmp rax, -11
+    je 2f
+    test rax, rax
+    jl 90f
+    lea rcx, [rip + STATE + 576]
+    mov [rcx + r14*4], eax
+    mov ebx, eax
+    lea rcx, [rip + STATE + 4329472]
+    mov eax, [rsp + 4]
+    mov [rcx + r14*8], eax
+    movzx eax, word ptr [rsp + 2]
+    xchg al, ah
+    mov [rcx + r14*8 + 4], ax
+    mov eax, ebx
+    jmp 99f
+2:  call now_ms
+    cmp rax, -1
+    je 90f
+    cmp rax, r15
+    jae 90f
+    jmp 1b
+90: mov eax, -1
+99: add rsp, 48
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+# udp_sender(which) 0 hi 1 lo 2 port, or -1
+nirmal_net_udp_sender:
+    push rbx
+    mov ebx, edi
+    call net_slot
+    cmp rax, -1
+    je 8f
+    lea rcx, [rip + STATE + 4329472]
+    lea rcx, [rcx + rax*8]
+    cmp ebx, 2
+    je 2f
+    cmp ebx, 1
+    je 1f
+    test ebx, ebx
+    jne 8f
+    movzx eax, byte ptr [rcx]
+    shl eax, 8
+    movzx edx, byte ptr [rcx + 1]
+    or eax, edx
+    jmp 9f
+1:  movzx eax, byte ptr [rcx + 2]
+    shl eax, 8
+    movzx edx, byte ptr [rcx + 3]
+    or eax, edx
+    jmp 9f
+2:  movzx eax, word ptr [rcx + 4]
+    test eax, eax
+    je 8f
+9:  pop rbx
+    ret
+8:  mov eax, -1
+    pop rbx
+    ret
+
+# bin_read(path,len,out) -> ptr, arbitrary bytes, empty ok
+nirmal_bin_read:
+    mov dword ptr [rdx], 0
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov rbx, rdx
+    lea rdx, [rip + STATE + 1024]
+    call copy_path
+    test eax, eax
+    je 90f
+    lea rdi, [rip + STATE + 1024]
+    xor esi, esi
+    xor edx, edx
+    mov eax, 2
+    syscall
+    test rax, rax
+    js 90f
+    mov r12, rax
+    mov r13d, 65536
+    mov rdi, r13
+    call mmap_anon
+    test rax, rax
+    je 91f
+    mov r14, rax
+    xor r15d, r15d
+1:  cmp r15, r13
+    jb 2f
+    cmp r13, 268435456
+    jae 92f
+    lea rdi, [r13*2]
+    call mmap_anon
+    test rax, rax
+    je 92f
+    mov rdi, rax
+    mov rsi, r14
+    mov rdx, r15
+    push rax
+    call h_memcpy
+    pop rax
+    push rax
+    mov rdi, r14
+    mov rsi, r13
+    mov eax, 11
+    syscall
+    pop r14
+    add r13, r13
+2:  mov rdi, r12
+    lea rsi, [r14 + r15]
+    mov rdx, r13
+    sub rdx, r15
+    xor eax, eax
+    syscall
+    cmp rax, -4
+    je 2b
+    test rax, rax
+    je 3f
+    jl 92f
+    add r15, rax
+    jmp 1b
+3:  mov rdi, r12
+    mov eax, 3
+    syscall
+    mov [rbx], r15d
+    mov rax, r14
+    jmp 99f
+90: call empty_text
+    jmp 99f
+91: mov rdi, r12
+    mov eax, 3
+    syscall
+    call empty_text
+    jmp 99f
+92: mov rdi, r12
+    mov eax, 3
+    syscall
+    mov rdi, r14
+    mov rsi, r13
+    mov eax, 11
+    syscall
+    call empty_text
+99: pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+# bin_stage(byte) -> staged len or -1 (cap 256MiB)
+nirmal_bin_stage:
+    test edi, edi
+    js 90f
+    cmp edi, 255
+    ja 90f
+    push rbx
+    push r12
+    push r13
+    mov ebx, edi
+    lea r12, [rip + STATE + 4329984]
+    mov rax, [r12 + 8]
+    cmp rax, [r12 + 16]
+    jb 5f
+    mov r13, [r12 + 16]
+    test r13, r13
+    jne 1f
+    mov r13d, 65536
+    jmp 2f
+1:  cmp r13, 268435456
+    jae 91f
+    add r13, r13
+2:  mov rdi, r13
+    call mmap_anon
+    test rax, rax
+    je 91f
+    mov rdi, rax
+    mov rsi, [r12]
+    mov rdx, [r12 + 8]
+    test rsi, rsi
+    je 3f
+    push rax
+    call h_memcpy
+    pop rax
+    push rax
+    mov rdi, [r12]
+    mov rsi, [r12 + 16]
+    mov eax, 11
+    syscall
+    pop rax
+3:  mov [r12], rax
+    mov [r12 + 16], r13
+5:  mov rax, [r12]
+    mov rcx, [r12 + 8]
+    mov [rax + rcx], bl
+    inc rcx
+    mov [r12 + 8], rcx
+    mov eax, ecx
+    pop r13
+    pop r12
+    pop rbx
+    ret
+91: pop r13
+    pop r12
+    pop rbx
+90: mov eax, -1
+    ret
+
+# bin_write(path,len,append) staged bytes -> len or -1
+nirmal_bin_write:
+    mov r8d, edx
+    lea rax, [rip + STATE + 4329984]
+    mov rcx, [rax + 8]
+    mov rdx, [rax]
+    test rdx, rdx
+    jne 1f
+    lea rdx, [rip + STATE + 900]
+1:  test r8d, r8d
+    jne 2f
+    jmp nirmal_write_file
+2:  jmp nirmal_append_file
+
+nirmal_bin_clear:
+    lea rax, [rip + STATE + 4329984]
+    mov qword ptr [rax + 8], 0
+    xor eax, eax
+    ret
+
+# process_run8(path,plen, a1,l1 .. a8,l8) gap rule like run4
+nirmal_process_run8:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 16
+    mov [rsp], rdx
+    mov [rsp + 8], ecx
+    mov rbx, r8
+    mov r12d, r9d
+    test esi, esi
+    jle 90f
+    cmp esi, 4096
+    ja 90f
+    xor edx, edx
+    call copy_proc_slot
+    test eax, eax
+    je 90f
+    xor r15d, r15d
+    # arg1 slot1
+    mov rdi, [rsp]
+    mov esi, [rsp + 8]
+    mov edx, 1
+    call copy_proc_slot
+    test eax, eax
+    je 90f
+    cmp dword ptr [rsp + 8], 0
+    je 1f
+    mov r15d, 1
+1:  mov rdi, rbx
+    mov esi, r12d
+    mov edx, 2
+    call copy_proc_slot
+    test eax, eax
+    je 90f
+    test r12d, r12d
+    je 2f
+    cmp dword ptr [rsp + 8], 0
+    je 90f
+    mov r15d, 2
+2:  # stack args a3..a8 at rsp+64.. (16 frame+40 pushes+8 ret)
+    lea r13, [rsp + 64]
+    mov r14d, 3
+3:  cmp r14d, 8
+    ja 4f
+    mov rdi, [r13]
+    mov esi, [r13 + 8]
+    mov edx, r14d
+    call copy_proc_slot
+    test eax, eax
+    je 90f
+    cmp dword ptr [r13 + 8], 0
+    je 31f
+    cmp r15d, r14d
+    jae 31f
+    lea eax, [r14 - 1]
+    cmp r15d, eax
+    jne 90f
+    mov r15d, r14d
+31: add r13, 16
+    inc r14d
+    jmp 3b
+4:  mov edi, r15d
+    call process_exec
+    jmp 99f
+90: mov eax, -1
+99: add rsp, 16
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+# bin_text(out_len) -> ptr to staged bytes as text view
+nirmal_bin_text:
+    lea rax, [rip + STATE + 4329984]
+    mov rcx, [rax + 8]
+    mov [rdi], ecx
+    mov rax, [rax]
+    test rax, rax
+    jne 1f
+    lea rax, [rip + STATE + 900]
+1:  ret
+
+# bin_exists(path,len) -> 1 if openable regular readable, else 0
+nirmal_bin_exists:
+    push rbx
+    lea rdx, [rip + STATE + 1024]
+    call copy_path
+    test eax, eax
+    je 8f
+    lea rdi, [rip + STATE + 1024]
+    xor esi, esi
+    xor edx, edx
+    mov eax, 2
+    syscall
+    test rax, rax
+    js 8f
+    mov rdi, rax
+    mov eax, 3
+    syscall
+    mov eax, 1
+    pop rbx
+    ret
+8:  xor eax, eax
+    pop rbx
+    ret
+
+# bin_chunk(path,len,offset,cap,out_len) -> ptr to at most
+# cap bytes at offset (cap 1..1048576, offset >= 0);
+# *out_len = bytes read (0 at EOF), -1 on error. Chunked
+# file IO for files past the whole-file read cap.
+nirmal_bin_chunk:
+    mov dword ptr [r8], -1
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov rbx, r8
+    mov r13d, ecx
+    mov r15d, edx
+    test edx, edx
+    js 90f
+    cmp ecx, 1
+    jl 90f
+    cmp ecx, 1048576
+    ja 90f
+    lea rdx, [rip + STATE + 1024]
+    call copy_path
+    test eax, eax
+    je 90f
+    lea rdi, [rip + STATE + 1024]
+    xor esi, esi
+    xor edx, edx
+    mov eax, 2
+    syscall
+    test rax, rax
+    js 90f
+    mov r12, rax
+    mov rdi, r12
+    mov esi, r15d
+    xor edx, edx
+    mov eax, 8
+    syscall
+    cmp rax, r15
+    jne 91f
+    mov rdi, r13
+    call mmap_anon
+    test rax, rax
+    je 91f
+    mov r14, rax
+    xor r15d, r15d
+1:  cmp r15, r13
+    jae 3f
+    mov rdi, r12
+    lea rsi, [r14 + r15]
+    mov rdx, r13
+    sub rdx, r15
+    xor eax, eax
+    syscall
+    cmp rax, -4
+    je 1b
+    test rax, rax
+    je 3f
+    jl 92f
+    add r15, rax
+    jmp 1b
+3:  mov rdi, r12
+    mov eax, 3
+    syscall
+    mov [rbx], r15d
+    mov rax, r14
+    jmp 99f
+92: mov rdi, r14
+    mov rsi, r13
+    mov eax, 11
+    syscall
+91: mov rdi, r12
+    mov eax, 3
+    syscall
+90: call empty_text
+99: pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret

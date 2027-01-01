@@ -30,10 +30,11 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_bytes: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ data_bytes: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ outbuf: [ਪੂਰਨ੩੨; 98304];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ counts: [ਪੂਰਨ੩੨; 12];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ counts: [ਪੂਰਨ੩੨; 16];
 // counts: 0 code_len, 1 data_len, 2 exports, 3 data_syms,
 // 4 relocs, 5 soname_len, 6 out_len, 7 imports,
-// 8 needed_len, 9 got_vaddr
+// 8 needed_len, 9 got_vaddr, 10 needed2_len,
+// 11 needed3_len
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ exp_names: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ exp_len: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ exp_off: [ਪੂਰਨ੩੨; 64];
@@ -45,17 +46,19 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ rel_type: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ rel_add: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ soname_bytes: [ਪੂਰਨ੩੨; 128];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ imp_names: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ imp_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ imp_names: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ imp_len: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ needed_bytes: [ਪੂਰਨ੩੨; 128];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ order: [ਪੂਰਨ੩੨; 96];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ name_off: [ਪੂਰਨ੩੨; 96];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ needed2_bytes: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ needed3_bytes: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ order: [ਪੂਰਨ੩੨; 160];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ name_off: [ਪੂਰਨ੩੨; 160];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ buckets: [ਪੂਰਨ੩੨; 16];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ chains: [ਪੂਰਨ੩੨; 96];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ chains: [ਪੂਰਨ੩੨; 160];
 
 ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 12 {
+    ਜਦਤੱਕ i < 16 {
         counts[i] = 0;
         i = i + 1;
     }
@@ -70,6 +73,19 @@
         i = i + 1;
     }
     counts[0] = counts[0] + 4;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Patch an already-emitted code word (branch fixups).
+ਜਨਤਕ ਕੰਮ ਕੋਡਸ਼ਬਦਬਦਲੋ(index: ਪੂਰਨ੩੨, word: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਜੇ word > 4294967295 || index < 0
+        || index * 4 + 4 > counts[0] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ bits = word;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        code_bytes[index * 4 + i] = ਜਾਂਚਬਦਲੀ(bits & 255);
+        bits = bits >> 8;
+        i = i + 1;
+    }
     ਵਾਪਸ ਸੱਚ;
 }
 ਜਨਤਕ ਕੰਮ ਡਾਟਾਬਾਈਟਪਾਓ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -170,6 +186,26 @@
         i = i + 1;
     }
 }
+// Second DT_NEEDED library name (e.g. liblog.so).
+ਜਨਤਕ ਕੰਮ ਲੋੜ੨ਰੱਖੋ(name: ਲਿਖਤ) {
+    counts[10] = ਲੰਬਾਈ(name);
+    ਜੇ counts[10] > 128 { counts[10] = 129; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) && i < 128 {
+        needed2_bytes[i] = ਬਾਈਟ(name, i);
+        i = i + 1;
+    }
+}
+// Third DT_NEEDED library name (e.g. payload .so).
+ਜਨਤਕ ਕੰਮ ਲੋੜ੩ਰੱਖੋ(name: ਲਿਖਤ) {
+    counts[11] = ਲੰਬਾਈ(name);
+    ਜੇ counts[11] > 128 { counts[11] = 129; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) && i < 128 {
+        needed3_bytes[i] = ਬਾਈਟ(name, i);
+        i = i + 1;
+    }
+}
 // Imported function symbol; GOT slot order is the
 // order imports are added. Caller reserves 8 bytes
 // per import at the GOT vaddr in the data segment.
@@ -182,7 +218,7 @@
         ਜੇ name_eq(2, i, name) { ਵਾਪਸ ਸੱਚ; }
         i = i + 1;
     }
-    ਜੇ counts[7] >= 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ counts[7] >= 64 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ at = counts[7];
     imp_len[at] = ਲੰਬਾਈ(name);
     i = 0;
@@ -364,7 +400,7 @@
 ਜਨਤਕ ਕੰਮ ਬਣਾਓ(bss_size: ਪੂਰਨ੩੨, data_vaddr: ਪੂਰਨ੩੨,
         page_size: ਪੂਰਨ੩੨, text_vaddr_in: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     counts[6] = 0;
-    ਜੇ counts[5] > 128 || counts[8] > 128 { ਵਾਪਸ -13; }
+    ਜੇ counts[5] > 128 || counts[8] > 128 || counts[10] > 128 || counts[11] > 128 { ਵਾਪਸ -13; }
     ਬਦਲ page_ok = 1;
     ਜੇ page_size < 4096 { page_ok = 0; }
     ਜੇ page_size & (page_size - 1) != 0 { page_ok = 0; }
@@ -442,6 +478,16 @@
         needed_off = dynstr_len;
         dynstr_len = dynstr_len + counts[8] + 1;
     }
+    ਬਦਲ needed2_off = -1;
+    ਜੇ counts[10] > 0 {
+        needed2_off = dynstr_len;
+        dynstr_len = dynstr_len + counts[10] + 1;
+    }
+    ਬਦਲ needed3_off = -1;
+    ਜੇ counts[11] > 0 {
+        needed3_off = dynstr_len;
+        dynstr_len = dynstr_len + counts[11] + 1;
+    }
     ਬਦਲ has_data = 0;
     ਜੇ bss_size != 0 || counts[1] > 0 { has_data = 1; }
     ਬਦਲ nphdr = 2;
@@ -472,6 +518,8 @@
     ਜੇ counts[4] > 0 { dyn_count = dyn_count + 4; }
     ਜੇ counts[5] > 0 { dyn_count = dyn_count + 1; }
     ਜੇ counts[8] > 0 { dyn_count = dyn_count + 1; }
+    ਜੇ counts[10] > 0 { dyn_count = dyn_count + 1; }
+    ਜੇ counts[11] > 0 { dyn_count = dyn_count + 1; }
     ਜੇ counts[7] > 0 { dyn_count = dyn_count + 4; }
     ਰੱਖ dynamic_len = dyn_count * 16;
     ਜੇ dynamic_off + dynamic_len > text_vaddr { ਵਾਪਸ -12; }
@@ -624,6 +672,22 @@
             i = i + 1;
         }
     }
+    ਜੇ counts[10] > 0 {
+        i = 0;
+        ਜਦਤੱਕ i < counts[10] {
+            outbuf[dynstr_off + needed2_off + i]
+                = needed2_bytes[i];
+            i = i + 1;
+        }
+    }
+    ਜੇ counts[11] > 0 {
+        i = 0;
+        ਜਦਤੱਕ i < counts[11] {
+            outbuf[dynstr_off + needed3_off + i]
+                = needed3_bytes[i];
+            i = i + 1;
+        }
+    }
     // Rela entries.
     i = 0;
     ਜਦਤੱਕ i < counts[4] {
@@ -682,6 +746,16 @@
     ਜੇ counts[8] > 0 {
         put32(dynamic_off + d * 16, 1);
         put32(dynamic_off + d * 16 + 8, needed_off);
+        d = d + 1;
+    }
+    ਜੇ counts[10] > 0 {
+        put32(dynamic_off + d * 16, 1);
+        put32(dynamic_off + d * 16 + 8, needed2_off);
+        d = d + 1;
+    }
+    ਜੇ counts[11] > 0 {
+        put32(dynamic_off + d * 16, 1);
+        put32(dynamic_off + d * 16 + 8, needed3_off);
         d = d + 1;
     }
     ਜੇ counts[7] > 0 {

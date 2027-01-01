@@ -59,6 +59,79 @@
     }
     ਵਾਪਸ ਸੱਚ;
 }
+
+// Chunked draining: feed hex byte-wise (draining
+// after every 7 bytes), verify in order; concatenated
+// streams repeat the payload.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ stream_state: [ਪੂਰਨ੩੨; 4];
+ਕੰਮ drain_check(kind: ਪੂਰਨ੩੨, want_len: ਪੂਰਨ੩੨,
+    final: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // returns 1 ok-need-input, 2 done, 0 fail
+    ਬਦਲ guard = 0;
+    ਜਦਤੱਕ guard < 64 {
+        guard = guard + 1;
+        ਰੱਖ n = ਬੀਜ਼ਿਪ::stream_next();
+        ਜੇ n > 0 {
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < n {
+                ਜੇ ਬੀਜ਼ਿਪ::output_byte(j)
+                    != want_byte(kind, stream_state[1]) {
+                    ਵਾਪਸ 0;
+                }
+                stream_state[0] = stream_state[0] + 1;
+                stream_state[1] = stream_state[1] + 1;
+                ਜੇ stream_state[1] >= want_len {
+                    stream_state[1] = 0;
+                }
+                j = j + 1;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ n == 0 {
+            ਜੇ final != 0 { ਵਾਪਸ 0; }
+            ਵਾਪਸ 1;
+        } ਨਹੀਂਤਾਂ ਜੇ n == -1 {
+            ਵਾਪਸ 2;
+        } ਨਹੀਂਤਾਂ ਜੇ n != -2 {
+            ਵਾਪਸ 0;
+        }
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ check_stream(kind: ਪੂਰਨ੩੨, hex: ਲਿਖਤ,
+    want_len: ਪੂਰਨ੩੨, repeats: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬੀਜ਼ਿਪ::stream_begin();
+    stream_state[0] = 0;
+    stream_state[1] = 0;
+    ਬਦਲ rep = 0;
+    ਜਦਤੱਕ rep < repeats {
+        ਬਦਲ i = 0;
+        ਬਦਲ since = 0;
+        ਜਦਤੱਕ i + 1 < ਲੰਬਾਈ(hex) {
+            ਰੱਖ hi = hex_val(ਬਾਈਟ(hex, i));
+            ਰੱਖ lo = hex_val(ਬਾਈਟ(hex, i + 1));
+            ਜੇ hi < 0 || lo < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ !ਬੀਜ਼ਿਪ::stream_feed(hi * 16 + lo) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            i = i + 2;
+            since = since + 1;
+            ਜੇ since >= 7 {
+                since = 0;
+                ਜੇ drain_check(kind, want_len, 0) == 0 {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+            }
+        }
+        rep = rep + 1;
+    }
+    ਬੀਜ਼ਿਪ::stream_eof();
+    ਜੇ drain_check(kind, want_len, 1) != 2 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ stream_state[0] != want_len * repeats {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਜੇ !check(0, "425a683917724538509000000000", 0) { ਵਾਪਸ 1; }
     ਜੇ !check(1, "425a683931415926535919939b6b00000001002000200021184682ee48a70a120332736d60", 1) { ਵਾਪਸ 2; }
@@ -96,6 +169,19 @@
     ਜੇ ਬੀਜ਼ਿਪ::decode(10) >= 0 { ਵਾਪਸ 20; }
     ਜੇ ਬੀਜ਼ਿਪ::input_put(256) { ਵਾਪਸ 21; }
     ਜੇ ਬੀਜ਼ਿਪ::output_byte(-1) != -1 { ਵਾਪਸ 22; }
+    // Chunked draining: 4200-byte stream in 7-byte
+    // pieces, concatenated hello stream x2, and a
+    // truncated stream failing at eof.
+    ਜੇ !check_stream(3, "425a6839314159265359e751b87b0002579380400104001b69b2c02000902869a6000295420d1ea34fd536117a117b117911608bb845a116845b88b9117e116845822c117422f022e845822c08bf8bb9229c284873a8dc3d80", 4200, 1) { ਵਾਪਸ 50; }
+    ਜੇ !check_stream(2, "425a683931415926535976668c420000039180400006449080200020aa869e810c08ec4457ed686311a2ee48a70a120eccd18840", 23, 2) { ਵਾਪਸ 51; }
+    ਬੀਜ਼ਿਪ::stream_begin();
+    ਜੇ !ਬੀਜ਼ਿਪ::stream_feed(66) { ਵਾਪਸ 52; }
+    ਜੇ !ਬੀਜ਼ਿਪ::stream_feed(90) { ਵਾਪਸ 53; }
+    ਜੇ !ਬੀਜ਼ਿਪ::stream_feed(104) { ਵਾਪਸ 54; }
+    ਜੇ !ਬੀਜ਼ਿਪ::stream_feed(57) { ਵਾਪਸ 55; }
+    ਜੇ !ਬੀਜ਼ਿਪ::stream_feed(49) { ਵਾਪਸ 56; }
+    ਬੀਜ਼ਿਪ::stream_eof();
+    ਜੇ ਬੀਜ਼ਿਪ::stream_next() != -30 { ਵਾਪਸ 57; }
     ਲਿਖੋ("BZIP2_OK\n");
     ਵਾਪਸ 42;
 }

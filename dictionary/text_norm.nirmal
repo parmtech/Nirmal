@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: Apache-2.0
+// Shared dictionary text normalization + script
+// detection (100% slice C4), extracted from
+// npud.nirmal so import/Wikidata modules reuse the
+// exact same logic: whitespace collapse + ASCII/
+// Latin-1 casefold, script bits 1 Guru 2 Latn 4 Arab
+// 8 Deva 16 Zzzz, 0 = Zyyy. Known divergences from
+// Python npud.normalize/script are documented in
+// npud.nirmal header. Normalized bytes in tn_buf,
+// read with norm_byte. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਪਾਠਨਾਰਮ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tn_state: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tn_buf: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tn_name: [ਪੂਰਨ੩੨; 64];
+
+// Decode one UTF-8 codepoint at byte i; sets tn_state[0]/[3].
+// Returns false on invalid/truncated sequences.
+ਕੰਮ decode(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ i < 0 || i >= n { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ b0 = ਬਾਈਟ(s, i);
+    ਜੇ b0 < 128 {
+        tn_state[0] = b0; tn_state[1] = 1; ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ b0 >= 194 && b0 <= 223 && i + 1 < n {
+        ਰੱਖ b1 = ਬਾਈਟ(s, i + 1);
+        ਜੇ b1 >= 128 && b1 <= 191 {
+            tn_state[0] = (b0 - 192) * 64 + (b1 - 128);
+            tn_state[1] = 2; ਵਾਪਸ ਸੱਚ;
+        }
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ b0 >= 224 && b0 <= 239 && i + 2 < n {
+        ਰੱਖ b1 = ਬਾਈਟ(s, i + 1);
+        ਰੱਖ b2 = ਬਾਈਟ(s, i + 2);
+        ਜੇ b1 >= 128 && b1 <= 191 && b2 >= 128 && b2 <= 191 {
+            tn_state[0] = (b0 - 224) * 4096 + (b1 - 128) * 64 +
+                (b2 - 128);
+            tn_state[1] = 3; ਵਾਪਸ ਸੱਚ;
+        }
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ b0 >= 240 && b0 <= 244 && i + 3 < n {
+        ਰੱਖ b1 = ਬਾਈਟ(s, i + 1);
+        ਰੱਖ b2 = ਬਾਈਟ(s, i + 2);
+        ਰੱਖ b3 = ਬਾਈਟ(s, i + 3);
+        ਜੇ b1 >= 128 && b1 <= 191 && b2 >= 128 && b2 <= 191 &&
+            b3 >= 128 && b3 <= 191 {
+            tn_state[0] = (b0 - 240) * 262144 + (b1 - 128) * 4096 +
+                (b2 - 128) * 64 + (b3 - 128);
+            tn_state[1] = 4; ਵਾਪਸ ਸੱਚ;
+        }
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+// Script bitmask of a slice, mirroring npud.script():
+// 1 Guru, 2 Latn, 4 Arab, 8 Deva, 16 Zzzz, 0 = Zyyy (none).
+ਜਨਤਕ ਕੰਮ script_bits(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ bits = 0;
+    ਬਦਲ i = start;
+    ਰੱਖ end = start + len;
+    ਜਦਤੱਕ i < end {
+        ਜੇ !decode(s, i) { ਵਾਪਸ 16; }
+        ਰੱਖ cp = tn_state[0];
+        i = i + tn_state[1];
+        ਜੇ cp >= 2560 && cp <= 2687 {
+            ਜੇ cp < 2614 || cp > 2623 { bits = bits | 1; }
+        } ਨਹੀਂਤਾਂ ਜੇ (cp >= 1536 && cp <= 1791) ||
+            (cp >= 1872 && cp <= 1919) ||
+            (cp >= 2208 && cp <= 2303) {
+            ਜੇ cp < 1632 || cp > 1641 {
+                ਜੇ cp < 1776 || cp > 1785 { bits = bits | 4; }
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ cp >= 2304 && cp <= 2431 {
+            ਜੇ (cp < 2406 || cp > 2415) && cp != 2404 && cp != 2405 {
+                bits = bits | 8;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ (cp >= 65 && cp <= 90) ||
+            (cp >= 97 && cp <= 122) ||
+            (cp >= 192 && cp <= 591 && cp != 215 && cp != 247) {
+            bits = bits | 2;
+        } ਨਹੀਂਤਾਂ ਜੇ cp >= 768 && cp <= 879 {
+            bits = bits | 16;
+        } ਨਹੀਂਤਾਂ ਜੇ (cp >= 880 && cp <= 1023) ||
+            (cp >= 8192 && cp <= 1279) ||
+            (cp >= 1424 && cp <= 1535) ||
+            (cp >= 19968 && cp <= 40959) {
+            bits = bits | 16;
+        }
+    }
+    ਵਾਪਸ bits;
+}
+ਕੰਮ is_space(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp == 32 || (cp >= 9 && cp <= 13) || cp == 160 ||
+        cp == 5760 || (cp >= 8192 && cp <= 8202) ||
+        cp == 8239 || cp == 8287 || cp == 12288 {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ casefold_cp(cp: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cp >= 65 && cp <= 90 { ਵਾਪਸ cp + 32; }
+    ਜੇ cp >= 192 && cp <= 222 && cp != 215 { ਵਾਪਸ cp + 32; }
+    ਜੇ cp == 7838 { ਵਾਪਸ 223; }
+    ਵਾਪਸ cp;
+}
+ਕੰਮ emit_utf8(cp: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cp < 128 {
+        ਜੇ out >= 8192 { ਵਾਪਸ -1; }
+        tn_buf[out] = cp;
+        ਵਾਪਸ out + 1;
+    }
+    ਜੇ cp < 2048 {
+        ਜੇ out + 2 > 8192 { ਵਾਪਸ -1; }
+        tn_buf[out] = 192 + cp / 64;
+        tn_buf[out + 1] = 128 + cp % 64;
+        ਵਾਪਸ out + 2;
+    }
+    ਜੇ cp < 65536 {
+        ਜੇ out + 3 > 8192 { ਵਾਪਸ -1; }
+        tn_buf[out] = 224 + cp / 4096;
+        tn_buf[out + 1] = 128 + (cp / 64) % 64;
+        tn_buf[out + 2] = 128 + cp % 64;
+        ਵਾਪਸ out + 3;
+    }
+    ਜੇ out + 4 > 8192 { ਵਾਪਸ -1; }
+    tn_buf[out] = 240 + cp / 262144;
+    tn_buf[out + 1] = 128 + (cp / 4096) % 64;
+    tn_buf[out + 2] = 128 + (cp / 64) % 64;
+    tn_buf[out + 3] = 128 + cp % 64;
+    ਵਾਪਸ out + 4;
+}
+// Normalize a slice into tn_buf; returns byte length or -1.
+// Whitespace collapse + casefold (see header divergences).
+ਜਨਤਕ ਕੰਮ normalize(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ out = 0;
+    ਬਦਲ pending_space = ਝੂਠ;
+    ਬਦਲ i = start;
+    ਰੱਖ end = start + len;
+    ਜਦਤੱਕ i < end {
+        ਜੇ !decode(s, i) { ਵਾਪਸ -1; }
+        ਰੱਖ cp = tn_state[0];
+        i = i + tn_state[1];
+        ਜੇ is_space(cp) {
+            ਜੇ out > 0 { pending_space = ਸੱਚ; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ pending_space {
+                ਜੇ out >= 8192 { ਵਾਪਸ -1; }
+                tn_buf[out] = 32;
+                out = out + 1;
+                pending_space = ਝੂਠ;
+            }
+            ਜੇ cp == 304 {
+                // İ casefolds to i + combining dot above.
+                ਜੇ out + 3 > 8192 { ਵਾਪਸ -1; }
+                tn_buf[out] = 105;
+                tn_buf[out + 1] = 204;
+                tn_buf[out + 2] = 135;
+                out = out + 3;
+            } ਨਹੀਂਤਾਂ {
+                ਰੱਖ folded = casefold_cp(cp);
+                out = emit_utf8(folded, out);
+                ਜੇ out < 0 { ਵਾਪਸ -1; }
+            }
+        }
+    }
+    ਵਾਪਸ out;
+}
+
+ਜਨਤਕ ਕੰਮ norm_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 8192 { ਵਾਪਸ -1; }
+    ਵਾਪਸ tn_buf[i];
+}
+ਕੰਮ name_put(at: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        tn_name[at + i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    ਵਾਪਸ at + ਲੰਬਾਈ(s);
+}
+// Sorted script name for bits, Python npud.script
+// shape: "Arab+Deva+Guru+Latn+Zzzz" subsets, or
+// "Zyyy" when bits == 0. Length returned, bytes via
+// script_name_byte.
+ਜਨਤਕ ਕੰਮ script_name(bits: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ bits == 0 { ਵਾਪਸ name_put(0, "Zyyy"); }
+    ਬਦਲ at = 0;
+    ਬਦਲ first = 1;
+    ਜੇ bits & 4 != 0 {
+        at = name_put(at, "Arab");
+        first = 0;
+    }
+    ਜੇ bits & 8 != 0 {
+        ਜੇ first == 0 { at = name_put(at, "+"); }
+        at = name_put(at, "Deva");
+        first = 0;
+    }
+    ਜੇ bits & 1 != 0 {
+        ਜੇ first == 0 { at = name_put(at, "+"); }
+        at = name_put(at, "Guru");
+        first = 0;
+    }
+    ਜੇ bits & 2 != 0 {
+        ਜੇ first == 0 { at = name_put(at, "+"); }
+        at = name_put(at, "Latn");
+        first = 0;
+    }
+    ਜੇ bits & 16 != 0 {
+        ਜੇ first == 0 { at = name_put(at, "+"); }
+        at = name_put(at, "Zzzz");
+    }
+    ਵਾਪਸ at;
+}
+ਜਨਤਕ ਕੰਮ script_name_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 64 { ਵਾਪਸ -1; }
+    ਵਾਪਸ tn_name[i];
+}

@@ -164,34 +164,46 @@ jobs:
           results/android-build-test apk | xxd -r -p > results/nirmal-built.apk
           echo "1722c290dc7b7454e120197184bc1a211b4d6caf7f1a1a639a0dd3e2f7954afc  results/nirmal-built.apk" | sha256sum -c -
           python3 -B - <<'PYEOF'
-          from mobile.android.apk_pack import build_manifest, verify_apk
-          import zipfile
-          ok, report = verify_apk("results/nirmal-built.apk")
-          print("\n".join(report))
-          assert ok, report
+          import hashlib, zipfile
           with zipfile.ZipFile("results/nirmal-built.apk") as zf:
               info = zf.getinfo("AndroidManifest.xml")
               assert info.compress_type == zipfile.ZIP_DEFLATED, info
               assert info.compress_size < info.file_size, info
               manifest = zf.read("AndroidManifest.xml")
-          assert manifest == build_manifest(
-              "au.parmtech.nirmal.mobile", "Nirmal Muse",
-              "nirmal_shell", 2, "0.2.0", 26, 34)
+          # Golden manifest bytes (1524 B) pinned by sha256;
+          # apk_pack.py oracle caller retired.
+          assert len(manifest) == 1524, len(manifest)
+          assert hashlib.sha256(manifest).hexdigest() == \
+              "8411711e0da75ba6683e8b14a27b1aacd500af3a05d80f98b661cd963f957a54"
           PYEOF
           # Nirmal verify_apk parity: valid passes, mutated
           # CRC/attr/pool/date fail (Python mutation tests in
-          # test_apk_pack.py are the oracle, run below).
+          # mutation cases are covered in the Nirmal test).
           "$N" build mobile/android_verify_test.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/android-verify-test
           rc=0
           results/android-verify-test || rc=$?
           test "$rc" = 42
-          # Nirmal verify driver report parity vs apk_pack.py
-          # verify, including the sha256 line (100% slice C).
+          # Nirmal verify driver report, including the sha256
+          # line (100% slice C), plus binary-file apk_pack_cli
+          # build/verify parity (apk_pack.py caller retired).
           "$N" build mobile/android/apk_verify_driver.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal dictionary/sha256_stream.nirmal --single-core -o results/apk-verify-driver
           xxd -p -c 0 results/nirmal-built.apk > results/nirmal-built.apk.hex
           results/apk-verify-driver results/nirmal-built.apk.hex > results/nirmal-verify.txt
-          python3 mobile/android/apk_pack.py verify --apk results/nirmal-built.apk > results/python-verify.txt
-          diff -u results/python-verify.txt results/nirmal-verify.txt
+          grep -Fx 'VERIFY_OK' results/nirmal-verify.txt
+          "$N" build mobile/android/apk_pack_cli.nirmal mobile/android/apk_build.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal --single-core -o results/apk-pack-cli
+          results/apk-pack-cli verify --apk results/nirmal-built.apk > results/cli-verify.txt
+          diff -u results/nirmal-verify.txt results/cli-verify.txt
+          python3 -B - <<'PYEOF'
+          import zipfile
+          with zipfile.ZipFile("results/nirmal-built.apk") as zf:
+              open("results/shell-lib.so","wb").write(
+                  zf.read("lib/arm64-v8a/libnirmal_shell.so"))
+          PYEOF
+          results/apk-pack-cli build --so results/shell-lib.so --out results/cli-built.apk --package au.parmtech.nirmal.hello --label 'Nirmal Hello' --lib-name nirmal_mobile > results/cli-build.txt
+          grep -Fx 'built unsigned APK: results/cli-built.apk' results/cli-build.txt
+          grep -Fx 'VERIFY_OK' results/cli-build.txt
+          results/apk-pack-cli verify --apk results/cli-built.apk > results/cli-built-verify.txt
+          grep -Fx 'VERIFY_OK' results/cli-built-verify.txt
           # Mutated lib byte: both verifiers must fail.
           python3 -B - <<'PYEOF'
           import pathlib
@@ -205,9 +217,9 @@ jobs:
           test "$rc" = 1
           grep -Fx 'VERIFY_FAIL' results/nirmal-verify-mut.txt
           rc=0
-          python3 mobile/android/apk_pack.py verify --apk results/mutated.apk > results/python-verify-mut.txt || rc=$?
+          results/apk-pack-cli verify --apk results/mutated.apk > results/cli-verify-mut.txt || rc=$?
           test "$rc" = 1
-          grep -Fx 'VERIFY_FAIL' results/python-verify-mut.txt
+          grep -Fx 'VERIFY_FAIL' results/cli-verify-mut.txt
           # Host lifecycle only -- NOT an emulator/device run
           # (no /dev/kvm/adb on this runner class either):
           # 64 taps, Home, Back, restart, persisted count.
@@ -238,11 +250,11 @@ jobs:
           echo "::notice title=arm64 stage::run ok"
           grep -Fx 'ARM64_ACTIVITY_OK' results/arm64.out
           echo "::notice title=arm64 stage::grep ok"
-          tail -n 1 results/arm64.out | xxd -r -p > results/libnirmal_hello.so
+          tail -n 1 results/arm64.out | xxd -r -p > results/libnirmal_shell.so
           python3 -B - <<'PY'
           try:
               import struct
-              data = open("results/libnirmal_hello.so", "rb").read()
+              data = open("results/libnirmal_shell.so", "rb").read()
               assert data[:4] == b"\x7fELF" and struct.unpack_from("<H", data, 18)[0] == 183
               phoff = struct.unpack_from("<Q", data, 32)[0]
               phnum = struct.unpack_from("<H", data, 56)[0]
@@ -262,25 +274,48 @@ jobs:
               def dynstr(off):
                   end = data.index(b"\0", strtab + off)
                   return data[strtab + off:end].decode()
-              assert dynstr(tags[1][0]) == "libandroid.so", tags.get(1)
-              assert tags[3][0] == 32776, tags.get(3)
-              assert tags[20][0] == 7 and tags[2][0] == 48
+              assert [dynstr(o) for o in tags[1]] == ["libandroid.so", "liblog.so", "libnirmal_mobile.so"], tags.get(1)
+              assert dynstr(tags[14][0]) == "libnirmal_shell.so", tags.get(14)
+              assert tags[3][0] == 32856, tags.get(3)
+              assert tags[20][0] == 7 and tags[2][0] == 960
               jmprel = tags[23][0]
               symtab = tags[6][0]
               names = []
-              for i in range(2):
+              for i in range(40):
                   r_off, r_info, _add = struct.unpack_from("<QQq", data, jmprel + i * 24)
-                  assert r_off == 32776 + i * 8, r_off
+                  assert r_off == 32856 + i * 8, r_off
                   assert r_info & 0xFFFFFFFF == 1026, r_info
                   sym = r_info >> 32
                   st_name = struct.unpack_from("<I", data, symtab + sym * 24)[0]
                   names.append(dynstr(st_name))
-              assert names == ["ANativeWindow_lock", "ANativeWindow_unlockAndPost"], names
-              print("arm64 .so: DT_NEEDED libandroid.so, PLTGOT/JMPREL jump slots exact")
+              assert names == ["ANativeWindow_lock", "ANativeWindow_unlockAndPost", "ANativeWindow_setBuffersGeometry", "__android_log_print", "AInputQueue_attachLooper", "AInputQueue_detachLooper", "ALooper_prepare", "AInputQueue_getEvent", "AInputQueue_preDispatchEvent", "AInputQueue_finishEvent", "AInputEvent_getType", "AMotionEvent_getAction", "ANativeWindow_getWidth", "ANativeWindow_getHeight", "AMotionEvent_getX", "AMotionEvent_getY", "AKeyEvent_getKeyCode", "AKeyEvent_getAction", "ANativeActivity_finish", "nirmal_shell_on_create", "nirmal_shell_lifecycle_to", "nirmal_shell_window_created", "nirmal_shell_window_destroyed", "nirmal_shell_input_created", "nirmal_shell_input_destroyed", "nirmal_shell_frame_valid", "nirmal_shell_frame_posted", "nirmal_shell_motion", "nirmal_shell_key", "nirmal_shell_cleanup_count", "nirmal_hello_taps", "nirmal_hello_bars", "nirmal_hello_color_rgba", "nirmal_mobile_event_count", "nirmal_mobile_lifecycle_state", "nirmal_mobile_queue_capacity", "nirmal_mobile_bounds_valid", "nirmal_hello_rejected_taps", "nirmal_mobile_dropped_count", "nirmal_shell_redraw_needed"], names
+              print("arm64 payload shell .so: DT_NEEDED libandroid+liblog+libnirmal_mobile, SONAME libnirmal_shell.so, 40 PLTGOT/JMPREL jump slots exact")
           except Exception as exc:
               print(f"::notice title=arm64 ELF parse fail::{exc!r} tags={tags if 'tags' in dir() else None}")
               raise
           PY
+      - name: Verify Android build_driver gate (shell scripts deleted, cont. 3)
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build mobile/android/build_driver.nirmal lib/io/binary_io.nirmal --single-core -o results/build-driver
+          results/build-driver plan payload > results/plan-payload.txt
+          grep -Fx '2 shell .so from Nirmal arm64_activity' results/plan-payload.txt
+          grep -Fx 'BLOCKER: signing needs SDK apksigner + owner approval; not performed' results/plan-payload.txt
+          results/build-driver plan signed-test > results/plan-signed.txt
+          grep -Fx '1 host core logic test (exit 42 required)' results/plan-signed.txt
+          results/build-driver plan sample > results/plan-sample.txt
+          grep -Fx '3 apk_pack_cli build unsigned APK + verify' results/plan-sample.txt
+          rc=0
+          env -u ANDROID_SDK_ROOT -u ANDROID_NDK_ROOT results/build-driver check-env > results/check-env.txt || rc=$?
+          test "$rc" = 3
+          grep -Fx 'ANDROID_SDK_ROOT: MISSING' results/check-env.txt
+          grep -Fx 'ANDROID_NDK_ROOT: MISSING' results/check-env.txt
+          results/build-driver run-tool /bin/true
+          rc=0
+          results/build-driver run-tool relative/path || rc=$?
+          test "$rc" = 2
+          echo "build_driver plan/check-env/run-tool gate ok (hello_core_test exit 42 via extra_test manifest)"
       - name: Check entry selection and run library, sample, kernel and mobile tests
         run: |
           set -euo pipefail
@@ -391,15 +426,17 @@ jobs:
           timeout 15 "$N" lint "$work/missing.nirmal" || rc=$?
           test "$rc" = 3
           (cd compiler/cross && python3 -B -m unittest test_aarch64_codegen test_mobile_payload)
-          (cd mobile/android && python3 -B -m unittest test_apk_pack)
       - name: Link the Android ARM64 payload and exercise both mobile suites
         run: |
           set -euo pipefail
+          trap 'echo "::error title=link step failed::line=$LINENO cmd=$BASH_COMMAND rc=$?"' ERR
           out=$(mktemp -d "$RUNNER_TEMP/mobile-check.XXXXXXXX")
           repeat=$(mktemp -d "$RUNNER_TEMP/mobile-repeat.XXXXXXXX")
           bad=$(mktemp -d "$RUNNER_TEMP/mobile-negative.XXXXXXXX")
+          echo "::notice title=link stage::payload-build"
           python3 -B compiler/cross/build_mobile_payload.py "$out"
           python3 -B compiler/cross/build_mobile_payload.py "$repeat"
+          echo "::notice title=link stage::verify-build"
           "$PWD/results/gen2/nirmal-self" build compiler/cross/verify_mobile_payload.nirmal --single-core -o results/verify-mobile-payload
           pairs=()
           for artifact in libnirmal_mobile.so hello_mobile_aarch64 mobile_test_aarch64 android_test_aarch64; do
@@ -408,6 +445,7 @@ jobs:
             pairs+=("$out/$artifact.hex" "$repeat/$artifact.hex")
           done
           rc=0
+          echo "::notice title=link stage::verify-run"
           results/verify-mobile-payload "${pairs[@]}" || rc=$?
           test "$rc" = 42
           for damage in missing truncated different; do
@@ -422,57 +460,36 @@ jobs:
             results/verify-mobile-payload "$bad/libnirmal_mobile.so.hex" "${pairs[@]:1}" || rc=$?
             test "$rc" = 1
           done
+          echo "::notice title=link stage::qemu"
           for t in mobile_test_aarch64 android_test_aarch64; do
             chmod +x "$out/$t"
             rc=0
             timeout 30 qemu-aarch64 "$out/$t" || rc=$?
             test "$rc" = 42
           done
-          ndk="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
-          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --target=aarch64-linux-android26 \
-            -std=c11 -Wall -Wextra -Werror -O2 -fPIC -shared -Wl,-z,defs \
-            -Wl,-z,max-page-size=16384 mobile/android/payload/payload_shell.c \
-            -o "$out/libnirmal_shell.so" -L"$out" -lnirmal_mobile -landroid -llog
-          python3 -B - "$out" <<'PYAPK'
-          from pathlib import Path
-          import sys
-          from mobile.android.apk_pack import build_apk, verify_apk
-          out = Path(sys.argv[1])
-          apk = str(out / "Nirmal-Muse-unsigned.apk")
-          build_apk((out / "libnirmal_shell.so").read_bytes(), apk,
-                    package="au.parmtech.nirmal.mobile", label="Nirmal Muse",
-                    lib_name="nirmal_shell", version_code=2, version_name="0.2.0",
-                    extra_libs=[("nirmal_mobile", (out / "libnirmal_mobile.so").read_bytes())])
-          ok, report = verify_apk(apk)
-          print("\n".join(report))
-          if not ok:
-              raise SystemExit(1)
-          PYAPK
-          sha256sum "$out/Nirmal-Muse-unsigned.apk"
+          # Payload shell is the Nirmal-built arm64_activity
+          # .so from the ARM64 step above (payload_shell.c
+          # caller retired; no NDK clang shell).
+          cp results/libnirmal_shell.so "$out/libnirmal_shell.so"
           # General source-to-APK driver in Nirmal: same libs,
-          # DEFLATEd manifest, Python verify; label and lib
-          # mutations change the APK and still verify.
+          # DEFLATEd manifest, apk_pack_cli verify; label and
+          # lib mutations change the APK and still verify.
+          echo "::notice title=link stage::driver-build"
           "$PWD/results/gen2/nirmal-self" build mobile/android/apk_driver.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/apk-driver
           xxd -p "$out/libnirmal_shell.so" > "$out/shell.hex"
           xxd -p "$out/libnirmal_mobile.so" > "$out/mobile.hex"
+          echo "::notice title=link stage::driver-run"
           results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-unsigned.apk"
           results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse 2" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-label-mut.apk"
-          python3 -B - "$out" <<'PYDRV'
-          from pathlib import Path
-          import hashlib, sys
-          from mobile.android.apk_pack import verify_apk
-          out = Path(sys.argv[1])
-          hashes = set()
-          for name in ("driver-unsigned.apk", "driver-label-mut.apk"):
-              path = str(out / name)
-              ok, report = verify_apk(path)
-              print(name, "\n".join(report))
-              assert ok, report
-              hashes.add(hashlib.sha256((out / name).read_bytes()).hexdigest())
-          assert len(hashes) == 2, "label mutation must change the APK"
-          PYDRV
+          echo "::notice title=link stage::cli-build"
+          rm -f results/apk-pack-cli
+          "$PWD/results/gen2/nirmal-self" build mobile/android/apk_pack_cli.nirmal mobile/android/apk_build.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal --single-core -o results/apk-pack-cli
+          echo "::notice title=link stage::cli-verify"
+          results/apk-pack-cli verify --apk "$out/driver-unsigned.apk"
+          results/apk-pack-cli verify --apk "$out/driver-label-mut.apk"
+          test "$(sha256sum < "$out/driver-unsigned.apk")" != "$(sha256sum < "$out/driver-label-mut.apk")"
           cp "$out/driver-unsigned.apk" "$RUNNER_TEMP/Nirmal-driver-unsigned.apk"
-          cp "$out/Nirmal-Muse-unsigned.apk" "$RUNNER_TEMP/Nirmal-Muse-unsigned.apk"
+          cp "$out/driver-unsigned.apk" "$RUNNER_TEMP/Nirmal-Muse-unsigned.apk"
       - name: Retain unsigned ARM64 sample for device checks
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:

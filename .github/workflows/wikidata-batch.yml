@@ -2,38 +2,53 @@ name: Nirmal Wikidata bounded lexical batch
 on:
   push:
     branches: ['codex/npud-wikidata-batch-20261213']
-    paths: ['dictionary/npud_wikidata_batch.py', 'dictionary/npud_wikidata.py', 'dictionary/npud_import.py', '.github/workflows/wikidata-batch.yml']
+    paths: ['dictionary/npud_wikidata_offline.nirmal', '.github/workflows/wikidata-batch.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   source-batch:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Acquire bounded official CC0 lexeme batch
+      - name: Live bounded batch in Nirmal (6 pilot lexemes)
         run: |
           set -euo pipefail
-          python3 dictionary/npud_wikidata_batch.py "$RUNNER_TEMP/npud-wikidata-batch" --limit 200
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest"; }
+          mkdir -p seed results
+          curl --proto '=https' --proto-redir '=https' -fsSL "$(get asset_url)" -o seed/kit.tar.gz
+          echo "$(get asset_sha256)  seed/kit.tar.gz" | sha256sum -c -
+          tar -xzf seed/kit.tar.gz -C seed
+          sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/kit"
+          kit/nirmal-self build dictionary/npud_wikidata_offline.nirmal dictionary/json_dom.nirmal dictionary/npud_wikidata_project.nirmal dictionary/text_norm.nirmal lib/io/binary_io.nirmal dictionary/sha1_stream.nirmal dictionary/sha256_stream.nirmal lib/net/https_client.nirmal lib/net/net.nirmal lib/net/dns_resolve.nirmal lib/net/dns_parse.nirmal lib/net/tls_handshake.nirmal lib/net/tls13.nirmal lib/net/x25519.nirmal lib/net/cert_verify.nirmal lib/compress/bzip2.nirmal --single-core -o results/wd-nirmal
+          openssl x509 -in /etc/ssl/certs/ISRG_Root_X1.pem -outform DER -out results/isrg-x1.der
+          resolver=$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf)
+          rc=0
+          results/wd-nirmal fetch-batch results/isrg-x1.der "$(date +%s)" "$resolver" results/batch.json L8370 L45436 L680110 L740318 L750580 L907713 > results/batch.receipt.json || rc=$?
+          echo "::notice title=nirmal fetch-batch::rc=$rc $(cat results/batch.receipt.json)"
+          test "$rc" = 0
+          results/wd-nirmal decode-batch results/batch.json L8370 L45436 L680110 L740318 L750580 L907713 > results/batch.decode.json
           python3 - <<'PY'
-          import json, os
+          import hashlib, json
           from pathlib import Path
-          p=Path(os.environ["RUNNER_TEMP"])/"npud-wikidata-batch"
-          d=json.loads((p/"batch-report.json").read_text())
-          metrics={k:v for k,v in d.items() if k not in {"sense_records_by_gloss_language","indexed_form_records_by_script"}}
-          print("::notice title=Real Wikidata lexical batch::"+json.dumps(metrics,sort_keys=True))
-          print("::notice title=Source form and gloss breakdown::"+json.dumps({k:d[k] for k in ("sense_records_by_gloss_language","indexed_form_records_by_script")},sort_keys=True))
-          q=json.loads((p/"quarantine.json").read_text())
-          for row in q[:20]:
-              print("::notice title=Quarantined source record::"+json.dumps(row,ensure_ascii=True).replace("%","%25"))
+          raw=Path("results/batch.json").read_bytes()
+          batch=json.loads(Path("results/batch.receipt.json").read_text())
+          decode=json.loads(Path("results/batch.decode.json").read_text())
+          pilots=["L8370","L45436","L680110","L740318","L750580","L907713"]
+          assert batch["ids"]==pilots and batch["accepted"]+batch["rejected"]==6, batch
+          assert batch["response_bytes"]==len(raw), batch
+          assert batch["response_sha256"]==hashlib.sha256(raw).hexdigest(), batch
+          assert decode["lastrevids"]==batch["lastrevids"], decode
+          print("::notice title=nirmal live batch verified::"+json.dumps(batch,sort_keys=True))
           PY
-      - name: Retain successful structured CC0 research snapshot
+      - name: Retain batch snapshot
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: wikidata-cc0-batch-${{ github.sha }}
-          path: ${{ runner.temp }}/npud-wikidata-batch/
+          path: results/batch.*
           retention-days: 14
           if-no-files-found: error

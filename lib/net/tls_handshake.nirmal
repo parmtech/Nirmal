@@ -1,0 +1,643 @@
+// SPDX-License-Identifier: Apache-2.0
+// TLS 1.3 client handshake state machine in Nirmal
+// (100% slice C4, stacked on #571). Own implementation
+// over tls13.nirmal (record/HKDF), x25519.nirmal and
+// cert_verify.nirmal (chain + CertificateVerify):
+//  ClientHello -> ServerHello (X25519, key schedule)
+//  -> EncryptedExtensions -> Certificate (chain +
+//  hostname verified against caller-loaded anchor in
+//  cert slot 4) -> CertificateVerify -> server
+//  Finished (verify_data checked) -> client Finished
+//  -> application traffic secrets.
+// Out-of-order, malformed, HelloRetryRequest and
+// unsupported-suite messages fail closed; state only
+// advances on exact success. No PSK/0-RTT, no client
+// certificate, ChaCha20-Poly1305 suite only (the only
+// suite offered). Socket transport is the caller's:
+// feed record/plaintext bytes, read output bytes.
+// Bounded: transcript 32768, message 18432.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਟੀਐਲਐਸਹੱਥ;
+ਵਰਤ ਟੀਐਲਐਸ;
+ਵਰਤ ਐਕਸ੨੫੫੧੯;
+ਵਰਤ ਸਰਟਜਾਂਚ;
+ਵਰਤ ਸ਼ਾ੨੫੬;
+
+// state: 0 stage, 1 transcript_len, 2 msg_len,
+// 3 out_len, 4 client_priv_len, 5 shared_len
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_state: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_transcript: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_msg: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_out: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_priv: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_shared: [ਪੂਰਨ੩੨; 32];
+// Secrets, 32 each: 0 early, 1 handshake, 2 master,
+// 3 client hs traffic, 4 server hs traffic,
+// 5 client app traffic, 6 server app traffic.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_secret: [ਪੂਰਨ੩੨; 224];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_hash: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_key: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_iv: [ਪੂਰਨ੩੨; 12];
+
+ਜਨਤਕ ਕੰਮ reset() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 { hs_state[i] = 0; i = i + 1; }
+}
+ਜਨਤਕ ਕੰਮ stage() -> ਪੂਰਨ੩੨ { ਵਾਪਸ hs_state[0]; }
+ਜਨਤਕ ਕੰਮ msg_clear() { hs_state[2] = 0; }
+ਜਨਤਕ ਕੰਮ msg_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || hs_state[2] >= 18432 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    hs_msg[hs_state[2]] = b;
+    hs_state[2] = hs_state[2] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ priv_clear() { hs_state[4] = 0; }
+ਜਨਤਕ ਕੰਮ priv_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || hs_state[4] >= 32 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    hs_priv[hs_state[4]] = b;
+    hs_state[4] = hs_state[4] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ out_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ hs_state[3]; }
+ਜਨਤਕ ਕੰਮ msg_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ hs_state[2]; }
+ਜਨਤਕ ਕੰਮ msg_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= hs_state[2] { ਵਾਪਸ -1; }
+    ਵਾਪਸ hs_msg[i];
+}
+ਜਨਤਕ ਕੰਮ out_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= hs_state[3] { ਵਾਪਸ -1; }
+    ਵਾਪਸ hs_out[i];
+}
+ਜਨਤਕ ਕੰਮ secret_byte(which: ਪੂਰਨ੩੨,
+        i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ which < 0 || which > 6 || i < 0 || i >= 32 {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ hs_secret[which * 32 + i];
+}
+
+ਕੰਮ transcript_add(at: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // Source is hs_msg when at >= 0, else hs_out with
+    // at = -1 - offset (client Finished built there).
+    ਬਦਲ src_at = at;
+    ਬਦਲ from_out = 0;
+    ਜੇ at < 0 { src_at = -1 - at; from_out = 1; }
+    ਜੇ hs_state[1] + len > 32768 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ from_out == 1 {
+            hs_transcript[hs_state[1]] = hs_out[src_at + i];
+        } ਨਹੀਂਤਾਂ {
+            hs_transcript[hs_state[1]] = hs_msg[src_at + i];
+        }
+        hs_state[1] = hs_state[1] + 1;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Hash of transcript so far into hs_hash.
+ਕੰਮ transcript_hash() {
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < hs_state[1] {
+        ਰੱਖ ok = ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(hs_transcript[i]);
+        i = i + 1;
+    }
+    ਰੱਖ done = ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ();
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        hs_hash[i] = ਸ਼ਾ੨੫੬::ਸ਼ਾਡਾਈਜੈਸਟਬਾਈਟ(i);
+        i = i + 1;
+    }
+}
+ਕੰਮ empty_hash() {
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਰੱਖ done = ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        hs_hash[i] = ਸ਼ਾ੨੫੬::ਸ਼ਾਡਾਈਜੈਸਟਬਾਈਟ(i);
+        i = i + 1;
+    }
+}
+// Expand-Label(secret[which], label, context) ->
+// hs_secret[dst] (32) or hs_key/hs_iv when dst is
+// 100 (key, 32) / 101 (iv, 12). Context: 0 empty,
+// 1 hs_hash, 2 empty-string hash (computed here).
+ਕੰਮ derive(which: ਪੂਰਨ੩੨, label: ਲਿਖਤ,
+        context: ਪੂਰਨ੩੨, dst: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ context == 2 { empty_hash(); }
+    ਟੀਐਲਐਸ::hk_a_clear();
+    ਟੀਐਲਐਸ::hk_b_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਟੀਐਲਐਸ::hk_a_put(hs_secret[which * 32 + i]) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਜੇ context == 1 || context == 2 {
+        i = 0;
+        ਜਦਤੱਕ i < 32 {
+            ਜੇ !ਟੀਐਲਐਸ::hk_b_put(hs_hash[i]) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            i = i + 1;
+        }
+    }
+    ਬਦਲ out_n = 32;
+    ਜੇ dst == 101 { out_n = 12; }
+    ਜੇ ਟੀਐਲਐਸ::hkdf_expand_label(label, out_n) != out_n {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < out_n {
+        ਜੇ dst == 100 {
+            hs_key[i] = ਟੀਐਲਐਸ::hk_output_byte(i);
+        } ਨਹੀਂਤਾਂ ਜੇ dst == 101 {
+            hs_iv[i] = ਟੀਐਲਐਸ::hk_output_byte(i);
+        } ਨਹੀਂਤਾਂ {
+            hs_secret[dst * 32 + i]
+                = ਟੀਐਲਐਸ::hk_output_byte(i);
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// HKDF-Extract(salt = hs_secret[which] or zeros when
+// which < 0, IKM = hs_shared or zeros when ikm_zero)
+// -> hs_secret[dst].
+ਕੰਮ extract(which: ਪੂਰਨ੩੨, ikm_zero: ਪੂਰਨ੩੨,
+        dst: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਟੀਐਲਐਸ::hk_a_clear();
+    ਟੀਐਲਐਸ::hk_b_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਬਦਲ b = 0;
+        ਜੇ which >= 0 { b = hs_secret[which * 32 + i]; }
+        ਜੇ !ਟੀਐਲਐਸ::hk_a_put(b) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਬਦਲ b = 0;
+        ਜੇ ikm_zero == 0 { b = hs_shared[i]; }
+        ਜੇ !ਟੀਐਲਐਸ::hk_b_put(b) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::hkdf_extract() != 32 { ਵਾਪਸ ਝੂਠ; }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        hs_secret[dst * 32 + i]
+            = ਟੀਐਲਐਸ::hk_output_byte(i);
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// HMAC-SHA256(key = hs_key, msg = hs_hash) -> hs_out
+// at offset 8000 (verify_data staging).
+ਕੰਮ finished_mac() {
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਬਦਲ kb = 0;
+        ਜੇ i < 32 { kb = hs_key[i]; }
+        ਰੱਖ ok = ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(kb ^ 54);
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਰੱਖ ok = ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(hs_hash[i]);
+        i = i + 1;
+    }
+    ਰੱਖ done = ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ();
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        hs_out[8000 + i] = ਸ਼ਾ੨੫੬::ਸ਼ਾਡਾਈਜੈਸਟਬਾਈਟ(i);
+        i = i + 1;
+    }
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਬਦਲ kb = 0;
+        ਜੇ i < 32 { kb = hs_key[i]; }
+        ਰੱਖ ok = ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(kb ^ 92);
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਰੱਖ ok = ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(hs_out[8000 + i]);
+        i = i + 1;
+    }
+    ਰੱਖ done2 = ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ();
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        hs_out[8000 + i] = ਸ਼ਾ੨੫੬::ਸ਼ਾਡਾਈਜੈਸਟਬਾਈਟ(i);
+        i = i + 1;
+    }
+}
+// Check hs_msg is one handshake message of type t;
+// returns body length or -1.
+ਕੰਮ hs_check(t: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ hs_state[2] < 4 || hs_msg[0] != t { ਵਾਪਸ -1; }
+    ਰੱਖ len = hs_msg[1] * 65536 + hs_msg[2] * 256
+        + hs_msg[3];
+    ਜੇ len + 4 != hs_state[2] { ਵਾਪਸ -1; }
+    ਵਾਪਸ len;
+}
+
+// Build ClientHello record for sni. Random (32) and
+// client X25519 public key (32) are read from hs_msg
+// staging: caller puts random then public key with
+// msg_put, private key with priv_put. Record lands
+// in hs_out; transcript starts with the handshake
+// message. Stage 0 -> 1.
+ਜਨਤਕ ਕੰਮ build_client_hello(sni: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ build_client_hello_ext(sni, 0);
+}
+ਜਨਤਕ ਕੰਮ build_client_hello_ext(sni: ਲਿਖਤ,
+        alpn: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ hs_state[0] != 0 || hs_state[2] != 64
+        || hs_state[4] != 32 {
+        ਵਾਪਸ -1;
+    }
+    ਟੀਐਲਐਸ::reset();
+    ਟੀਐਲਐਸ::hk_a_clear();
+    ਟੀਐਲਐਸ::hk_b_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਟੀਐਲਐਸ::hk_a_put(hs_msg[i]) { ਵਾਪਸ -2; }
+        ਜੇ !ਟੀਐਲਐਸ::hk_b_put(hs_msg[32 + i]) {
+            ਵਾਪਸ -2;
+        }
+        i = i + 1;
+    }
+    ਰੱਖ n = ਟੀਐਲਐਸ::client_hello_ext(sni, alpn);
+    ਜੇ n < 0 { ਵਾਪਸ -3; }
+    hs_state[3] = n;
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        hs_out[i] = ਟੀਐਲਐਸ::hello_byte(i);
+        i = i + 1;
+    }
+    // Transcript: handshake message = record[5..].
+    hs_state[1] = 0;
+    i = 5;
+    ਜਦਤੱਕ i < n {
+        hs_transcript[hs_state[1]] = hs_out[i];
+        hs_state[1] = hs_state[1] + 1;
+        i = i + 1;
+    }
+    hs_state[0] = 1;
+    ਵਾਪਸ n;
+}
+// Accept an externally built ClientHello handshake
+// message in hs_msg (transcript start). Stage 0 -> 1.
+ਜਨਤਕ ਕੰਮ accept_client_hello() -> ਪੂਰਨ੩੨ {
+    ਜੇ hs_state[0] != 0 || hs_check(1) < 0 { ਵਾਪਸ -1; }
+    hs_state[1] = 0;
+    ਜੇ !transcript_add(0, hs_state[2]) { ਵਾਪਸ -2; }
+    hs_state[0] = 1;
+    ਵਾਪਸ 0;
+}
+// Accept ServerHello record in hs_msg. Computes the
+// X25519 shared secret from the client private key
+// (or uses hs_shared when shared_injected != 0, for
+// RFC 8448 vectors / external ECDHE) and derives
+// handshake traffic secrets. Stage 1 -> 2.
+ਜਨਤਕ ਕੰਮ accept_server_hello(shared_injected: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ hs_state[0] != 1 { ਵਾਪਸ -1; }
+    ਟੀਐਲਐਸ::reset();
+    ਟੀਐਲਐਸ::input_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < hs_state[2] {
+        ਜੇ !ਟੀਐਲਐਸ::input_put(hs_msg[i]) { ਵਾਪਸ -2; }
+        i = i + 1;
+    }
+    ਰੱਖ cipher = ਟੀਐਲਐਸ::server_hello();
+    ਜੇ cipher != 4867 { ਵਾਪਸ -3; }
+    // HelloRetryRequest random must not appear.
+    // (CF21AD74E59A6111BE1D8C021E65B891C2A21116AABB8C
+    //  5E1E65D8C... first 8 bytes checked; full value
+    //  is the SHA-256 of "HelloRetryRequest".)
+    ਜੇ hs_msg[11] == 207 && hs_msg[12] == 33
+        && hs_msg[13] == 173 && hs_msg[14] == 116
+        && hs_msg[15] == 229 && hs_msg[16] == 154
+        && hs_msg[17] == 97 && hs_msg[18] == 17 {
+        ਵਾਪਸ -4;
+    }
+    ਜੇ shared_injected == 0 {
+        ਜੇ hs_state[4] != 32 { ਵਾਪਸ -5; }
+        ਐਕਸ੨੫੫੧੯::reset();
+        i = 0;
+        ਜਦਤੱਕ i < 32 {
+            ਜੇ !ਐਕਸ੨੫੫੧੯::scalar_put(hs_priv[i]) {
+                ਵਾਪਸ -5;
+            }
+            ਜੇ !ਐਕਸ੨੫੫੧੯::u_put(ਟੀਐਲਐਸ::output_byte(i)) {
+                ਵਾਪਸ -5;
+            }
+            i = i + 1;
+        }
+        ਜੇ !ਐਕਸ੨੫੫੧੯::compute() { ਵਾਪਸ -6; }
+        i = 0;
+        ਜਦਤੱਕ i < 32 {
+            hs_shared[i] = ਐਕਸ੨੫੫੧੯::out_byte(i);
+            i = i + 1;
+        }
+    }
+    // Transcript += ServerHello handshake message
+    // (record without 5-byte header).
+    ਜੇ !transcript_add(5, hs_state[2] - 5) { ਵਾਪਸ -7; }
+    // Key schedule (RFC 8446 7.1).
+    ਜੇ !extract(-1, 1, 0) { ਵਾਪਸ -8; }
+    // derived -> hs_secret[1] temporarily, then
+    // handshake secret overwrites it via extract.
+    ਜੇ !derive(0, "derived", 2, 1) { ਵਾਪਸ -8; }
+    ਜੇ !extract(1, 0, 1) { ਵਾਪਸ -8; }
+    transcript_hash();
+    ਜੇ !derive(1, "c hs traffic", 1, 3) { ਵਾਪਸ -8; }
+    ਜੇ !derive(1, "s hs traffic", 1, 4) { ਵਾਪਸ -8; }
+    hs_state[0] = 2;
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ shared_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || hs_state[5] >= 32 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    hs_shared[hs_state[5]] = b;
+    hs_state[5] = hs_state[5] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ shared_clear() { hs_state[5] = 0; }
+// Derive key+iv for a traffic secret (3..6) into
+// hs_key/hs_iv; read with key_byte/iv_byte.
+ਜਨਤਕ ਕੰਮ traffic_keys(which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ which < 3 || which > 6 { ਵਾਪਸ -1; }
+    ਜੇ !derive(which, "key", 0, 100) { ਵਾਪਸ -2; }
+    ਜੇ !derive(which, "iv", 0, 101) { ਵਾਪਸ -2; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ key_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 32 { ਵਾਪਸ -1; }
+    ਵਾਪਸ hs_key[i];
+}
+ਜਨਤਕ ਕੰਮ iv_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 12 { ਵਾਪਸ -1; }
+    ਵਾਪਸ hs_iv[i];
+}
+// Unprotect one server record (hs_msg) with traffic
+// secret `which` at sequence seq and expected inner
+// content type; plaintext lands back in hs_msg.
+ਜਨਤਕ ਕੰਮ unprotect_typed(which: ਪੂਰਨ੩੨,
+        seq: ਕੁਦਰਤੀ੬੪, want_type: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ traffic_keys(which) != 0 { ਵਾਪਸ -1; }
+    ਟੀਐਲਐਸ::reset();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਟੀਐਲਐਸ::key_put(hs_key[i]) { ਵਾਪਸ -2; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 12 {
+        ਜੇ !ਟੀਐਲਐਸ::nonce_put(hs_iv[i]) { ਵਾਪਸ -2; }
+        i = i + 1;
+    }
+    ਟੀਐਲਐਸ::input_clear();
+    i = 0;
+    ਜਦਤੱਕ i < hs_state[2] {
+        ਜੇ !ਟੀਐਲਐਸ::input_put(hs_msg[i]) { ਵਾਪਸ -2; }
+        i = i + 1;
+    }
+    ਰੱਖ n = ਟੀਐਲਐਸ::record_unprotect(seq);
+    ਜੇ n < 0 || ਟੀਐਲਐਸ::record_content_type() != want_type {
+        ਵਾਪਸ -3;
+    }
+    hs_state[2] = n;
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        hs_msg[i] = ਟੀਐਲਐਸ::output_byte(i);
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ unprotect_record(which: ਪੂਰਨ੩੨,
+        seq: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ unprotect_typed(which, seq, 22);
+}
+ਜਨਤਕ ਕੰਮ unprotect_app_record(which: ਪੂਰਨ੩੨,
+        seq: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ unprotect_typed(which, seq, 23);
+}
+// Protect hs_msg plaintext as a record with traffic
+// secret `which`, content type 22 (handshake) or 23
+// (application data); record lands in hs_out.
+ਜਨਤਕ ਕੰਮ protect_record(which: ਪੂਰਨ੩੨,
+        seq: ਕੁਦਰਤੀ੬੪, content_type: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ traffic_keys(which) != 0 { ਵਾਪਸ -1; }
+    ਟੀਐਲਐਸ::reset();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਟੀਐਲਐਸ::key_put(hs_key[i]) { ਵਾਪਸ -2; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 12 {
+        ਜੇ !ਟੀਐਲਐਸ::nonce_put(hs_iv[i]) { ਵਾਪਸ -2; }
+        i = i + 1;
+    }
+    ਟੀਐਲਐਸ::input_clear();
+    i = 0;
+    ਜਦਤੱਕ i < hs_state[2] {
+        ਜੇ !ਟੀਐਲਐਸ::input_put(hs_msg[i]) { ਵਾਪਸ -2; }
+        i = i + 1;
+    }
+    ਰੱਖ n = ਟੀਐਲਐਸ::record_protect(seq, content_type);
+    ਜੇ n < 0 { ਵਾਪਸ -3; }
+    hs_state[3] = n;
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        hs_out[i] = ਟੀਐਲਐਸ::hello_byte(i);
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+// EncryptedExtensions (type 8). Extensions are parsed
+// structurally; ALPN (16) is the only one acted on
+// (ignored), unknown extensions fail closed except
+// server_name (0, empty) and supported_versions is
+// not legal here. Stage 2 -> 3.
+ਜਨਤਕ ਕੰਮ accept_encrypted_extensions() -> ਪੂਰਨ੩੨ {
+    ਜੇ hs_state[0] != 2 || hs_check(8) < 0 { ਵਾਪਸ -1; }
+    ਜੇ hs_state[2] < 6 { ਵਾਪਸ -2; }
+    ਰੱਖ ext_len = hs_msg[4] * 256 + hs_msg[5];
+    ਜੇ ext_len + 6 != hs_state[2] { ਵਾਪਸ -2; }
+    ਬਦਲ at = 6;
+    ਜਦਤੱਕ at + 4 <= hs_state[2] {
+        ਰੱਖ ext_type = hs_msg[at] * 256 + hs_msg[at + 1];
+        ਰੱਖ ext_body = hs_msg[at + 2] * 256
+            + hs_msg[at + 3];
+        at = at + 4;
+        ਜੇ at + ext_body > hs_state[2] { ਵਾਪਸ -3; }
+        // Structural allow-list (RFC 8446 EE legal):
+        // server_name 0, max_fragment_length 1,
+        // supported_groups 10, ec_point_formats 11,
+        // use_srtp 14, heartbeat 15, ALPN 16,
+        // client/server_certificate_type 19/20.
+        ਬਦਲ ext_ok = 0;
+        ਜੇ ext_type == 0 { ext_ok = 1; }
+        ਜੇ ext_type == 1 { ext_ok = 1; }
+        ਜੇ ext_type == 10 { ext_ok = 1; }
+        ਜੇ ext_type == 11 { ext_ok = 1; }
+        ਜੇ ext_type == 14 { ext_ok = 1; }
+        ਜੇ ext_type == 15 { ext_ok = 1; }
+        ਜੇ ext_type == 16 { ext_ok = 1; }
+        ਜੇ ext_type == 19 { ext_ok = 1; }
+        ਜੇ ext_type == 20 { ext_ok = 1; }
+        ਜੇ ext_ok == 0 {
+            ਵਾਪਸ -4;
+        }
+        ਜੇ ext_type == 0 && ext_body != 0 { ਵਾਪਸ -4; }
+        at = at + ext_body;
+    }
+    ਜੇ at != hs_state[2] { ਵਾਪਸ -3; }
+    ਜੇ !transcript_add(0, hs_state[2]) { ਵਾਪਸ -5; }
+    hs_state[0] = 3;
+    ਵਾਪਸ 0;
+}
+// Certificate (type 11): load leaf+chain into cert
+// slots 0..3 and verify against anchor (slot 4,
+// caller-loaded) for hostname at unix_time.
+// Stage 3 -> 4.
+ਜਨਤਕ ਕੰਮ accept_certificate(hostname: ਲਿਖਤ,
+        unix_time: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ hs_state[0] != 3 || hs_check(11) < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ at = 4;
+    ਜੇ at >= hs_state[2] { ਵਾਪਸ -2; }
+    ਰੱਖ ctx_len = hs_msg[at];
+    at = at + 1;
+    ਜੇ ctx_len != 0 { ਵਾਪਸ -2; }
+    ਜੇ at + 3 > hs_state[2] { ਵਾਪਸ -2; }
+    ਰੱਖ list_len = hs_msg[at] * 65536
+        + hs_msg[at + 1] * 256 + hs_msg[at + 2];
+    at = at + 3;
+    ਜੇ at + list_len != hs_state[2] { ਵਾਪਸ -2; }
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ at < hs_state[2] {
+        ਜੇ slot > 3 || at + 3 > hs_state[2] {
+            ਵਾਪਸ -3;
+        }
+        ਰੱਖ cert_len = hs_msg[at] * 65536
+            + hs_msg[at + 1] * 256 + hs_msg[at + 2];
+        at = at + 3;
+        ਜੇ cert_len < 1 || at + cert_len > hs_state[2] {
+            ਵਾਪਸ -3;
+        }
+        ਸਰਟਜਾਂਚ::slot_clear(slot);
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < cert_len {
+            ਜੇ !ਸਰਟਜਾਂਚ::slot_put(slot, hs_msg[at + i]) {
+                ਵਾਪਸ -3;
+            }
+            i = i + 1;
+        }
+        at = at + cert_len;
+        ਜੇ at + 2 > hs_state[2] { ਵਾਪਸ -3; }
+        ਰੱਖ ext_len = hs_msg[at] * 256 + hs_msg[at + 1];
+        at = at + 2 + ext_len;
+        ਜੇ at > hs_state[2] { ਵਾਪਸ -3; }
+        slot = slot + 1;
+    }
+    ਜੇ slot == 0 { ਵਾਪਸ -3; }
+    ਜਦਤੱਕ slot < 4 {
+        ਸਰਟਜਾਂਚ::slot_clear(slot);
+        slot = slot + 1;
+    }
+    ਜੇ !transcript_add(0, hs_state[2]) { ਵਾਪਸ -4; }
+    ਰੱਖ rc = ਸਰਟਜਾਂਚ::verify_chain(hostname, unix_time);
+    ਜੇ rc != 0 { ਵਾਪਸ -100 + rc; }
+    hs_state[0] = 4;
+    ਵਾਪਸ 0;
+}
+// CertificateVerify (type 15). Stage 4 -> 5.
+ਜਨਤਕ ਕੰਮ accept_certificate_verify() -> ਪੂਰਨ੩੨ {
+    ਜੇ hs_state[0] != 4 || hs_check(15) < 0 { ਵਾਪਸ -1; }
+    ਜੇ hs_state[2] < 6 { ਵਾਪਸ -2; }
+    ਰੱਖ scheme = hs_msg[4] * 256 + hs_msg[5];
+    ਰੱਖ sig_len = hs_msg[6] * 256 + hs_msg[7];
+    ਜੇ sig_len + 8 != hs_state[2] { ਵਾਪਸ -2; }
+    transcript_hash();
+    ਸਰਟਜਾਂਚ::hash_clear();
+    ਸਰਟਜਾਂਚ::sig_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਸਰਟਜਾਂਚ::hash_put(hs_hash[i]) { ਵਾਪਸ -3; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < sig_len {
+        ਜੇ !ਸਰਟਜਾਂਚ::sig_put(hs_msg[8 + i]) {
+            ਵਾਪਸ -3;
+        }
+        i = i + 1;
+    }
+    ਰੱਖ rc = ਸਰਟਜਾਂਚ::certificate_verify(scheme);
+    ਜੇ rc != 0 { ਵਾਪਸ -100 + rc; }
+    ਜੇ !transcript_add(0, hs_state[2]) { ਵਾਪਸ -4; }
+    hs_state[0] = 5;
+    ਵਾਪਸ 0;
+}
+// Server Finished (type 20): verify_data check, then
+// derive master + application traffic secrets.
+// Stage 5 -> 6.
+ਜਨਤਕ ਕੰਮ accept_server_finished() -> ਪੂਰਨ੩੨ {
+    ਜੇ hs_state[0] != 5 || hs_check(20) != 32 {
+        ਵਾਪਸ -1;
+    }
+    transcript_hash();
+    ਜੇ !derive(4, "finished", 0, 100) { ਵਾਪਸ -2; }
+    finished_mac();
+    ਬਦਲ diff = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        diff = diff | (hs_out[8000 + i] ^ hs_msg[4 + i]);
+        i = i + 1;
+    }
+    ਜੇ diff != 0 { ਵਾਪਸ -3; }
+    ਜੇ !transcript_add(0, hs_state[2]) { ਵਾਪਸ -4; }
+    // Master secret + application traffic.
+    ਜੇ !derive(1, "derived", 2, 2) { ਵਾਪਸ -5; }
+    ਜੇ !extract(2, 1, 2) { ਵਾਪਸ -5; }
+    transcript_hash();
+    ਜੇ !derive(2, "c ap traffic", 1, 5) { ਵਾਪਸ -5; }
+    ਜੇ !derive(2, "s ap traffic", 1, 6) { ਵਾਪਸ -5; }
+    hs_state[0] = 6;
+    ਵਾਪਸ 0;
+}
+// Build client Finished handshake message into hs_out
+// (caller protects it with client hs traffic, seq 0).
+// Stage 6 -> 7 (application data).
+ਜਨਤਕ ਕੰਮ build_client_finished() -> ਪੂਰਨ੩੨ {
+    ਜੇ hs_state[0] != 6 { ਵਾਪਸ -1; }
+    transcript_hash();
+    ਜੇ !derive(3, "finished", 0, 100) { ਵਾਪਸ -2; }
+    finished_mac();
+    hs_out[0] = 20;
+    hs_out[1] = 0;
+    hs_out[2] = 0;
+    hs_out[3] = 32;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        hs_out[4 + i] = hs_out[8000 + i];
+        i = i + 1;
+    }
+    hs_state[3] = 36;
+    ਜੇ !transcript_add(-1, 36) { ਵਾਪਸ -3; }
+    hs_state[0] = 7;
+    ਵਾਪਸ 36;
+}

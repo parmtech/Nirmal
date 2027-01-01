@@ -1,0 +1,883 @@
+// SPDX-License-Identifier: Apache-2.0
+// Wikidata lexeme projection in Nirmal (100% slice
+// C4), mirroring npud_wikidata.project: validate
+// lexeme entity, Punjabi Q58635, category QID,
+// revision, multilingual lemmas/forms/glosses sorted
+// by language tag, indexable scripts Guru/Arab/Latn/
+// Deva only, headword preferring Guru then language
+// then text, form/sense ID shapes and uniqueness.
+// Projected fields land in a byte pool for the import
+// staging builder. Bounded: senses 256, forms 512,
+// pool 1048576 (real dump lines exceed 262144). Spellings PROPOSED.
+ਮੋਡੀਊਲ ਵਿੱਕੀਡਾਟਾ;
+ਵਰਤ ਜੇਸਨਡੋਮ;
+ਵਰਤ ਪਾਠਨਾਰਮ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_pool: [ਪੂਰਨ੩੨; 1048576];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_state: [ਪੂਰਨ੩੨; 16];
+// state: 0 pool len 1 senses 2 forms
+// 3 record off 4 record len 5 head off 6 head len
+// 7 pos off 8 pos len
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_sense_off: [ਪੂਰਨ੩੨; 768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_sense_len: [ਪੂਰਨ੩੨; 768];
+// per sense: 0 id 1 glosses compact 2 sense compact
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_form_off: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_form_len: [ਪੂਰਨ੩੨; 1024];
+// per form: 0 text 1 tags compact
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_kids: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_heads: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_seen: [ਪੂਰਨ੩੨; 512];
+
+ਕੰਮ pool_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ wd_state[0] >= 1048576 { ਵਾਪਸ ਝੂਠ; }
+    wd_pool[wd_state[0]] = b;
+    wd_state[0] = wd_state[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ pool_text(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ ok = pool_put(ਬਾਈਟ(s, i));
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ pool_dom_string(node: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਜੇਸਨਡੋਮ::str_len(node) {
+        ਰੱਖ ok = pool_put(ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(node) + i));
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ pool_json_string_dom(node: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ ok = pool_put(34);
+    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਜੇਸਨਡੋਮ::str_len(node) {
+        ਰੱਖ b = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(node) + i);
+        ਜੇ b == 34 || b == 92 {
+            ok = pool_put(92);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ok = pool_put(b);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ b == 8 { ok = pool_text("\\b"); }
+        ਜੇ b == 9 { ok = pool_text("\\t"); }
+        ਜੇ b == 10 { ok = pool_text("\\n"); }
+        ਜੇ b == 12 { ok = pool_text("\\f"); }
+        ਜੇ b == 13 { ok = pool_text("\\r"); }
+        ਜੇ b < 32 && b != 8 && b != 9 && b != 10 &&
+            b != 12 && b != 13 {
+            ok = pool_text("\\u00");
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ hex = "0123456789abcdef";
+            ok = pool_put(ਬਾਈਟ(hex, b / 16));
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ok = pool_put(ਬਾਈਟ(hex, b % 16));
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ b >= 32 && b != 34 && b != 92 {
+            ok = pool_put(b);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ pool_put(34);
+}
+ਕੰਮ pool_json_string_pool(start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ ok = pool_put(34);
+    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b = wd_pool[start + i];
+        ਜੇ b == 34 || b == 92 {
+            ok = pool_put(92);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ok = pool_put(b);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ b < 32 {
+            ok = pool_text("\\u00");
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ hex = "0123456789abcdef";
+            ok = pool_put(ਬਾਈਟ(hex, b / 16));
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ok = pool_put(ਬਾਈਟ(hex, b % 16));
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ b >= 32 && b != 34 && b != 92 {
+            ok = pool_put(b);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ pool_put(34);
+}
+ਕੰਮ dom_string_eq(node: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(node) != 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(node) != ਲੰਬਾਈ(s) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(node) + i)
+            != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ valid_string(node: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(node) != 4 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ len = ਜੇਸਨਡੋਮ::str_len(node);
+    ਜੇ len < 1 || len > limit { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ nonblank = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(node) + i);
+        ਜੇ b < 32 || b == 127 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ b != 32 { nonblank = 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ nonblank == 1;
+}
+ਕੰਮ valid_qid(node: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !valid_string(node, 32) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(node) < 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜੇਸਨਡੋਮ::pool_byte(ਜੇਸਨਡੋਮ::str_start(node))
+        != 81 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ first = ਜੇਸਨਡੋਮ::pool_byte(
+        ਜੇਸਨਡੋਮ::str_start(node) + 1);
+    ਜੇ first < 49 || first > 57 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 2;
+    ਜਦਤੱਕ i < ਜੇਸਨਡੋਮ::str_len(node) {
+        ਰੱਖ b = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(node) + i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ valid_lexeme_id(node: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !valid_string(node, 32) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(node) < 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜੇਸਨਡੋਮ::pool_byte(ਜੇਸਨਡੋਮ::str_start(node))
+        != 76 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ first = ਜੇਸਨਡੋਮ::pool_byte(
+        ਜੇਸਨਡੋਮ::str_start(node) + 1);
+    ਜੇ first < 49 || first > 57 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 2;
+    ਜਦਤੱਕ i < ਜੇਸਨਡੋਮ::str_len(node) {
+        ਰੱਖ b = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(node) + i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ valid_language_tag_pool(start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ len < 1 || len > 128 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ seg = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i <= len {
+        ਬਦਲ b = 45;
+        ਜੇ i < len { b = wd_pool[start + i]; }
+        ਜੇ b == 45 {
+            ਜੇ seg == 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ i == len { ਵਾਪਸ ਸੱਚ; }
+            seg = 0;
+        }
+        ਜੇ b != 45 {
+            ਬਦਲ alnum = 0;
+            ਜੇ b >= 48 && b <= 57 { alnum = 1; }
+            ਜੇ b >= 65 && b <= 90 { alnum = 1; }
+            ਜੇ b >= 97 && b <= 122 { alnum = 1; }
+            ਜੇ alnum == 0 { ਵਾਪਸ ਝੂਠ; }
+            seg = seg + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ seg > 0;
+}
+ਕੰਮ valid_language_tag_key(node: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ len = ਜੇਸਨਡੋਮ::key_len(node);
+    ਜੇ len < 1 || len > 128 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ seg = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i <= len {
+        ਬਦਲ b = 45;
+        ਜੇ i < len {
+            b = ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::key_start(node) + i);
+        }
+        ਜੇ b == 45 {
+            ਜੇ seg == 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ i == len { ਵਾਪਸ ਸੱਚ; }
+            seg = 0;
+        }
+        ਜੇ b != 45 {
+            ਬਦਲ alnum = 0;
+            ਜੇ b >= 48 && b <= 57 { alnum = 1; }
+            ਜੇ b >= 65 && b <= 90 { alnum = 1; }
+            ਜੇ b >= 97 && b <= 122 { alnum = 1; }
+            ਜੇ alnum == 0 { ਵਾਪਸ ਝੂਠ; }
+            seg = seg + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ seg > 0;
+}
+ਕੰਮ key_cmp(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = ਜੇਸਨਡੋਮ::key_len(a);
+    ਜੇ ਜੇਸਨਡੋਮ::key_len(b) < n {
+        n = ਜੇਸਨਡੋਮ::key_len(b);
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ x = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::key_start(a) + i);
+        ਰੱਖ y = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::key_start(b) + i);
+        ਜੇ x < y { ਵਾਪਸ -1; }
+        ਜੇ x > y { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ ਜੇਸਨਡੋਮ::key_len(a) < ਜੇਸਨਡੋਮ::key_len(b) {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ ਜੇਸਨਡੋਮ::key_len(a) > ਜੇਸਨਡੋਮ::key_len(b) {
+        ਵਾਪਸ 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Collect object children sorted by key into wd_kids.
+// Returns count or -1. Caller must finish using kids
+// before any other collect (nested multilingual is
+// handled by copying needed nodes first).
+ਕੰਮ collect_sorted(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(node) != 6 { ਵਾਪਸ -1; }
+    ਬਦਲ c = ਜੇਸਨਡੋਮ::child(node);
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ c >= 0 {
+        ਜੇ n >= 512 { ਵਾਪਸ -1; }
+        wd_kids[n] = c;
+        n = n + 1;
+        c = ਜੇਸਨਡੋਮ::next(c);
+    }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ j = i;
+        ਜਦਤੱਕ j > 0 &&
+            key_cmp(wd_kids[j - 1], wd_kids[j]) > 0 {
+            ਰੱਖ tmp = wd_kids[j - 1];
+            wd_kids[j - 1] = wd_kids[j];
+            wd_kids[j] = tmp;
+            j = j - 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਕੰਮ term_value_node(kid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // kid is multilingual entry; validate language
+    // matches key, return value string node or -1.
+    ਜੇ !valid_language_tag_key(kid) { ਵਾਪਸ -1; }
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(kid) != 6 { ਵਾਪਸ -1; }
+    ਰੱਖ lang = ਜੇਸਨਡੋਮ::get(kid, "language");
+    ਰੱਖ value = ਜੇਸਨਡੋਮ::get(kid, "value");
+    ਜੇ lang < 0 || value < 0 { ਵਾਪਸ -1; }
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(lang) != 4 { ਵਾਪਸ -1; }
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(lang) !=
+        ਜੇਸਨਡੋਮ::key_len(kid) { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਜੇਸਨਡੋਮ::key_len(kid) {
+        ਜੇ ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(lang) + i) !=
+            ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::key_start(kid) + i) {
+            ਵਾਪਸ -1;
+        }
+        i = i + 1;
+    }
+    ਜੇ !valid_string(value, 8192) { ਵਾਪਸ -1; }
+    ਵਾਪਸ value;
+}
+ਕੰਮ indexable(value: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // Script bits over DOM pool bytes: stage text via
+    // binary-free direct check using text_norm on a
+    // staged copy is unavailable, so compute bits
+    // here by decoding UTF-8 from DOM pool.
+    ਬਦਲ bits = 0;
+    ਬਦਲ i = 0;
+    ਰੱਖ len = ਜੇਸਨਡੋਮ::str_len(value);
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b0 = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(value) + i);
+        ਬਦਲ cp = -1;
+        ਬਦਲ adv = 0;
+        ਜੇ b0 < 128 { cp = b0; adv = 1; }
+        ਜੇ b0 >= 194 && b0 <= 223 && i + 1 < len {
+            ਰੱਖ b1 = ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(value) + i + 1);
+            ਜੇ b1 >= 128 && b1 <= 191 {
+                cp = (b0 - 192) * 64 + (b1 - 128);
+                adv = 2;
+            }
+        }
+        ਜੇ b0 >= 224 && b0 <= 239 && i + 2 < len {
+            ਰੱਖ b1 = ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(value) + i + 1);
+            ਰੱਖ b2 = ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(value) + i + 2);
+            ਜੇ b1 >= 128 && b1 <= 191 &&
+                b2 >= 128 && b2 <= 191 {
+                cp = (b0 - 224) * 4096 +
+                    (b1 - 128) * 64 + (b2 - 128);
+                adv = 3;
+            }
+        }
+        ਜੇ b0 >= 240 && b0 <= 244 && i + 3 < len {
+            ਰੱਖ b1 = ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(value) + i + 1);
+            ਰੱਖ b2 = ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(value) + i + 2);
+            ਰੱਖ b3 = ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(value) + i + 3);
+            ਜੇ b1 >= 128 && b1 <= 191 &&
+                b2 >= 128 && b2 <= 191 &&
+                b3 >= 128 && b3 <= 191 {
+                cp = (b0 - 240) * 262144 +
+                    (b1 - 128) * 4096 +
+                    (b2 - 128) * 64 + (b3 - 128);
+                adv = 4;
+            }
+        }
+        ਜੇ cp < 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + adv;
+        ਜੇ cp >= 2560 && cp <= 2687 {
+            ਜੇ cp < 2614 || cp > 2623 { bits = bits | 1; }
+        }
+        ਜੇ (cp >= 1536 && cp <= 1791) ||
+            (cp >= 1872 && cp <= 1919) ||
+            (cp >= 2208 && cp <= 2303) {
+            ਜੇ cp < 1632 || cp > 1641 {
+                ਜੇ cp < 1776 || cp > 1785 {
+                    bits = bits | 4;
+                }
+            }
+        }
+        ਜੇ cp >= 2304 && cp <= 2431 {
+            ਜੇ (cp < 2406 || cp > 2415) &&
+                cp != 2404 && cp != 2405 {
+                bits = bits | 8;
+            }
+        }
+        ਜੇ (cp >= 65 && cp <= 90) ||
+            (cp >= 97 && cp <= 122) ||
+            (cp >= 192 && cp <= 591 && cp != 215 &&
+                cp != 247) {
+            bits = bits | 2;
+        }
+        ਜੇ cp >= 768 && cp <= 879 { bits = bits | 16; }
+        ਜੇ (cp >= 880 && cp <= 1023) ||
+            (cp >= 1024 && cp <= 1279) ||
+            (cp >= 1424 && cp <= 1535) ||
+            (cp >= 19968 && cp <= 40959) {
+            bits = bits | 16;
+        }
+    }
+    ਵਾਪਸ bits != 0 && bits & 16 == 0;
+}
+ਕੰਮ is_guru(value: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // True only when script is exactly Guru: reuse
+    // indexable bits logic via first-codepoint range
+    // plus no other script letters is approximated by
+    // checking all alpha codepoints in Guru range.
+    ਬਦਲ seen = 0;
+    ਬਦਲ i = 0;
+    ਰੱਖ len = ਜੇਸਨਡੋਮ::str_len(value);
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b0 = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(value) + i);
+        ਬਦਲ cp = b0;
+        ਬਦਲ adv = 1;
+        ਜੇ b0 >= 224 && b0 <= 239 && i + 2 < len {
+            ਰੱਖ b1 = ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(value) + i + 1);
+            ਰੱਖ b2 = ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(value) + i + 2);
+            cp = (b0 - 224) * 4096 + (b1 - 128) * 64 +
+                (b2 - 128);
+            adv = 3;
+        }
+        ਜੇ b0 >= 194 && b0 <= 223 && i + 1 < len {
+            ਰੱਖ b1 = ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(value) + i + 1);
+            cp = (b0 - 192) * 64 + (b1 - 128);
+            adv = 2;
+        }
+        ਜੇ b0 >= 240 && i + 3 < len { adv = 4; cp = 99999; }
+        i = i + adv;
+        ਜੇ cp >= 2560 && cp <= 2687 {
+            ਜੇ cp < 2614 || cp > 2623 { seen = 1; }
+        }
+        ਜੇ (cp >= 65 && cp <= 90) ||
+            (cp >= 97 && cp <= 122) ||
+            (cp >= 1536 && cp <= 2303) ||
+            (cp >= 2304 && cp <= 2431) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+    }
+    ਵਾਪਸ seen == 1;
+}
+ਕੰਮ add_form(value: ਪੂਰਨ੩੨, tags_start: ਪੂਰਨ੩੨,
+        tags_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ wd_state[2] >= 512 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ f = wd_state[2];
+    wd_form_off[f * 2] = wd_state[0];
+    ਰੱਖ ok = pool_dom_string(value);
+    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    wd_form_len[f * 2] = wd_state[0] - wd_form_off[f * 2];
+    wd_form_off[f * 2 + 1] = tags_start;
+    wd_form_len[f * 2 + 1] = tags_len;
+    wd_state[2] = f + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Build tags compact array into pool; returns start,
+// length via wd_state[9]. Tags are ASCII-safe by
+// validation (ids, qids, language tags).
+ਕੰਮ build_lemma_tags(kid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ start = wd_state[0];
+    ਬਦਲ ok = pool_text("[\"wikidata:lemma\",\"source-language:");
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਜੇਸਨਡੋਮ::key_len(kid) {
+        ok = pool_put(ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::key_start(kid) + i));
+        ਜੇ !ok { ਵਾਪਸ -1; }
+        i = i + 1;
+    }
+    ok = pool_text("\"]");
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    wd_state[9] = wd_state[0] - start;
+    ਵਾਪਸ start;
+}
+ਕੰਮ build_form_tags(fid: ਪੂਰਨ੩੨, features: ਪੂਰਨ੩੨,
+        kid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ start = wd_state[0];
+    ਬਦਲ ok = pool_text("[\"wikidata:");
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    ok = pool_dom_string(fid);
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    ok = pool_put(34);
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    ਜੇ features >= 0 {
+        ਬਦਲ c = ਜੇਸਨਡੋਮ::child(features);
+        ਜਦਤੱਕ c >= 0 {
+            ਜੇ !valid_qid(c) { ਵਾਪਸ -1; }
+            ok = pool_text(",\"feature:");
+            ਜੇ !ok { ਵਾਪਸ -1; }
+            ok = pool_dom_string(c);
+            ਜੇ !ok { ਵਾਪਸ -1; }
+            ok = pool_put(34);
+            ਜੇ !ok { ਵਾਪਸ -1; }
+            c = ਜੇਸਨਡੋਮ::next(c);
+        }
+    }
+    ok = pool_text(",\"source-language:");
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਜੇਸਨਡੋਮ::key_len(kid) {
+        ok = pool_put(ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::key_start(kid) + i));
+        ਜੇ !ok { ਵਾਪਸ -1; }
+        i = i + 1;
+    }
+    ok = pool_text("\"]");
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    wd_state[9] = wd_state[0] - start;
+    ਵਾਪਸ start;
+}
+ਕੰਮ valid_sub_id(node: ਪੂਰਨ੩੨, lid: ਪੂਰਨ੩੨,
+        marker: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // <lid>-F[1-9][0-9]* or -S...
+    ਜੇ !valid_string(node, 64) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ llen = ਜੇਸਨਡੋਮ::str_len(lid);
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(node) < llen + 3 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < llen {
+        ਜੇ ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(node) + i) !=
+            ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(lid) + i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਜੇਸਨਡੋਮ::pool_byte(
+        ਜੇਸਨਡੋਮ::str_start(node) + llen) != 45 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ ਜੇਸਨਡੋਮ::pool_byte(
+        ਜੇਸਨਡੋਮ::str_start(node) + llen + 1)
+        != marker { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ first = ਜੇਸਨਡੋਮ::pool_byte(
+        ਜੇਸਨਡੋਮ::str_start(node) + llen + 2);
+    ਜੇ first < 49 || first > 57 { ਵਾਪਸ ਝੂਠ; }
+    i = llen + 3;
+    ਜਦਤੱਕ i < ਜੇਸਨਡੋਮ::str_len(node) {
+        ਰੱਖ b = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(node) + i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ dom_string_same(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(a) != ਜੇਸਨਡੋਮ::str_len(b) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਜੇਸਨਡੋਮ::str_len(a) {
+        ਜੇ ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(a) + i) !=
+            ਜੇਸਨਡੋਮ::pool_byte(
+                ਜੇਸਨਡੋਮ::str_start(b) + i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ head_cmp(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ av = term_value_node(a);
+    ਰੱਖ bv = term_value_node(b);
+    ਰੱਖ ag = is_guru(av);
+    ਰੱਖ bg = is_guru(bv);
+    ਜੇ ag && !bg { ਵਾਪਸ -1; }
+    ਜੇ !ag && bg { ਵਾਪਸ 1; }
+    ਰੱਖ kc = key_cmp(a, b);
+    ਜੇ kc != 0 { ਵਾਪਸ kc; }
+    ਬਦਲ n = ਜੇਸਨਡੋਮ::str_len(av);
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(bv) < n {
+        n = ਜੇਸਨਡੋਮ::str_len(bv);
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ x = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(av) + i);
+        ਰੱਖ y = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(bv) + i);
+        ਜੇ x < y { ਵਾਪਸ -1; }
+        ਜੇ x > y { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(av) < ਜੇਸਨਡੋਮ::str_len(bv) {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(av) > ਜੇਸਨਡੋਮ::str_len(bv) {
+        ਵਾਪਸ 1;
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ project_forms(root: ਪੂਰਨ੩੨, lid: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਰੱਖ forms = ਜੇਸਨਡੋਮ::get(root, "forms");
+    ਜੇ forms < 0 { ਵਾਪਸ 0; }
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(forms) != 5 { ਵਾਪਸ -20; }
+    ਬਦਲ seen_count = 0;
+    ਬਦਲ f = ਜੇਸਨਡੋਮ::child(forms);
+    ਜਦਤੱਕ f >= 0 {
+        ਜੇ ਜੇਸਨਡੋਮ::node_type(f) != 6 { ਵਾਪਸ -21; }
+        ਰੱਖ fid = ਜੇਸਨਡੋਮ::get(f, "id");
+        ਜੇ fid < 0 || !valid_sub_id(fid, lid, 70) {
+            ਵਾਪਸ -22;
+        }
+        ਬਦਲ s = 0;
+        ਜਦਤੱਕ s < seen_count {
+            ਰੱਖ same = dom_string_same(wd_seen[s], fid);
+            ਜੇ same { ਵਾਪਸ -23; }
+            s = s + 1;
+        }
+        ਜੇ seen_count >= 512 { ਵਾਪਸ -24; }
+        wd_seen[seen_count] = fid;
+        seen_count = seen_count + 1;
+        ਰੱਖ features = ਜੇਸਨਡੋਮ::get(f,
+            "grammaticalFeatures");
+        ਜੇ features >= 0 &&
+            ਜੇਸਨਡੋਮ::node_type(features) != 5 {
+            ਵਾਪਸ -25;
+        }
+        ਰੱਖ reps = ਜੇਸਨਡੋਮ::get(f, "representations");
+        ਜੇ reps < 0 { ਵਾਪਸ -26; }
+        ਰੱਖ rep_count = collect_sorted(reps);
+        ਜੇ rep_count < 0 { ਵਾਪਸ -26; }
+        // Copy kids: build_form_tags does not collect,
+        // so wd_kids stays valid through this loop.
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < rep_count {
+            ਰੱਖ kid = wd_kids[i];
+            ਰੱਖ value = term_value_node(kid);
+            ਜੇ value < 0 { ਵਾਪਸ -27; }
+            ਰੱਖ idx_ok = indexable(value);
+            ਜੇ idx_ok {
+                ਰੱਖ tags_start = build_form_tags(fid,
+                    features, kid);
+                ਜੇ tags_start < 0 { ਵਾਪਸ -28; }
+                ਰੱਖ added = add_form(value, tags_start,
+                    wd_state[9]);
+                ਜੇ !added { ਵਾਪਸ -28; }
+            }
+            i = i + 1;
+        }
+        f = ਜੇਸਨਡੋਮ::next(f);
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ project_senses(root: ਪੂਰਨ੩੨, lid: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਰੱਖ senses = ਜੇਸਨਡੋਮ::get(root, "senses");
+    ਜੇ senses < 0 { ਵਾਪਸ 0; }
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(senses) != 5 { ਵਾਪਸ -30; }
+    ਬਦਲ seen_count = 0;
+    ਬਦਲ snode = ਜੇਸਨਡੋਮ::child(senses);
+    ਜਦਤੱਕ snode >= 0 {
+        ਜੇ ਜੇਸਨਡੋਮ::node_type(snode) != 6 {
+            ਵਾਪਸ -31;
+        }
+        ਰੱਖ sid = ਜੇਸਨਡੋਮ::get(snode, "id");
+        ਜੇ sid < 0 || !valid_sub_id(sid, lid, 83) {
+            ਵਾਪਸ -32;
+        }
+        ਬਦਲ s = 0;
+        ਜਦਤੱਕ s < seen_count {
+            ਰੱਖ same = dom_string_same(wd_seen[s], sid);
+            ਜੇ same { ਵਾਪਸ -33; }
+            s = s + 1;
+        }
+        ਜੇ seen_count >= 512 { ਵਾਪਸ -34; }
+        wd_seen[seen_count] = sid;
+        seen_count = seen_count + 1;
+        ਜੇ wd_state[1] >= 256 { ਵਾਪਸ -35; }
+        ਰੱਖ sense_idx = wd_state[1];
+        wd_sense_off[sense_idx * 3] = wd_state[0];
+        ਬਦਲ ok = pool_dom_string(sid);
+        ਜੇ !ok { ਵਾਪਸ -36; }
+        wd_sense_len[sense_idx * 3] =
+            wd_state[0] - wd_sense_off[sense_idx * 3];
+        // Glosses compact.
+        ਰੱਖ glosses = ਜੇਸਨਡੋਮ::get(snode, "glosses");
+        wd_sense_off[sense_idx * 3 + 1] = wd_state[0];
+        ok = pool_put(91);
+        ਜੇ !ok { ਵਾਪਸ -36; }
+        ਜੇ glosses >= 0 {
+            ਰੱਖ gloss_count = collect_sorted(glosses);
+            ਜੇ gloss_count < 0 { ਵਾਪਸ -37; }
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < gloss_count {
+                ਰੱਖ kid = wd_kids[i];
+                ਰੱਖ value = term_value_node(kid);
+                ਜੇ value < 0 { ਵਾਪਸ -38; }
+                ਜੇ i > 0 {
+                    ok = pool_put(44);
+                    ਜੇ !ok { ਵਾਪਸ -36; }
+                }
+                ok = pool_text(
+                    "{\"language_code\":");
+                ਜੇ !ok { ਵਾਪਸ -36; }
+                // Language key as JSON string.
+                ok = pool_put(34);
+                ਜੇ !ok { ਵਾਪਸ -36; }
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < ਜੇਸਨਡੋਮ::key_len(kid) {
+                    ok = pool_put(ਜੇਸਨਡੋਮ::pool_byte(
+                        ਜੇਸਨਡੋਮ::key_start(kid) + j));
+                    ਜੇ !ok { ਵਾਪਸ -36; }
+                    j = j + 1;
+                }
+                ok = pool_text("\",\"text\":");
+                ਜੇ !ok { ਵਾਪਸ -36; }
+                ok = pool_json_string_dom(value);
+                ਜੇ !ok { ਵਾਪਸ -36; }
+                ok = pool_put(125);
+                ਜੇ !ok { ਵਾਪਸ -36; }
+                i = i + 1;
+            }
+        }
+        ok = pool_put(93);
+        ਜੇ !ok { ਵਾਪਸ -36; }
+        wd_sense_len[sense_idx * 3 + 1] =
+            wd_state[0] - wd_sense_off[sense_idx * 3 + 1];
+        // Sense compact {"glosses":[...],"sense_id":..}
+        wd_sense_off[sense_idx * 3 + 2] = wd_state[0];
+        ok = pool_text("{\"glosses\":");
+        ਜੇ !ok { ਵਾਪਸ -36; }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < wd_sense_len[sense_idx * 3 + 1] {
+            ok = pool_put(wd_pool[
+                wd_sense_off[sense_idx * 3 + 1] + j]);
+            ਜੇ !ok { ਵਾਪਸ -36; }
+            j = j + 1;
+        }
+        ok = pool_text(",\"sense_id\":");
+        ਜੇ !ok { ਵਾਪਸ -36; }
+        ok = pool_json_string_pool(
+            wd_sense_off[sense_idx * 3],
+            wd_sense_len[sense_idx * 3]);
+        ਜੇ !ok { ਵਾਪਸ -36; }
+        ok = pool_put(125);
+        ਜੇ !ok { ਵਾਪਸ -36; }
+        wd_sense_len[sense_idx * 3 + 2] =
+            wd_state[0] - wd_sense_off[sense_idx * 3 + 2];
+        wd_state[1] = sense_idx + 1;
+        snode = ਜੇਸਨਡੋਮ::next(snode);
+    }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ project(root: ਪੂਰਨ੩੨, source: ਲਿਖਤ,
+        require_revision: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    wd_state[0] = 0;
+    wd_state[1] = 0;
+    wd_state[2] = 0;
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(root) != 6 { ਵਾਪਸ -1; }
+    ਰੱਖ type_node = ਜੇਸਨਡੋਮ::get(root, "type");
+    ਜੇ type_node < 0 ||
+        !dom_string_eq(type_node, "lexeme") {
+        ਵਾਪਸ -2;
+    }
+    ਰੱਖ lid = ਜੇਸਨਡੋਮ::get(root, "id");
+    ਜੇ lid < 0 || !valid_lexeme_id(lid) { ਵਾਪਸ -3; }
+    ਰੱਖ language = ਜੇਸਨਡੋਮ::get(root, "language");
+    ਜੇ language < 0 ||
+        !dom_string_eq(language, "Q58635") {
+        ਵਾਪਸ -4;
+    }
+    ਰੱਖ category = ਜੇਸਨਡੋਮ::get(root,
+        "lexicalCategory");
+    ਜੇ category < 0 || !valid_qid(category) {
+        ਵਾਪਸ -5;
+    }
+    ਰੱਖ revision = ਜੇਸਨਡੋਮ::get(root, "lastrevid");
+    ਜੇ revision < 0 {
+        ਜੇ require_revision != 0 { ਵਾਪਸ -6; }
+    }
+    ਜੇ revision >= 0 {
+        ਜੇ ਜੇਸਨਡੋਮ::node_type(revision) != 3 {
+            ਵਾਪਸ -6;
+        }
+        ਰੱਖ rev = ਜੇਸਨਡੋਮ::int64_value(source, revision);
+        ਜੇ rev <= 0 { ਵਾਪਸ -6; }
+    }
+    wd_state[3] = wd_state[0];
+    ਬਦਲ ok = pool_dom_string(lid);
+    ਜੇ !ok { ਵਾਪਸ -7; }
+    wd_state[4] = wd_state[0] - wd_state[3];
+    wd_state[7] = wd_state[0];
+    ok = pool_dom_string(category);
+    ਜੇ !ok { ਵਾਪਸ -7; }
+    wd_state[8] = wd_state[0] - wd_state[7];
+    // Lemmas: collect indexable heads.
+    ਰੱਖ lemmas = ਜੇਸਨਡੋਮ::get(root, "lemmas");
+    ਜੇ lemmas < 0 { ਵਾਪਸ -8; }
+    ਰੱਖ lemma_count = collect_sorted(lemmas);
+    ਜੇ lemma_count <= 0 { ਵਾਪਸ -8; }
+    ਬਦਲ head_count = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lemma_count {
+        ਰੱਖ kid = wd_kids[i];
+        ਰੱਖ value = term_value_node(kid);
+        ਜੇ value < 0 { ਵਾਪਸ -9; }
+        ਰੱਖ idx_ok = indexable(value);
+        ਜੇ idx_ok {
+            ਜੇ head_count >= 256 { ਵਾਪਸ -10; }
+            wd_heads[head_count] = kid;
+            head_count = head_count + 1;
+        }
+        i = i + 1;
+    }
+    ਜੇ head_count == 0 { ਵਾਪਸ -11; }
+    // Sort heads: Guru first, then lang, then text.
+    i = 1;
+    ਜਦਤੱਕ i < head_count {
+        ਬਦਲ j = i;
+        ਜਦਤੱਕ j > 0 && head_cmp(wd_heads[j - 1],
+                wd_heads[j]) > 0 {
+            ਰੱਖ tmp = wd_heads[j - 1];
+            wd_heads[j - 1] = wd_heads[j];
+            wd_heads[j] = tmp;
+            j = j - 1;
+        }
+        i = i + 1;
+    }
+    ਰੱਖ head_value = term_value_node(wd_heads[0]);
+    wd_state[5] = wd_state[0];
+    ok = pool_dom_string(head_value);
+    ਜੇ !ok { ਵਾਪਸ -12; }
+    wd_state[6] = wd_state[0] - wd_state[5];
+    // Lemma forms in sorted head order.
+    i = 0;
+    ਜਦਤੱਕ i < head_count {
+        ਰੱਖ kid = wd_heads[i];
+        ਰੱਖ value = term_value_node(kid);
+        ਰੱਖ tags_start = build_lemma_tags(kid);
+        ਜੇ tags_start < 0 { ਵਾਪਸ -13; }
+        ਰੱਖ added = add_form(value, tags_start,
+            wd_state[9]);
+        ਜੇ !added { ਵਾਪਸ -13; }
+        i = i + 1;
+    }
+    ਰੱਖ forms_rc = project_forms(root, lid);
+    ਜੇ forms_rc != 0 { ਵਾਪਸ forms_rc; }
+    ਰੱਖ senses_rc = project_senses(root, lid);
+    ਜੇ senses_rc != 0 { ਵਾਪਸ senses_rc; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ pool_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= wd_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ wd_pool[i];
+}
+ਜਨਤਕ ਕੰਮ record_off() -> ਪੂਰਨ੩੨ { ਵਾਪਸ wd_state[3]; }
+ਜਨਤਕ ਕੰਮ record_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ wd_state[4]; }
+ਜਨਤਕ ਕੰਮ head_off() -> ਪੂਰਨ੩੨ { ਵਾਪਸ wd_state[5]; }
+ਜਨਤਕ ਕੰਮ head_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ wd_state[6]; }
+ਜਨਤਕ ਕੰਮ pos_off() -> ਪੂਰਨ੩੨ { ਵਾਪਸ wd_state[7]; }
+ਜਨਤਕ ਕੰਮ pos_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ wd_state[8]; }
+ਜਨਤਕ ਕੰਮ sense_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ wd_state[1]; }
+ਜਨਤਕ ਕੰਮ form_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ wd_state[2]; }
+ਜਨਤਕ ਕੰਮ sense_off(i: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= wd_state[1] || field < 0 ||
+        field > 2 { ਵਾਪਸ -1; }
+    ਵਾਪਸ wd_sense_off[i * 3 + field];
+}
+ਜਨਤਕ ਕੰਮ sense_len(i: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= wd_state[1] || field < 0 ||
+        field > 2 { ਵਾਪਸ -1; }
+    ਵਾਪਸ wd_sense_len[i * 3 + field];
+}
+ਜਨਤਕ ਕੰਮ form_off(i: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= wd_state[2] || field < 0 ||
+        field > 1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ wd_form_off[i * 2 + field];
+}
+ਜਨਤਕ ਕੰਮ form_len(i: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= wd_state[2] || field < 0 ||
+        field > 1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ wd_form_len[i * 2 + field];
+}
