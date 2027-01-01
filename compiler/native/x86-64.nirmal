@@ -14832,7 +14832,13 @@
     ਜੇ mode == 37 { ਵਾਪਸ write_pt_shim(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         scan_inline_candidates(ir);
-        ਜੇ !translate_object(ir, mode) { ਜੇ fail_code[0] != 0 { ਵਾਪਸ fail_code[0]; } ਵਾਪਸ 2; }
+        ਜੇ !translate_object(ir, mode) {
+            elf_le(ਜਾਂਚਬਦਲੀ(fail_code[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(fail_at[0]), 4);
+            ਰੱਖ flushed = backend_flush();
+            ਜੇ fail_code[0] != 0 { ਵਾਪਸ fail_code[0]; }
+            ਵਾਪਸ 2;
+        }
         ਵਾਪਸ write_object(ir, object_entry_name(mode), mode == 7, 16, 8);
     }
     ਜੇ mode != 0 { ਵਾਪਸ 2; }
