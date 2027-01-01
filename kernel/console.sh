@@ -102,7 +102,7 @@ ASM
         link_kernel "$base" "$out/console-start.o" \
             "${apps[@]}" "$out/rings-asm.o" "${rings_objects[@]}" "$out/guest-$opt.o" \
             "$base.o" "$out/files-$opt.o" "${disk[@]}" "${loader_objects[@]}" \
-            "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
+            "$out/frames-$opt.o" "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o"
         if [[ -z "$native_kit" ]]; then
             for image in "$base.elf64" "$base.elf"; do
                 nm -u "$image" > "$image.undefined"

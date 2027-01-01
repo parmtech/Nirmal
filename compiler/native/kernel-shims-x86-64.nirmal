@@ -638,3 +638,37 @@
     ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 16);
 }
+
+ਕੰਮ write_memory_surface() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "memory_serial_putmemory_invlpgmemory_window_pt";
+    ਰੱਖ names = "memory_serial_putmemory_invlpgmemory_window_ptwindow_pt";
+    storage_size[0] = 8; // Layout twin of rings tables object.
+    // memory_serial_put(code): wait for COM1 THR empty
+    // (0x3fd bit 0x20), then outb the byte to 0x3f8.
+    emit(4388298656083, 7); // push rbx; mov ebx,edi; mov edx,0x3fd..
+    emit(38833050433940480, 7); // ..; in al,dx; test al,0x20; je wait
+    emit(66991044523768536, 7); // mov eax,ebx; mov edx,0x3f8; out dx,al
+    emit(50011, 2); // pop rbx; ret
+    ਜੇ !runtime_export(names, "memory_serial_put", 0) {
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ invlpg_start = code_length[0];
+    emit(3275686159, 4); // invlpg [rdi]; ret
+    ਜੇ !runtime_export(names, "memory_invlpg", invlpg_start) {
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ pt_start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+window_pt]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4);
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "memory_window_pt", pt_start) {
+        ਵਾਪਸ 2;
+    }
+    import_count[0] = 1;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("window_pt");
+    import_used[0] = ਸੱਚ;
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}

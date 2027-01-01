@@ -5,9 +5,9 @@ scheduler_images() {
     local -a flags=(-std=c11 -Wall -Wextra -Werror)
     local -a mode=()
     kernel_payload "$opt" kernel/scheduler.nirmal "$out/scheduler-$opt.o" --single-core \
-        --export ਜੋੜ=add --export ਕਦਮ=step --export ਧੜਕਣ=sched_tick --export ਜਗਾਓ=wake \
-        --export ਹਾਲਤ=state --export ਗਿਣਤੀ=ticks --export ਘੜੀ=clock \
-        --export ਮੌਜੂਦਾ=current --export ਅੰਦਾਜ਼ਾ=predict --export ਸਿੱਖ=learn --export ਹੱਦ_ਲਾਓ=quota_set --export ਹੱਦ_ਪਾਰ=quota_over
+        --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਜੋੜ=add --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਕਦਮ=step --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਧੜਕਣ=sched_tick --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਜਗਾਓ=wake \
+        --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਹਾਲਤ=state --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਗਿਣਤੀ=ticks --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਘੜੀ=clock \
+        --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਮੌਜੂਦਾ=current --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਅੰਦਾਜ਼ਾ=predict --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਸਿੱਖ=learn --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਹੱਦ_ਲਾਓ=quota_set --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਹੱਦ_ਪਾਰ=quota_over
     nm -u "$out/scheduler-$opt.o" > "$out/scheduler-$opt.undefined"
     test ! -s "$out/scheduler-$opt.undefined"
     objdump -dr "$out/scheduler-$opt.o" > "$out/scheduler-$opt.disasm"
@@ -37,7 +37,7 @@ scheduler_images() {
         cc "${flags[@]}" "${kernel_c_flags[@]}" "${mode[@]}" "-$opt" -c kernel/tasks.c -o "$base.o"
         link_kernel "$base" "$out/tasks-start.o" "$out/switch.o" "$base.o" \
             "$out/scheduler-$opt.o" "$out/frames-$opt.o" "$out/map-$opt.o" \
-            "$out/memory-$opt.o" "$out/timer-$opt.o"
+            "${memory_objects[@]}" "$out/timer-$opt.o"
         if [[ -z "$native_kit" ]]; then
             for unit in "$base.elf64" "$base.elf"; do
                 nm -u "$unit" > "$unit.undefined"
@@ -99,7 +99,7 @@ smp_image() {
     fi
     link_kernel "$base" "$base-start.o" "$base-trampoline.o" "$base.o" \
         "$out/ap-$opt.o" "$out/job-$opt.o" "$out/frames-$opt.o" \
-        "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
+        "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o"
     if [[ -z "$native_kit" ]]; then
         for unit in "$base.elf64" "$base.elf"; do
             nm -u "$unit" > "$unit.undefined"

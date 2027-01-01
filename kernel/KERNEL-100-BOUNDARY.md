@@ -418,3 +418,64 @@ for this slice is pure-kit CI on the exact PR head
 (`kernel/smoke.sh --native-boot` step, 30 boots);
 no local repo execution, read/push via Parmtech
 GitHub Remote.
+
+## Slice B continued: memory driver, scheduler/frames module route
+
+Gate extra tests 35 -> 38 (memory_driver, frames,
+scheduler), aggregate 98 -> 101. Kernel code
+139 -> 144 files, 696,548 -> 731,590 B; Nirmal
+64 -> 69 files, 365,960 -> 397,692 B = 54.36%
+(was 52.54%). Foreign kernel files still 75,
+deleted 0: `kernel/memory.c` keeps the non-native
+smoke path as caller, and the C tests keep their
+forked/multi-mode host proofs, so the deletion gate
+(parity + caller-clean + QEMU proof) is not met yet.
+
+- Second C driver behind its twin using physmem:
+  `kernel/memory_driver.nirmal` (window slot/PTE/
+  ownership/drain-bitset decisions behind the
+  driver_system twin) + `kernel/memory_boot.nirmal`
+  (`memory_probe`/`bad_map_probe` seeding, draining,
+  acquiring/protecting/releasing window mappings
+  with generations through the physmem volatile
+  surface, stale rejection and timer, exact serial
+  result). Exact CPU boundary is one new shim
+  object, `nirmal-native --write-memory-surface`
+  (mode 21: COM1 serial port I/O, invlpg, window_pt
+  address). Native `kernel/memory.sh` links the
+  Nirmal driver + shim instead of compiling
+  `kernel/memory.c`, so every K2+ native image
+  (memory, badmap, scheduler, SMP, migration,
+  process, console) boots through it; memory.c
+  stays non-native. Driver objects localize their
+  twin pub symbols (keep-global probe symbols only)
+  so physmem/driver twins can link into one image
+  more than once.
+- Module route continued: `kernel/scheduler.nirmal`
+  (`ਕਰਨਲਸਮਾਂਸਾਰਣੀ`) and `kernel/frames.nirmal`
+  (`ਕਰਨਲਫਰੇਮ`) declare modules with public
+  functions, boot exports are qualified, and
+  `kernel/scheduler_test.nirmal` /
+  `kernel/frames_test.nirmal` mirror the C oracles
+  for one instance (weighted shares, sleep/wake,
+  predictor, quota, exit, invalid; sparse offer,
+  double release, drain/refill, 100000 randomized
+  operations). scheduler_test.c/frames_test.c stay
+  for forked empty/full/randomized-trial modes.
+  map/loader still need a hosted extern-stub route
+  (map_offer, loader_copy/fill) before their
+  goldens can run hosted; named, not claimed.
+
+Remaining named groups unchanged: start/window/timer
+and qemu_enforce are the native `as` remainder
+(qemu_wire/qemu_pt_syscall standalone shims), the
+other C drivers (ap/console/files/guest/migrate/
+process/smp/tasks/volume + fuzz) behind their
+twins using physmem, shell (8), Python (4) and
+linker (3) replacements, and per-file deletion only
+on parity + caller-clean + QEMU proof. Local proof
+on the exact tree: pure-kit CI PASS (bootstrap
+gen2=gen3, library 63/63, differential 0),
+aggregate 101/101, native smoke images all link;
+QEMU proof is pure-kit CI on the exact PR head
+(`kernel/smoke.sh --native-boot`, 30 boots).

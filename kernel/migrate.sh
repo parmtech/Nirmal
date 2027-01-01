@@ -30,7 +30,7 @@ migration_images() {
         cc "${flags[@]}" "${kernel_c_flags[@]}" "-DFIRST_CPU=$cpu" "-$opt" -c kernel/migrate.c -o "$base.o"
         link_kernel "$base" "$out/smp-$opt-start.o" "$out/smp-$opt-trampoline.o" \
             "$out/switch.o" "$base.o" "${objects[@]}" "$out/ap-$opt.o" \
-            "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
+            "$out/frames-$opt.o" "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o"
         if [[ -z "$native_kit" ]]; then
             for unit in "$base.elf64" "$base.elf"; do
                 nm -u "$unit" > "$unit.undefined"

@@ -82,7 +82,9 @@ ASM
         [[ "$rings_status" == 42 ]]
         "$native_kit/nirmal-native" "$out/rings-$opt.ll" \
             --emit-object --driver-library > "$out/rings-nirmal-$opt.o"
-        objcopy --redefine-sym pub1234844m5320093=rings_init \
+        objcopy --keep-global-symbol=rings_init \
+            --keep-global-symbol=user_init \
+            --redefine-sym pub1234844m5320093=rings_init \
             --redefine-sym pub26343290m5320093=user_init \
             "$out/rings-nirmal-$opt.o" "$out/rings-$opt.o"
         "$native_kit/nirmal-native" --write-rings-tables \
@@ -98,7 +100,7 @@ ASM
         cc "${flags[@]}" "${kernel_c_flags[@]}" "-DFIRST_PID=$first" "-$opt" -c kernel/process.c -o "$base.o"
         link_kernel "$base" "$user-start.o" "${user_image[@]}" "$out/rings-asm.o" \
             "${rings_objects[@]}" "$out/guest-$opt.o" "$base.o" "${loader_objects[@]}" "$out/frames-$opt.o" \
-            "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
+            "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o"
         if [[ -z "$native_kit" ]]; then
             for unit in "$base.elf64" "$base.elf"; do
                 nm -u "$unit" > "$unit.undefined"
