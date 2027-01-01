@@ -460,6 +460,7 @@ jobs:
           results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-unsigned.apk"
           results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse 2" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-label-mut.apk"
           echo "::notice title=link stage::cli-build"
+          rm -f results/apk-pack-cli
           "$PWD/results/gen2/nirmal-self" build mobile/android/apk_pack_cli.nirmal mobile/android/apk_build.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal --single-core -o results/apk-pack-cli
           echo "::notice title=link stage::cli-verify"
           results/apk-pack-cli verify --apk "$out/driver-unsigned.apk"
