@@ -22,7 +22,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_out: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_block: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_nxt: [ਪੂਰਨ੩੨; 16384];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_state: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_state: [ਪੂਰਨ੩੨; 16];
 // state: 0 in_len 1 out_len 2 bit byte pos 3 bit count
 // 4 error flag 5 block_len 6 nalpha 7 ngroups
 // u64 accumulator as 16-bit quarters (global u64
