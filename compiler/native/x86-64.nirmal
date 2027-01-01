@@ -279,13 +279,14 @@
 // Loop register allocation: the hottest integer locals of a function
 // (i32/i64/i1/i8 allocas whose address never escapes, found by a
 // whole-function scan before the prologue) live in the
-// callee-saved registers RBX, R12, R13, R14, R15 instead of their
+// callee-saved registers RBX, R12, R13, R14, R15, RBP instead of their
 // stack home slot, which is still reserved. Callee-saved registers
 // survive every call (internal helpers save/restore the ones they
 // use, external callees follow System V), merges and loop back
 // edges, so a promoted local needs no spill or reload anywhere.
-// slot_register[id] is 0..4 or -1. The first 40 frame bytes
-// (slots_used starts at 10) hold the saved registers. Allocation
+// slot_register[id] is 0..5 or -1 (5 = RBP, no REX extension;
+// every encoding site below special-cases it). The first 48 frame bytes
+// (slots_used starts at 12) hold the saved registers. Allocation
 // runs before the prologue, so begin_frame saves exactly the used
 // registers and the common epilogue restores them. Entry code
 // with no caller saves nothing.
@@ -839,7 +840,7 @@
 }
 
 // Move EAX/RAX to or from a promoted local's callee-saved register
-// (0=RBX, 1=R12, 2=R13, 3=R14, 4=R15) and record that EAX/RAX still
+// (0=RBX, 1=R12, 2=R13, 3=R14, 4=R15, 5=RBP) and record that EAX/RAX still
 // holds the local's value, keyed by its unique home-slot offset so
 // the existing forwarding cache covers the next load either way.
 ਕੰਮ emit_reg_move(reg: ਪੂਰਨ੩੨, wide: ਤਰਕ, to_register: ਤਰਕ) {
@@ -847,6 +848,10 @@
         ਜੇ wide { emit(72, 1); } // REX.W
         ਜੇ to_register { emit(50057, 2); } // mov ebx,eax
         ਨਹੀਂਤਾਂ { emit(55433, 2); } // mov eax,ebx
+    } ਨਹੀਂਤਾਂ ਜੇ reg == 5 {
+        ਜੇ wide { emit(72, 1); } // REX.W
+        ਜੇ to_register { emit(50569, 2); } // mov ebp,eax
+        ਨਹੀਂਤਾਂ { emit(59529, 2); } // mov eax,ebp
     } ਨਹੀਂਤਾਂ {
         ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B for R12-R15 as destination
         ਜੇ !to_register { rex = 68; } // REX.R as source
@@ -1009,12 +1014,15 @@
     alias_count[0] = alias_count[0] + 1;
 }
 
-// mov ecx,reg for a promoted-local register (0=RBX, 1..4=R12..R15).
+// mov ecx,reg for a promoted-local register (0=RBX, 1..4=R12..R15, 5=RBP).
 ਕੰਮ emit_ecx_from_reg(reg: ਪੂਰਨ੩੨, wide: ਤਰਕ) {
     eax_preserve[0] = ਸੱਚ;
     ਜੇ reg == 0 {
         ਜੇ wide { emit(72, 1); } // REX.W
         emit(55689, 2); // mov ecx,ebx
+    } ਨਹੀਂਤਾਂ ਜੇ reg == 5 {
+        ਜੇ wide { emit(72, 1); } // REX.W
+        emit(59785, 2); // mov ecx,ebp
     } ਨਹੀਂਤਾਂ {
         ਬਦਲ rex: ਪੂਰਨ੬੪ = 68; // REX.R
         ਜੇ wide { rex = 76; } // REX.W + REX.R
@@ -2835,7 +2843,7 @@
             alias_reg[vid] > 0 && alias_wide[vid] == wide {
             ਰੱਖ reg = alias_reg[vid] - 1;
             eax_preserve[0] = ਸੱਚ;
-            ਜੇ reg == 0 {
+            ਜੇ reg == 0 || reg == 5 {
                 ਜੇ wide { emit(72, 1); } // REX.W
             } ਨਹੀਂਤਾਂ {
                 ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B
@@ -2843,7 +2851,8 @@
                 emit(rex, 1);
             }
             ਬਦਲ modrm: ਪੂਰਨ੬੪ = 251; // cmp ebx,imm
-            ਜੇ reg > 0 { modrm = 251 + ਜਾਂਚਬਦਲੀ(reg); }
+            ਜੇ reg == 5 { modrm = 253; } // cmp ebp,imm
+            ਨਹੀਂਤਾਂ ਜੇ reg > 0 { modrm = 251 + ਜਾਂਚਬਦਲੀ(reg); }
             ਜੇ value >= -128 && value <= 127 {
                 emit(131, 1); // cmp r/m,imm8
                 emit(modrm, 1);
@@ -4296,7 +4305,7 @@
         slots_used[0] = slots_used[0] + 1;
         ਜੇ sb_left >= 0 { drop_alias(sb_left); }
         spill_aliases_of_reg(sb_reg);
-        ਜੇ sb_reg == 0 {
+        ਜੇ sb_reg == 0 || sb_reg == 5 {
             ਜੇ wide { emit(72, 1); } // REX.W
         } ਨਹੀਂਤਾਂ {
             ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B
@@ -4307,7 +4316,8 @@
             ਬਦਲ digit: ਪੂਰਨ੬੪ = 0;
             ਜੇ operation == "sub" { digit = 5; }
             ਬਦਲ rm_imm: ਪੂਰਨ੬੪ = 3;
-            ਜੇ sb_reg > 0 { rm_imm = 3 + ਜਾਂਚਬਦਲੀ(sb_reg); }
+            ਜੇ sb_reg == 5 { rm_imm = 5; } // ebp
+            ਨਹੀਂਤਾਂ ਜੇ sb_reg > 0 { rm_imm = 3 + ਜਾਂਚਬਦਲੀ(sb_reg); }
             ਜੇ const_value_saved >= -128 && const_value_saved <= 127 {
                 emit(131, 1); // add/sub r/m,imm8
                 emit(192 + digit * 8 + rm_imm, 1);
@@ -4321,7 +4331,8 @@
             ਜੇ operation == "add" { emit(1, 1); } // add reg,eax
             ਨਹੀਂਤਾਂ { emit(41, 1); } // sub reg,eax
             ਬਦਲ rm: ਪੂਰਨ੬੪ = 195; // ebx
-            ਜੇ sb_reg > 0 { rm = 195 + ਜਾਂਚਬਦਲੀ(sb_reg); }
+            ਜੇ sb_reg == 5 { rm = 197; } // ebp
+            ਨਹੀਂਤਾਂ ਜੇ sb_reg > 0 { rm = 195 + ਜਾਂਚਬਦਲੀ(sb_reg); }
             emit(rm, 1);
         }
         pending_cc[0] = 1; // cc4 0 (overflow) + 1
@@ -5057,7 +5068,7 @@
         ਜੇ !emit_storage_displacement(storage_offset[id], ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
         ਜੇ index_reg >= 0 {
             ਬਦਲ rex: ਪੂਰਨ੬੪ = 72; // REX.W
-            ਜੇ index_reg > 0 { rex = rex + 2; } // REX.X for R12-R15
+            ਜੇ index_reg > 0 && index_reg < 5 { rex = rex + 2; } // REX.X for R12-R15
             emit(rex, 1);
             emit(141, 1); // lea rax,[rdx+index*scale(+disp32)]
             ਜੇ index_disp != 0 { emit(132, 1); }
@@ -5066,7 +5077,8 @@
             ਜੇ width == 4 { scale = 128; }
             ਨਹੀਂਤਾਂ ਜੇ width == 8 { scale = 192; }
             ਬਦਲ sib_index: ਪੂਰਨ੬੪ = 3; // RBX
-            ਜੇ index_reg > 0 {
+            ਜੇ index_reg == 5 { sib_index = 5; } // RBP index
+            ਨਹੀਂਤਾਂ ਜੇ index_reg > 0 {
                 sib_index = ਜਾਂਚਬਦਲੀ(index_reg + 3);
             }
             emit(scale + sib_index * 8 + 2, 1);
@@ -6756,7 +6768,7 @@
 // or store of exactly that type through it; any other occurrence
 // (address taken, passed to a call, compared, stored as a value,
 // loaded as another type, phi, getelementptr) marks it escaped and
-// it keeps its stack slot. The five most-accessed promotable locals
+// it keeps its stack slot. The six most-accessed promotable locals
 // with at least four accesses win registers; ties go to the local
 // seen first. Anything unsure stays in memory.
 ਕੰਮ scan_local_line(line: ਲਿਖਤ) {
@@ -6905,7 +6917,7 @@
             at = end + 1;
         }
     }
-    ਜਦਤੱਕ reg_count[0] < 5 {
+    ਜਦਤੱਕ reg_count[0] < 6 {
         ਬਦਲ best = -1;
         ਬਦਲ best_access = 3;
         ਬਦਲ id = 0;
@@ -7041,7 +7053,7 @@
         ਜੇ !emit_integer(right, wide) { ਵਾਪਸ ਝੂਠ; }
         drop_alias(left_id);
         spill_aliases_of_reg(reg);
-        ਜੇ reg == 0 {
+        ਜੇ reg == 0 || reg == 5 {
             ਜੇ wide { emit(72, 1); } // REX.W
         } ਨਹੀਂਤਾਂ {
             ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B
@@ -7051,7 +7063,8 @@
         ਜੇ operation == "add" { emit(1, 1); } // add reg,eax
         ਨਹੀਂਤਾਂ { emit(41, 1); } // sub reg,eax
         ਬਦਲ rm: ਪੂਰਨ੬੪ = 195; // ebx
-        ਜੇ reg > 0 { rm = 195 + ਜਾਂਚਬਦਲੀ(reg); }
+        ਜੇ reg == 5 { rm = 197; } // ebp
+        ਨਹੀਂਤਾਂ ਜੇ reg > 0 { rm = 195 + ਜਾਂਚਬਦਲੀ(reg); }
         emit(rm, 1);
         ਜੇ signed_proof && !storeback_proof_indent[0] &&
             !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo
@@ -7063,7 +7076,7 @@
     // is the value being updated, so drop it without a spill.
     drop_alias(left_id);
     spill_aliases_of_reg(reg);
-    ਜੇ reg == 0 {
+    ਜੇ reg == 0 || reg == 5 {
         ਜੇ wide { emit(72, 1); } // REX.W
     } ਨਹੀਂਤਾਂ {
         ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B
@@ -7073,7 +7086,8 @@
     ਬਦਲ digit: ਪੂਰਨ੬੪ = 0;
     ਜੇ operation == "sub" { digit = 5; }
     ਬਦਲ rm: ਪੂਰਨ੬੪ = 3;
-    ਜੇ reg > 0 { rm = 3 + ਜਾਂਚਬਦਲੀ(reg); }
+    ਜੇ reg == 5 { rm = 5; } // ebp
+    ਨਹੀਂਤਾਂ ਜੇ reg > 0 { rm = 3 + ਜਾਂਚਬਦਲੀ(reg); }
     ਜੇ value >= -128 && value <= 127 {
         emit(131, 1); // add/sub r/m,imm8
         emit(192 + digit * 8 + rm, 1);
@@ -7476,6 +7490,10 @@
                         ਜੇ areg == 0 {
                             ਜੇ wide { emit(72, 1); }
                             emit(50167, 2); // test ebx,imm32
+                        } ਨਹੀਂਤਾਂ ਜੇ areg == 5 {
+                            ਜੇ wide { emit(72, 1); }
+                            emit(247, 1); // test r/m,imm32
+                            emit(197, 1); // ebp
                         } ਨਹੀਂਤਾਂ {
                             ਬਦਲ rex: ਪੂਰਨ੬੪ = 65;
                             ਜੇ wide { rex = rex + 8; }
@@ -9103,8 +9121,8 @@
     clear_register_caches();
     local_name_epoch[0] = local_name_epoch[0] + 1;
     gep_disp_epoch[0] = gep_disp_epoch[0] + 1;
-    // The first 40 frame bytes save promoted callee-saved registers.
-    slots_used[0] = 10;
+    // The first 48 frame bytes save promoted callee-saved registers.
+    slots_used[0] = 12;
     reg_count[0] = 0;
     reg_scan_done[0] = ਝੂਠ;
     param_count[0] = 0;
@@ -9143,11 +9161,12 @@
 
 ਕੰਮ emit_register_save(reg: ਪੂਰਨ੩੨) {
     ਬਦਲ rex: ਪੂਰਨ੬੪ = 72; // REX.W
-    ਜੇ reg > 0 { rex = 76; } // REX.W + REX.R
+    ਜੇ reg > 0 && reg < 5 { rex = 76; } // REX.W + REX.R
     emit(rex, 1);
     emit(137, 1); // mov [rsp+disp8],reg
     ਬਦਲ modrm: ਪੂਰਨ੬੪ = 92; // RBX
-    ਜੇ reg > 0 { modrm = ਜਾਂਚਬਦਲੀ(92 + reg * 8); }
+    ਜੇ reg == 5 { modrm = 108; } // RBP
+    ਨਹੀਂਤਾਂ ਜੇ reg > 0 { modrm = ਜਾਂਚਬਦਲੀ(92 + reg * 8); }
     emit(modrm, 1);
     emit(36, 1); // SIB: [rsp]
     emit(ਜਾਂਚਬਦਲੀ(reg * 8), 1);
@@ -9155,11 +9174,12 @@
 
 ਕੰਮ emit_register_restore(reg: ਪੂਰਨ੩੨) {
     ਬਦਲ rex: ਪੂਰਨ੬੪ = 72;
-    ਜੇ reg > 0 { rex = 76; }
+    ਜੇ reg > 0 && reg < 5 { rex = 76; }
     emit(rex, 1);
     emit(139, 1); // mov reg,[rsp+disp8]
     ਬਦਲ modrm: ਪੂਰਨ੬੪ = 92;
-    ਜੇ reg > 0 { modrm = ਜਾਂਚਬਦਲੀ(92 + reg * 8); }
+    ਜੇ reg == 5 { modrm = 108; } // RBP
+    ਨਹੀਂਤਾਂ ਜੇ reg > 0 { modrm = ਜਾਂਚਬਦਲੀ(92 + reg * 8); }
     emit(modrm, 1);
     emit(36, 1);
     emit(ਜਾਂਚਬਦਲੀ(reg * 8), 1);
@@ -10806,15 +10826,16 @@
 }
 
 // movd xmm,reg32 (to_xmm) or movd reg32,xmm for a promoted
-// register (0=RBX, 1..4=R12..R15).
+// register (0=RBX, 1..4=R12..R15, 5=RBP).
 ਕੰਮ emit_movd_xmm_reg(xmm: ਪੂਰਨ੩੨, reg: ਪੂਰਨ੩੨, to_xmm: ਤਰਕ) {
     emit(102, 1); // 66
-    ਜੇ reg > 0 { emit(65, 1); } // REX.B
+    ਜੇ reg > 0 && reg < 5 { emit(65, 1); } // REX.B
     emit(15, 1);
     ਜੇ to_xmm { emit(110, 1); } // 6e movd xmm,r/m32
     ਨਹੀਂਤਾਂ { emit(126, 1); } // 7e movd r/m32,xmm
     ਬਦਲ rm: ਪੂਰਨ੬੪ = 3;
-    ਜੇ reg > 0 { rm = ਜਾਂਚਬਦਲੀ(reg + 3); }
+    ਜੇ reg == 5 { rm = 5; } // ebp
+    ਨਹੀਂਤਾਂ ਜੇ reg > 0 { rm = ਜਾਂਚਬਦਲੀ(reg + 3); }
     emit(192 + ਜਾਂਚਬਦਲੀ(xmm) * 8 + rm, 1);
 }
 
@@ -10829,14 +10850,15 @@
 // movdqu xmm,[rdx+counter*4+disp8] (disp 0 or 16).
 ਕੰਮ emit_simd_load(xmm: ਪੂਰਨ੩੨, counter_reg: ਪੂਰਨ੩੨, disp: ਪੂਰਨ੩੨) {
     emit(243, 1); // f3
-    ਜੇ counter_reg > 0 { emit(66, 1); } // REX.X
+    ਜੇ counter_reg > 0 && counter_reg < 5 { emit(66, 1); } // REX.X
     emit(15, 1);
     emit(111, 1); // 6f movdqu
     ਬਦਲ modrm: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(xmm) * 8 + 4;
     ਜੇ disp > 0 { modrm = modrm + 64; } // mod 01, disp8 follows
     emit(modrm, 1);
     ਬਦਲ index_rm: ਪੂਰਨ੬੪ = 3;
-    ਜੇ counter_reg > 0 { index_rm = ਜਾਂਚਬਦਲੀ(counter_reg + 3); }
+    ਜੇ counter_reg == 5 { index_rm = 5; } // RBP index
+    ਨਹੀਂਤਾਂ ਜੇ counter_reg > 0 { index_rm = ਜਾਂਚਬਦਲੀ(counter_reg + 3); }
     emit(128 + index_rm * 8 + 2, 1); // SIB: scale4,index,rdx
     ਜੇ disp > 0 { emit(ਜਾਂਚਬਦਲੀ(disp), 1); }
 }
@@ -10845,6 +10867,8 @@
 ਕੰਮ emit_simd_cmp(counter_reg: ਪੂਰਨ੩੨, bound: ਪੂਰਨ੩੨) {
     ਜੇ counter_reg == 0 {
         emit(64385, 2); // cmp ebx,imm32
+    } ਨਹੀਂਤਾਂ ਜੇ counter_reg == 5 {
+        emit(64905, 2); // cmp ebp,imm32
     } ਨਹੀਂਤਾਂ {
         emit(65, 1); // REX.B
         emit(129, 1); // cmp r/m,imm32
@@ -10857,6 +10881,8 @@
 ਕੰਮ emit_simd_step(counter_reg: ਪੂਰਨ੩੨, step: ਪੂਰਨ੩੨) {
     ਜੇ counter_reg == 0 {
         emit(50051, 2); // add ebx,imm8
+    } ਨਹੀਂਤਾਂ ਜੇ counter_reg == 5 {
+        emit(50563, 2); // add ebp,imm8
     } ਨਹੀਂਤਾਂ {
         emit(65, 1); // REX.B
         emit(131, 1); // add r/m,imm8
