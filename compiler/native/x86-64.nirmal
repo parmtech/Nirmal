@@ -14835,6 +14835,16 @@
         ਜੇ !translate_object(ir, mode) {
             elf_le(ਜਾਂਚਬਦਲੀ(fail_code[0]), 4);
             elf_le(ਜਾਂਚਬਦਲੀ(fail_at[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(code_length[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(call_count[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(storage_relocation_count[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(address_count[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(guard_count[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(local_slots_used[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(slots_used[0]), 4);
+            ਜੇ bad_output[0] { elf_le(1, 4); } ਨਹੀਂਤਾਂ { elf_le(0, 4); }
+            elf_le(ਜਾਂਚਬਦਲੀ(return_count[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(nop_count[0]), 4);
             ਰੱਖ flushed = backend_flush();
             ਜੇ fail_code[0] != 0 { ਵਾਪਸ fail_code[0]; }
             ਵਾਪਸ 2;
