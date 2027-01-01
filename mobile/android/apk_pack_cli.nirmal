@@ -43,25 +43,39 @@
 }
 // Verify report over APK bytes; returns 0/1. Split
 // into small functions (checker function-size limit).
-ਕੰਮ verify_load(apk_data: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+// Streamed in 65536-byte chunks: whole-file binary read
+// caps at the 65536-byte read arena, but a two-lib APK
+// is ~147541 B (verify capacity 262144 B).
+ਕੰਮ verify_load(apk_path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਏਪੀਕੇਜਾਂਚ::input_clear();
     ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < ਲੰਬਾਈ(apk_data) {
-        ਰੱਖ b = ਬਾਈਟ(apk_data, i);
-        ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_put(b) { ਵਾਪਸ 1; }
-        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(b) { ਵਾਪਸ 1; }
-        i = i + 1;
+    ਬਦਲ offset = 0;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਰੱਖ chunk = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਟੁਕੜਾ(apk_path, offset,
+            65536);
+        ਜੇ ਲੰਬਾਈ(chunk) < 0 { ਵਾਪਸ 1; }
+        ਜੇ ਲੰਬਾਈ(chunk) == 0 { done = 1; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(chunk) {
+            ਰੱਖ b = ਬਾਈਟ(chunk, i);
+            ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_put(b) { ਵਾਪਸ 1; }
+            ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(b) { ਵਾਪਸ 1; }
+            i = i + 1;
+        }
+        offset = offset + ਲੰਬਾਈ(chunk);
+        ਜੇ offset > 262144 { ਵਾਪਸ 1; }
     }
+    ਜੇ offset == 0 { ਵਾਪਸ 1; }
     ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ 1; }
     ਲਿਖੋ("sha256=");
-    i = 0;
+    ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 64 {
         ਲਿਖੋ(ਸ਼ਾ੨੫੬::ਸ਼ਾਹੈਕਸਅੰਕ(i));
         i = i + 1;
     }
     ਲਿਖੋ(" bytes=");
-    num(ਲੰਬਾਈ(apk_data));
+    num(offset);
     ਲਿਖੋ("\n");
     ਵਾਪਸ 0;
 }
@@ -133,8 +147,8 @@
     ਲਿਖੋ("\nVERIFY_FAIL\n");
     ਵਾਪਸ 1;
 }
-ਕੰਮ verify_report(apk_data: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
-    ਜੇ verify_load(apk_data) != 0 { ਵਾਪਸ 1; }
+ਕੰਮ verify_report(apk_path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ verify_load(apk_path) != 0 { ਵਾਪਸ 1; }
     ਰੱਖ bits = ਏਪੀਕੇਜਾਂਚ::verify();
     verify_entries();
     verify_libs();
@@ -169,7 +183,7 @@
             ਲਿਖੋ("FAIL: cannot read APK\nVERIFY_FAIL\n");
             ਵਾਪਸ 1;
         }
-        ਵਾਪਸ verify_report(ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(apk_path));
+        ਵਾਪਸ verify_report(apk_path);
     }
     ਜੇ cmd != "build" { ਵਾਪਸ 2; }
     ਜੇ so_path == "" || out_path == "" { ਵਾਪਸ 2; }
@@ -199,5 +213,5 @@
     ਲਿਖੋ("built unsigned APK: ");
     ਲਿਖੋ(out_path);
     ਲਿਖੋ("\n");
-    ਵਾਪਸ verify_report(ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(out_path));
+    ਵਾਪਸ verify_report(out_path);
 }

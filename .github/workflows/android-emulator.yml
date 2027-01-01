@@ -93,7 +93,9 @@ jobs:
             "Nirmal Muse" nirmal_shell 3 0.3.0 26 34 \
             nirmal_mobile "$out/shell.hex" "$out/mobile.hex" \
             | xxd -r -p > results/nirmal-unsigned.apk
-          seed/nirmal-self build mobile/android/apk_pack_cli.nirmal \
+          # kit (rebuilt from this tree), not seed: binary_io
+          # uses the chunked-read builtin the seed predates.
+          kit/nirmal-self build mobile/android/apk_pack_cli.nirmal \
             mobile/android/apk_build.nirmal \
             mobile/android/apk_verify.nirmal \
             mobile/android/apk_pack.nirmal \
