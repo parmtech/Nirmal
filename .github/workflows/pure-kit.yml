@@ -161,6 +161,8 @@ jobs:
           "$seed/nirmal-link" "$w/native-runtime.o" "$w/native-sub.o" > "$w/intermediate-native"
           chmod u+x "$w/intermediate-native"
           stage=gen1-full-native
+          echo "::notice::full maxg=$(grep -o '^@g[0-9]*' "$w/native.ll" | sed 's/@g//' | sort -n | tail -1) maxf=$(grep -o '^define[^@]*@f[0-9]*' "$w/native.ll" | grep -o '[0-9]*$' | sort -n | tail -1) storage=$(grep -c 'internal global' "$w/native.ll" || true) literals=$(grep -c 'private unnamed_addr' "$w/native.ll" || true) calls=$(grep -c 'call ' "$w/native.ll" || true) addr=$(grep -c 'insertvalue { ptr' "$w/native.ll" || true) declares=$(grep -c '^declare' "$w/native.ll" || true) labels=$(grep -c '^L[0-9]*:' "$w/native.ll" || true) maxlabel=$(grep -o '^L[0-9]*' "$w/native.ll" | sed 's/L//' | sort -n | tail -1)"
+          echo "::notice::sub maxg=$(grep -o '^@g[0-9]*' "$w/native-sub.ll" | sed 's/@g//' | sort -n | tail -1) storage=$(grep -c 'internal global' "$w/native-sub.ll" || true) literals=$(grep -c 'private unnamed_addr' "$w/native-sub.ll" || true) calls=$(grep -c 'call ' "$w/native-sub.ll" || true) addr=$(grep -c 'insertvalue { ptr' "$w/native-sub.ll" || true)"
           echo "::notice::sub globals=$(grep -c '^@' "$w/native-sub.ll" || true) full globals=$(grep -c '^@' "$w/native.ll" || true)"
           "$w/intermediate-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o"
           stage=gen1-cmd11
