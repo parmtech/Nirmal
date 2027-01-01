@@ -41,9 +41,12 @@ jobs:
           openssl x509 -in /etc/ssl/certs/ISRG_Root_X1.pem -outform DER -out results/isrg-x1.der
           resolver=$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf)
           echo "resolver=$resolver"
+          echo "::notice title=nirmal fetch resolver::$resolver"
           for lid in L8370 L45436 L680110 L740318 L750580 L907713; do
-            results/wd-nirmal fetch-entity "$lid" results/isrg-x1.der "$(date +%s)" "$resolver" "results/$lid.json" > "results/$lid.receipt.json"
-            cat "results/$lid.receipt.json"
+            rc=0
+            results/wd-nirmal fetch-entity "$lid" results/isrg-x1.der "$(date +%s)" "$resolver" "results/$lid.json" > "results/$lid.receipt.json" || rc=$?
+            echo "::notice title=nirmal fetch $lid::rc=$rc $(cat "results/$lid.receipt.json")"
+            test "$rc" = 0
             sleep 1
           done
           python3 - <<'PY'

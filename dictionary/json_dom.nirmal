@@ -6,18 +6,18 @@
 // (escapes + \uXXXX incl. surrogate pairs) into a byte
 // pool. Duplicate object keys are rejected, matching
 // npud_import.parse. Numbers keep raw slice; integer
-// extraction only. Depth <= 64, nodes <= 8192,
+// extraction only. Depth <= 64, nodes <= 32768,
 // pool <= 1 MiB. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਜੇਸਨਡੋਮ;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_type: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_start: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_len: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_child: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_next: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_key_start: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_key_len: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_pool: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_type: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_start: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_len: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_child: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_next: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_key_start: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_key_len: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_pool: [ਪੂਰਨ੩੨; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_state: [ਪੂਰਨ੩੨; 8];
 // jd_state: 0 nodes 1 pool len 2 pos 3 root
 
@@ -30,7 +30,7 @@
     }
 }
 ਕੰਮ new_node(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ jd_state[0] >= 8192 { ਵਾਪਸ -1; }
+    ਜੇ jd_state[0] >= 32768 { ਵਾਪਸ -1; }
     ਰੱਖ at = jd_state[0];
     jd_type[at] = kind;
     jd_start[at] = 0;
@@ -43,7 +43,7 @@
     ਵਾਪਸ at;
 }
 ਕੰਮ pool_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ jd_state[1] >= 262144 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ jd_state[1] >= 1048576 { ਵਾਪਸ ਝੂਠ; }
     jd_pool[jd_state[1]] = b;
     jd_state[1] = jd_state[1] + 1;
     ਵਾਪਸ ਸੱਚ;

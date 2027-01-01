@@ -7,7 +7,7 @@
 // GET with Host/User-Agent/Accept, response read to
 // close or Content-Length, chunked transfer decoding.
 // Redirects are reported (status + Location), not
-// followed silently. Bounded response 262144 bytes.
+// followed silently. Bounded response 1048576 bytes.
 // No gzip (Accept-Encoding: identity), no cookies, no
 // client certificate. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਐਚਟੀਟੀਪੀਐਸ;
@@ -18,7 +18,7 @@
 ਵਰਤ ਬਾਈਨਰੀ;
 ਵਰਤ ਐਕਸ੨੫੫੧੯;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_resp: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_resp: [ਪੂਰਨ੩੨; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_state: [ਪੂਰਨ੩੨; 16];
 // hc_state: 0 resp len 1 status 2 body start
 // 3 body len (decoded, in place) 4 fd
@@ -454,7 +454,7 @@
             }
             ਜੇ plain_len >= 0 {
                 seq = seq + 1;
-                ਜੇ hc_state[0] + plain_len > 262144 {
+                ਜੇ hc_state[0] + plain_len > 1048576 {
                     ਵਾਪਸ -41;
                 }
                 ਬਦਲ i = 0;
