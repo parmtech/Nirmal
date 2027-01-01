@@ -28,10 +28,12 @@ console_images() {
         --extern-symbol console_lines=console_lines \
         --extern-symbol console_input_error=console_input_error \
         > "$out/adapter.ll" || shell_status=$?
+    echo "shell adapter emitter status $shell_status" | tee -a "$out/status.log"
     [[ "$shell_status" == 42 ]]
     "$native_kit/nirmal-native" "$out/adapter.ll" \
         --emit-object --emitter-runtime > "$out/adapter-nirmal.o"
     nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
+    cat "$out/adapter.symbols" | tee -a "$out/status.log"
     grep -Eq ' T pub10670792$' "$out/adapter.symbols"
     objcopy --keep-global-symbol=shell_main \
         --redefine-sym pub10670792=shell_main \
