@@ -26,7 +26,7 @@
 ਮੋਡੀਊਲ ਐਸਕਿਊਲਾਈਟ;
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_out: [ਪੂਰਨ੩੨; 262144];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cells: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cells: [ਪੂਰਨ੩੨; 131072];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_schema: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_state: [ਪੂਰਨ੩੨; 16];
 // state: 0 tables 1 rows 2 cells_len 3 out_len
@@ -57,7 +57,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_first: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_count: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_rpayload: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_icells: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_icells: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ioff: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ilen: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iidx: [ਪੂਰਨ੩੨; 2048];
@@ -254,8 +254,6 @@
 // the index-cell shape); returns payload length.
 ਕੰਮ encode_record(pool: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨,
         extra_rowid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਬਦਲ cols = sq_state[5];
-    ਜੇ extra_rowid >= 0 { cols = cols + 1; }
     ਬਦਲ hdr = 0;
     ਬਦਲ body = 0;
     ਬਦਲ c = 0;
@@ -424,7 +422,7 @@
     ਜੇ sq_state[4] < 0 || sq_state[13] != 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ at = sq_state[2];
     ਰੱਖ n = encode_cell(0, at, sq_state[8]);
-    ਜੇ n < 0 || at + n > 262144 {
+    ਜੇ n < 0 || at + n > 131072 {
         sq_state[4] = -1;
         sq_state[13] = 0;
         ਵਾਪਸ ਝੂਠ;
@@ -564,7 +562,7 @@
     }
     ਰੱਖ at = sq_state[14];
     ਰੱਖ n = encode_index_cell(at, sq_state[8]);
-    ਜੇ n < 0 || at + n > 262144 {
+    ਜੇ n < 0 || at + n > 131072 {
         sq_state[4] = -1;
         sq_state[13] = 0;
         ਵਾਪਸ ਝੂਠ;
