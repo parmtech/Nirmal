@@ -237,7 +237,7 @@ new-capability transitions, named exactly in
   the C drivers, fail closed. Dereference/PTE-write/
   device touch still C-owned; no driver deleted.
 - `kernel/asm_encode.nirmal`: Nirmal encoder emitting
-  byte-identical `calc.s` (15 B) and `shell.s` (8 B)
+  byte-identical `calc.s` (16 B) and `shell.s` (8 B)
   entry stubs with computed call rel32, golden-proven.
   Remaining 10 `.s` files (start, window, switch, ap,
   rings, timer, user, qemu_enforce, qemu_pt_syscall,

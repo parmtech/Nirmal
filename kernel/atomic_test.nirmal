@@ -57,8 +57,10 @@
     }
     ਉਮੀਦ = 100;
     ਚਾਹੀਦਾ = 42;
-    ਜੇ ਪਰਮਾਣੂਕਮਜ਼ੋਰਤੁਲਨਾਬਦਲੋ(ਸੈੱਲ[0], ਉਮੀਦ, ਚਾਹੀਦਾ,
-        ਗ੍ਰਹਿਣਛੱਡ) != 100 { ਵਾਪਸ 18; }
+    // Weak CAS returns ਤਰਕ success (backend strengthens
+    // it to strong, so no spurious failure here).
+    ਜੇ !ਪਰਮਾਣੂਕਮਜ਼ੋਰਤੁਲਨਾਬਦਲੋ(ਸੈੱਲ[0], ਉਮੀਦ, ਚਾਹੀਦਾ,
+        ਗ੍ਰਹਿਣਛੱਡ) { ਵਾਪਸ 18; }
     ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਸੈੱਲ[0], ਕ੍ਰਮਬੱਧ) != 42 { ਵਾਪਸ 19; }
     // Pointer form with variable operands.
     ਬਦਲ x = 40;
