@@ -130,7 +130,7 @@
                 // 2^256 = 38 (mod p).
                 bv2 = ਜਾਂਚਬਦਲੀ(fe_b[k2]);
             }
-            acc = acc + ਜਾਂਚਬਦਲੀ(38) * av * bv2;
+            acc = acc + av * bv2 * 38;
             j = j + 1;
         }
         fe[out_s * 16 + i] = ਜਾਂਚਬਦਲੀ(acc & 65535);
@@ -138,7 +138,7 @@
         i = i + 1;
     }
     fe[out_s * 16] = fe[out_s * 16]
-        + ਜਾਂਚਬਦਲੀ(ਜਾਂਚਬਦਲੀ(38) * carry_v);
+        + ਜਾਂਚਬਦਲੀ(carry_v * 38);
     fe_carry(out_s);
 }
 ਕੰਮ fe_cswap(sw: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
@@ -218,13 +218,13 @@
     ਜਦਤੱਕ i < 16 {
         ਰੱਖ ev: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(fe[src * 16 + i]);
         ਰੱਖ acc: ਕੁਦਰਤੀ੬੪
-            = ev * ਜਾਂਚਬਦਲੀ(121665) + carry_v;
+            = ev * 121665 + carry_v;
         fe[dst * 16 + i] = ਜਾਂਚਬਦਲੀ(acc & 65535);
         carry_v = acc >> 16;
         i = i + 1;
     }
     fe[dst * 16] = fe[dst * 16]
-        + ਜਾਂਚਬਦਲੀ(ਜਾਂਚਬਦਲੀ(38) * carry_v);
+        + ਜਾਂਚਬਦਲੀ(carry_v * 38);
     fe_carry(dst);
 }
 // Compute X25519(scalar, u) into out_byte 0..31.

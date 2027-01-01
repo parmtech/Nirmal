@@ -21,10 +21,13 @@
         "CREATE TABLE senses(id TEXT, n INTEGER, gloss TEXT)") {
         ਵਾਪਸ 2;
     }
+    ਲਿਖੋ("SQLITE_PHASE_TABLES\n");
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(0, 1) { ਵਾਪਸ 3; }
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("version") { ਵਾਪਸ 4; }
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("0.4") { ਵਾਪਸ 5; }
+    ਲਿਖੋ("SQLITE_PHASE_ROW1\n");
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ 6; }
+    ਲਿਖੋ("SQLITE_PHASE_ROW1_DONE\n");
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(0, 2) { ਵਾਪਸ 7; }
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("senses") { ਵਾਪਸ 8; }
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("279") { ਵਾਪਸ 9; }
