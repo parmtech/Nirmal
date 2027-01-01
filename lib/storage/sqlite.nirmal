@@ -562,7 +562,7 @@
     }
     ਰੱਖ at = sq_state[14];
     ਰੱਖ n = encode_index_cell(at, sq_state[8]);
-    ਜੇ n < 0 || at + n > 131072 {
+    ਜੇ n < 0 || at + n > 65536 {
         sq_state[4] = -1;
         sq_state[13] = 0;
         ਵਾਪਸ ਝੂਠ;
