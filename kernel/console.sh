@@ -95,8 +95,12 @@ ASM
         base="$out/console-$mode-$opt"
         if [[ $mode == disk ]]; then defs=(-DDISK); disk=("$out/volume-$opt.o"); fi
         cc "${ccflags[@]}" "${kernel_c_flags[@]}" "${defs[@]}" "-$opt" -c kernel/console.c -o "$base.o"
+        local -a rings_objects=("$out/rings-$opt.o")
+        if [[ -n "$native_kit" ]]; then
+            rings_objects+=("$out/rings-tables-$opt.o")
+        fi
         link_kernel "$base" "$out/console-start.o" \
-            "${apps[@]}" "$out/rings-asm.o" "$out/rings-$opt.o" "$out/guest-$opt.o" \
+            "${apps[@]}" "$out/rings-asm.o" "${rings_objects[@]}" "$out/guest-$opt.o" \
             "$base.o" "$out/files-$opt.o" "${disk[@]}" "${loader_objects[@]}" \
             "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
         if [[ -z "$native_kit" ]]; then
