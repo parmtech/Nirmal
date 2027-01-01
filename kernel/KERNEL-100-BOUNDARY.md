@@ -598,3 +598,19 @@ map/queues/shell/volume/volume_poll headers), and
 shell.c/shell.h guest syscall adapter +
 shell_confirmation_test.c. Not 100% yet; no file above
 was deleted without its parity proof.
+
+## Slice B continued: C oracle goldens (frames/queues/scheduler/files)
+
+Gate extra tests 40 -> 47 (frames_empty, frames_full,
+files_cases, scheduler_empty, scheduler_random,
+scheduler_rr, scheduler_sleep). Deleted 5 foreign files
+on parity + caller-clean + QEMU proof: frames_test.c,
+queues_test.c, scheduler_test.c, files_test.c and
+queues.h (its only includer was queues_test.c). The
+harness no longer compiles those C oracles; symbol and
+link checks plus the QEMU boots exercise the same
+objects, and two-instance queue isolation is the
+migration boots. Foreign kernel files 34 -> 29.
+Remaining: qemu_enforce/wire/pt asm+shell, layout.ld,
+harness shell, Python 4, map/loader/shell/volume C
+oracles + headers, shell.c adapter. Not 100% yet.

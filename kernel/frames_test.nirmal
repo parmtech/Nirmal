@@ -3,8 +3,9 @@
 // sparse mode for one instance: invalid offers/releases,
 // sparse offer with holes, double release, drain/refill
 // uniqueness, 100000 randomized operations against an
-// independent membership model. The C test keeps the
-// empty/full forked modes. Exit 42 exact.
+// independent membership model. Empty/full modes are
+// frames_empty_test.nirmal / frames_full_test.nirmal;
+// the C oracle is retired. Exit 42 exact.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਕਰਨਲਫਰੇਮ;
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਡਲ: [ਪੂਰਨ੩੨; 32768];

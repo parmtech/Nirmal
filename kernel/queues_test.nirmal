@@ -4,9 +4,8 @@
 // share against the flat-list oracle, ring wraparound
 // rotations, and xorshift randomized steps checked
 // against the same model. Two-instance isolation is
-// the C host test plus the QEMU migration boots, so
-// the C test stays; this golden proves the module
-// export route. Exit 42 exact.
+// the QEMU migration boots linking both queue objects;
+// the C oracle is retired. Exit 42 exact.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਕਰਨਲਕਤਾਰ;
 

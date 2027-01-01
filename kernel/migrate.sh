@@ -21,8 +21,9 @@ migration_images() {
         objdump -dr "$base.o" > "$base.disasm"
         objects+=("$base.o")
     done
-    cc "${flags[@]}" -O2 -no-pie kernel/queues_test.c "${objects[@]}" -o "$out/queues-$opt-test"
-    "$out/queues-$opt-test" | tee -a "$out/status.log"
+    # queues C oracle retired: queues_test.nirmal golden in
+    # the gate extra set; two-instance isolation is these
+    # QEMU migration boots linking both queue objects.
     local -a driver_objects=()
     driver_objects=("$out/cpu-surface-$opt.o" "$out/task-surface-$opt.o"
                     "$out/ap-symbols-$opt.o")

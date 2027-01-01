@@ -53,8 +53,8 @@ console_images() {
         ""
     "$native_kit/nirmal-native" --write-embed-apps \
         > "$out/embed-apps-$opt.o"
-    cc "${ccflags[@]}" -O2 -no-pie kernel/files_test.c "$out/files-$opt.o" -o "$out/files-$opt-test"
-    "$out/files-$opt-test" | tee -a "$out/status.log"
+    # files C oracle retired: files_store_test.nirmal and
+    # files_cases_test.nirmal goldens in the gate extra set.
     cc "${ccflags[@]}" -O2 -no-pie -DHOST_SHELL kernel/shell_test.c kernel/shell.c \
         "$out/files-$opt.o" "$out/words-$opt.o" -o "$out/shell-$opt-test"
     "$out/shell-$opt-test" | tee -a "$out/status.log"

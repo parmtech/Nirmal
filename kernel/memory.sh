@@ -31,10 +31,9 @@ memory_images() {
         grep -Eq " T nirmal_$unit$" "$out/frames-$opt.symbols"
     done
     objdump -dr "$out/frames-$opt.o" > "$out/frames-$opt.disasm"
-    cc "${cflags[@]}" -O2 -no-pie kernel/frames_test.c "$out/frames-$opt.o" -o "$out/frames-$opt-test"
-    for mode in empty sparse full; do
-        "$out/frames-$opt-test" "$mode" | tee -a "$out/status.log"
-    done
+    # frames C oracle retired: frames_test.nirmal (sparse),
+    # frames_empty_test.nirmal and frames_full_test.nirmal
+    # run in the pure-kit gate extra set.
     memory_objects=("$out/memory-$opt.o")
     # memory.c behind its twin: Nirmal probe writes
     # window PTEs/pages through physmem; the shim owns

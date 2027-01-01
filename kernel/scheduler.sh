@@ -11,8 +11,8 @@ scheduler_images() {
     nm -u "$out/scheduler-$opt.o" > "$out/scheduler-$opt.undefined"
     test ! -s "$out/scheduler-$opt.undefined"
     objdump -dr "$out/scheduler-$opt.o" > "$out/scheduler-$opt.disasm"
-    cc "${flags[@]}" -O2 -no-pie kernel/scheduler_test.c "$out/scheduler-$opt.o" -o "$out/scheduler-$opt-test"
-    "$out/scheduler-$opt-test" | tee -a "$out/status.log"
+    # scheduler C oracle retired: scheduler_test.nirmal plus
+    # empty/rr/sleep/random case goldens in the gate extra set.
     "$native_kit/nirmal-native" --write-kernel-start-sched > "$out/tasks-start.o"
     "$native_kit/nirmal-native" --write-kernel-switch > "$out/switch.o"
     local -a driver_objects=()

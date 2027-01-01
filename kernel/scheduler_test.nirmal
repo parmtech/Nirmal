@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Scheduler acceptance mirroring kernel/scheduler_test.c
-// for one instance (the C oracle forks per case): invalid
+// Scheduler acceptance mirroring the retired C oracle
+// scheduler_test.c for one instance: invalid
 // operations, predictor, quota, weighted shares, sleep/
 // wake/idle and exit in one lifecycle. Exit 42 exact.
 ਮੋਡੀਊਲ ਪਰਖ;
