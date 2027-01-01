@@ -4,6 +4,7 @@
 // Dialect/completive forms (ਵਖਾਓ, ਪੜ੍ਹ ਲਓ/ਲਵੋ, ਮਿਟਾ ਦਿਓ...) map to the same
 // canonical operation; an unmatched spelling never guesses an operation.
 // Quotes, file names and file contents are kept out of this lookup.
+ਮੋਡੀਊਲ ਸ਼ਬਦਾਵਲੀ;
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬੋਲ: [ਪੂਰਨ੩੨; 96];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 
@@ -37,7 +38,7 @@
     ਵਾਪਸ -1;
 }
 
-ਕੰਮ ਸਮਝੋ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਜਨਤਕ ਕੰਮ ਸਮਝੋ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ ਕੁੱਲ = ਗਿਣਤੀ[0];
     ਜੇ ਅ == 0 {
         ਗਿਣਤੀ[0] = 0;

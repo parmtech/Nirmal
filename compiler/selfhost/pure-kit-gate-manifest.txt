@@ -6,7 +6,7 @@
 # together; never silently. Sorted, one entry per line.
 version=1
 library_expected=63
-extra_expected=49
+extra_expected=50
 corpus_expected=67
 tool_expected=4
 library_test=lib/alloc/alloc_test.nirmal
@@ -104,6 +104,7 @@ extra_test=kernel/scheduler_random_test.nirmal
 extra_test=kernel/scheduler_rr_test.nirmal
 extra_test=kernel/scheduler_sleep_test.nirmal
 extra_test=kernel/scheduler_test.nirmal
+extra_test=kernel/shell_test.nirmal
 extra_test=kernel/spinlock_test.nirmal
 extra_test=kernel/storage_recovery_test.nirmal
 extra_test=kernel/utf8_test.nirmal

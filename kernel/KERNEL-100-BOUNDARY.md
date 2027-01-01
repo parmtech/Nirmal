@@ -629,3 +629,15 @@ Gate extra 47->49. Deleted: `map_test.c`, `loader_test.c`,
 `map.h`, `loader.h`. Foreign 29->25. Not 100% yet:
 shell adapter/tests, volume oracle, qemu_enforce/wire/pt
 asm, layout.ld, harness shell + Python remain.
+
+## Slice C: shell adapter goldens
+
+`kernel/shell_core.nirmal` (action loop) +
+`kernel/shell_adapter.nirmal` (guest int80 driver via
+guest-console shim) replace `shell.c`; vocabulary is
+module `ਸ਼ਬਦਾਵਲੀ`. `kernel/shell_test.nirmal` mirrors
+shell_test.c transcript scripts + 13 confirmation
+cases. Gate extra 49->50. Deleted: `shell.c`,
+`shell_test.c`, `shell_confirmation_test.c`, `shell.h`;
+shell-confirmation workflow retired (aggregate golden
+is the proof). Foreign 25->21.

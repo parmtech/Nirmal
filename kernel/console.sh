@@ -6,7 +6,6 @@ console_images() {
     local -a disk=() app_io=("$out/app-io.o")
     local -a loader_objects=("$out/loader-$opt.o")
     local -a apps=()
-    kernel_payload "$opt" kernel/shell.nirmal "$out/words-$opt.o" --single-core --export ਸਮਝੋ=op
     kernel_payload "$opt" kernel/calc.nirmal "$out/sum-$opt.o" --entry ਮੁੱਖ
     kernel_payload "$opt" kernel/greet.nirmal "$out/greeting-$opt.o" --entry ਮੁੱਖ
     local status=0
@@ -20,12 +19,28 @@ console_images() {
     "$native_kit/nirmal-native" --write-guest-console > "$out/app-io-shim.o"
     "$native_kit/nirmal-native" --write-guest-start > "$out/calc-entry.o"
     app_io+=("$out/app-io-shim.o")
-    cc "${ccflags[@]}" "${kernel_c_flags[@]}" -Os -c kernel/shell.c -o "$out/adapter.o"
+    local shell_status=0
+    "$native_kit/nirmal-emitter" kernel/shell_adapter.nirmal \
+        kernel/shell_core.nirmal kernel/shell.nirmal \
+        --driver-strict --single-core --driver-library \
+        --extern-symbol console_request=console_request \
+        --extern-symbol console_address=console_address \
+        --extern-symbol console_lines=console_lines \
+        --extern-symbol console_input_error=console_input_error \
+        > "$out/adapter.ll" || shell_status=$?
+    [[ "$shell_status" == 42 ]]
+    "$native_kit/nirmal-native" "$out/adapter.ll" \
+        --emit-object --emitter-runtime > "$out/adapter-nirmal.o"
+    nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
+    grep -Eq ' T pub10670792$' "$out/adapter.symbols"
+    objcopy --keep-global-symbol=shell_main \
+        --redefine-sym pub10670792=shell_main \
+        "$out/adapter-nirmal.o" "$out/adapter.o"
     "$native_kit/nirmal-native" --write-shell-start > "$out/shell-entry.o"
-    "$native_kit/nirmal-link" --guest64 "$out/shell-entry.o" "$out/adapter.o" "$out/words-$opt.o" > "$out/shell-$opt.elf64"
+    "$native_kit/nirmal-link" --guest64 "$out/shell-entry.o" "$out/adapter.o" "${app_io[@]}" > "$out/shell-$opt.elf64"
     "$native_kit/nirmal-link" --guest64 "$out/calc-entry.o" "$out/sum-$opt.o" > "$out/calc-$opt.elf64"
     "$native_kit/nirmal-link" --guest64 "$out/calc-entry.o" "$out/greeting-$opt.o" "${app_io[@]}" > "$out/greet-$opt.elf64"
-    objdump -dr "$out/shell-entry.o" "$out/adapter.o" "$out/words-$opt.o" > "$out/shell-$opt.disasm"
+    objdump -dr "$out/shell-entry.o" "$out/adapter.o" > "$out/shell-$opt.disasm"
     objdump -dr "$out/calc-entry.o" "$out/sum-$opt.o" > "$out/calc-$opt.disasm"
     objdump -dr "$out/calc-entry.o" "$out/greeting-$opt.o" "${app_io[@]}" > "$out/greet-$opt.disasm"
     for unit in shell calc greet; do
@@ -55,9 +70,9 @@ console_images() {
         > "$out/embed-apps-$opt.o"
     # files C oracle retired: files_store_test.nirmal and
     # files_cases_test.nirmal goldens in the gate extra set.
-    cc "${ccflags[@]}" -O2 -no-pie -DHOST_SHELL kernel/shell_test.c kernel/shell.c \
-        "$out/files-$opt.o" "$out/words-$opt.o" -o "$out/shell-$opt-test"
-    "$out/shell-$opt-test" | tee -a "$out/status.log"
+    # shell C adapter/oracles retired: shell_test.nirmal
+    # golden (transcript + confirmation) in gate extra set;
+    # QEMU console boots run the guest shell.
     # volume_poll C oracle retired: exact Nirmal golden in gate extra set.
     cc "${ccflags[@]}" "-$opt" -DVOLUME_TEST kernel/volume.c kernel/volume_test.c -o "$out/volume-$opt-test"
     volume=$(mktemp -d)
