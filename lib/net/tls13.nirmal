@@ -257,7 +257,7 @@
                 | ਜਾਂਚਬਦਲੀ(tls_hello[i * 4 + j]);
             j = j - 1;
         }
-        ਰੱਖ v = (cc_get(i) + init) & 4294967295;
+        ਰੱਖ v: ਕੁਦਰਤੀ੬੪ = (cc_get(i) + init) & 4294967295;
         j = 0;
         ਜਦਤੱਕ j < 4 {
             cc_block[i * 4 + j] = ਜਾਂਚਬਦਲੀ(
@@ -367,7 +367,7 @@
         i = 0;
         ਜਦਤੱਕ i < 5 {
             ਰੱਖ h_v: ਕੁਦਰਤੀ੬੪ = poly_h_get(i);
-            ਰੱਖ carry = h_v >> 26;
+            ਰੱਖ carry: ਕੁਦਰਤੀ੬੪ = h_v >> 26;
             poly_h_set(i, poly_h_get(i) & 67108863);
             ਜੇ i == 4 {
                 poly_h_set(0, poly_h_get(0) + carry * 5);
@@ -394,7 +394,7 @@
     i = 0;
     ਜਦਤੱਕ i < 4 {
         ਰੱਖ g_v: ਕੁਦਰਤੀ੬੪ = tls_scratch64_get(i);
-        ਰੱਖ carry2 = g_v >> 26;
+        ਰੱਖ carry2: ਕੁਦਰਤੀ੬੪ = g_v >> 26;
         tls_scratch64_set(i, tls_scratch64_get(i) & 67108863);
         tls_scratch64_set(i + 1, tls_scratch64_get(i + 1) + carry2);
         i = i + 1;
