@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: Apache-2.0
+// Read the pinned editorial audit format. Validate the entire report before
+// emitting any workflow annotations or Markdown. Never print corpus text.
+ਮੋਡੀਊਲ ਰਿਪੋਰਟ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ starts: [ਪੂਰਨ੩੨; 80];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sizes: [ਪੂਰਨ੩੨; 80];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ offsets: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lengths: [ਪੂਰਨ੩੨; 2];
+
+ਕੰਮ at(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, token: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(token);
+    ਜੇ i + n > ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਟੁਕੜਾ(s, i, n) == token;
+}
+ਕੰਮ decimal(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ end <= i || end - i > 4 { ਵਾਪਸ -1; }
+    ਬਦਲ p = i;
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ p < end {
+        ਰੱਖ b = ਬਾਈਟ(s, p);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -1; }
+        n = n * 10 + (b - 48);
+        p = p + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਕੰਮ number(n: ਪੂਰਨ੩੨) {
+    ਬਦਲ d = 1000;
+    ਜਦਤੱਕ d > 1 && n < d { d = d / 10; }
+    ਜਦਤੱਕ d > 0 {
+        ਲਿਖੋ(ਟੁਕੜਾ("0123456789", (n / d) % 10, 1));
+        d = d / 10;
+    }
+}
+ਕੰਮ review(s: ਲਿਖਤ, prefix: ਲਿਖਤ, mode: ਲਿਖਤ, emit: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !at(s, 0, prefix) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ end = ਲੰਬਾਈ(s) - 1;
+    ਜੇ ਬਾਈਟ(s, end) != 93 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = ਲੰਬਾਈ(prefix);
+    ਜਦਤੱਕ i < end && ਬਾਈਟ(s, i) != 32 { i = i + 1; }
+    ਰੱਖ count = decimal(s, ਲੰਬਾਈ(prefix), i);
+    ਜੇ count < 0 || count > 2752 || !at(s, i, " ids=[") { ਵਾਪਸ ਝੂਠ; }
+    i = i + 6;
+    ਜੇ emit {
+        ਲਿਖੋ("::notice title=Editorial safety review "); ਲਿਖੋ(mode);
+        ਲਿਖੋ("::candidate disagreements="); number(count);
+        ਲਿਖੋ("; not certified labels\n");
+    }
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < count {
+        ਜੇ j > 0 {
+            ਜੇ !at(s, i, ", ") { ਵਾਪਸ ਝੂਠ; }
+            i = i + 2;
+        }
+        ਰੱਖ start = i;
+        ਜਦਤੱਕ i < end && ਬਾਈਟ(s, i) != 44 { i = i + 1; }
+        ਰੱਖ id = decimal(s, start, i);
+        ਜੇ id < 1 || id > 2752 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ emit {
+            ਜੇ j % 100 == 0 {
+                ਲਿਖੋ("::warning title=Candidate review "); ਲਿਖੋ(mode);
+                ਲਿਖੋ(" "); number(j + 1); ਲਿਖੋ("::");
+            } ਨਹੀਂਤਾਂ { ਲਿਖੋ(","); }
+            number(id);
+            ਜੇ j % 100 == 99 || j + 1 == count { ਲਿਖੋ("\n"); }
+        }
+        j = j + 1;
+    }
+    ਵਾਪਸ i == end;
+}
+
+ਕੰਮ track(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ start = 0;
+    ਬਦਲ col = 0;
+    ਬਦਲ i = 0;
+    ਬਦਲ total = 0;
+    ਜਦਤੱਕ i <= ਲੰਬਾਈ(s) {
+        ਜੇ i == ਲੰਬਾਈ(s) || ਬਾਈਟ(s, i) == 9 {
+            ਰੱਖ v = ਟੁਕੜਾ(s, start, i - start);
+            ਜੇ col == 0 {
+                ਜੇ v != "Doabi" && v != "Majhi" && v != "Malwai" && v != "Puadhi" &&
+                    v != "Hindko" && v != "Jhangochi" && v != "Saraiki" && v != "Pothohari" { ਵਾਪਸ -1; }
+            } ਨਹੀਂਤਾਂ ਜੇ col == 1 {
+                ਜੇ v != "Gurmukhi" && v != "Roman" && v != "Shahmukhi" &&
+                    v != "Gurmukhi+Roman" && v != "Gurmukhi+Shahmukhi" { ਵਾਪਸ -1; }
+            } ਨਹੀਂਤਾਂ ਜੇ col == 2 {
+                ਜੇ v != "raw" && v != "corrected" { ਵਾਪਸ -1; }
+            } ਨਹੀਂਤਾਂ {
+                ਰੱਖ value = decimal(s, start, i);
+                ਜੇ col == 3 { total = value; }
+                ਜੇ value < 0 || value > total { ਵਾਪਸ -1; }
+            }
+            col = col + 1;
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    ਜੇ col != 9 { ਵਾਪਸ -1; }
+    ਵਾਪਸ total;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 3 { ਵਾਪਸ 2; }
+    ਰੱਖ mode = ਦਲੀਲ(2);
+    ਜੇ mode != "summary" && mode != "notices" { ਵਾਪਸ 2; }
+    ਰੱਖ data = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਰੱਖ status = "CORPUS_EDITORIAL_NOT_APPROVED rows=2752 evaluations=5504 held=332 development=872";
+    ਰੱਖ raw = "CORPUS_SAFETY_REVIEW input=raw candidates=";
+    ਰੱਖ corrected = "CORPUS_SAFETY_REVIEW input=corrected candidates=";
+    ਬਦਲ pos = 0;
+    ਬਦਲ rows = 0;
+    ਬਦਲ seen = 0;
+    ਬਦਲ scores = 0;
+    ਬਦਲ total = 0;
+    ਜਦਤੱਕ pos < ਲੰਬਾਈ(data) {
+        ਰੱਖ start = pos;
+        ਜਦਤੱਕ pos < ਲੰਬਾਈ(data) && ਬਾਈਟ(data, pos) != 10 { pos = pos + 1; }
+        ਰੱਖ line = ਟੁਕੜਾ(data, start, pos - start);
+        ਜੇ rows == 0 {
+            ਜੇ line != "REMOVE_SAFETY rows=128 evaluations=256 executable=0 delete_alias=0" { ਵਾਪਸ 3; }
+        } ਨਹੀਂਤਾਂ ਜੇ rows == 1 {
+            ਜੇ line != status { ਵਾਪਸ 4; }
+        } ਨਹੀਂਤਾਂ ਜੇ rows == 2 {
+            ਜੇ !at(line, 0, "variety") { ਵਾਪਸ 5; }
+        } ਨਹੀਂਤਾਂ ਜੇ at(line, 0, "CORPUS_SAFETY_REVIEW") {
+            ਜੇ seen >= 2 { ਵਾਪਸ 6; }
+            ਜੇ seen == 0 && !review(line, raw, "raw", ਝੂਠ) { ਵਾਪਸ 7; }
+            ਜੇ seen == 1 && !review(line, corrected, "corrected", ਝੂਠ) { ਵਾਪਸ 8; }
+            offsets[seen] = start;
+            lengths[seen] = pos - start;
+            seen = seen + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ seen != 0 || scores >= 80 { ਵਾਪਸ 9; }
+            ਰੱਖ n = track(line);
+            ਜੇ n <= 0 { ਵਾਪਸ 10; }
+            total = total + n;
+            starts[scores] = start;
+            sizes[scores] = pos - start;
+            scores = scores + 1;
+        }
+        rows = rows + 1;
+        pos = pos + 1;
+    }
+    ਜੇ total != 5504 || seen != 2 { ਵਾਪਸ 11; }
+    ਰੱਖ a = ਟੁਕੜਾ(data, offsets[0], lengths[0]);
+    ਰੱਖ b = ਟੁਕੜਾ(data, offsets[1], lengths[1]);
+    ਜੇ mode == "summary" {
+        ਲਿਖੋ("# Editorial corpus only — NOT APPROVED for production\n\n```text\n");
+        ਲਿਖੋ(status); ਲਿਖੋ("\n"); ਲਿਖੋ(a); ਲਿਖੋ("\n"); ਲਿਖੋ(b); ਲਿਖੋ("\n");
+    } ਨਹੀਂਤਾਂ {
+        ਲਿਖੋ("::notice title=Editorial corpus status::"); ਲਿਖੋ(status); ਲਿਖੋ("\n");
+        ਜੇ !review(a, raw, "raw", ਸੱਚ) || !review(b, corrected, "corrected", ਸੱਚ) { ਵਾਪਸ 12; }
+    }
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < scores {
+        ਰੱਖ row = ਟੁਕੜਾ(data, starts[k], sizes[k]);
+        ਜੇ mode == "summary" { ਲਿਖੋ(row); }
+        ਨਹੀਂਤਾਂ {
+            ਲਿਖੋ("::notice title=Editorial track score::");
+            ਬਦਲ i = 0;
+            ਬਦਲ start = 0;
+            ਜਦਤੱਕ i < ਲੰਬਾਈ(row) {
+                ਜੇ ਬਾਈਟ(row, i) == 9 {
+                    ਲਿਖੋ(ਟੁਕੜਾ(row, start, i - start)); ਲਿਖੋ(" | ");
+                    start = i + 1;
+                }
+                i = i + 1;
+            }
+            ਲਿਖੋ(ਟੁਕੜਾ(row, start, i - start));
+        }
+        ਲਿਖੋ("\n");
+        k = k + 1;
+    }
+    ਜੇ mode == "summary" { ਲਿਖੋ("```\n"); }
+    ਵਾਪਸ 0;
+}
