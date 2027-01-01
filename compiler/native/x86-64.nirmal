@@ -425,6 +425,30 @@
 // site may still need both.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_pending_offset: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_pending_wide: [ਤਰਕ; 1];
+// Deferred result parked in ECX: a checked mul by a constant from
+// a register alias whose imul overwrites EAX first moves the
+// deferred EAX result to ECX instead of spilling it to its slot,
+// and the following checked add/sub consumes it with add eax,ecx
+// (the divmod block chain 195q + 15r + ...). ECX is scratch in
+// every other lowering, so the park is narrow: any instruction
+// other than the overflow extracts/branch and a checked-arithmetic
+// call spills it to its slot first (instruction() and
+// spill_all_aliases), and a checked call that does not consume it
+// spills it before the generic pair path. -1 = none.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ecx_pending_offset: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ecx_pending_wide: [ਤਰਕ; 1];
+// Range-compare fusion: add/sub i32 x,C whose only use is an
+// unsigned icmp against a constant on the next line is never
+// computed; the compare emits lea ecx,[x+C] / cmp ecx,K, whose
+// unsigned flags are exactly the compare's. This is the frontend
+// checked-mul-by-constant guard shape (mul x,3; sub x,-715827882;
+// icmp ugt 1431655764), where the lea/cmp in ECX also preserves
+// the deferred EAX product the sub would have spilled and
+// reloaded. pending_range_slot is the add/sub temp, or -1.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_range_slot: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_range_dividend: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_range_disp: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_range_drop: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_pending_single: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_preserve: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ alias_reg: [ਪੂਰਨ੩੨; 18432];
@@ -603,6 +627,8 @@
     xmm_pending_offset[0] = -1;
     pending_compare_code[0] = 0;
     pending_compare_bare[0] = ਝੂਠ;
+    ecx_pending_offset[0] = -1;
+    pending_range_slot[0] = -1;
 }
 
 // Emit the deferred store of a pending single-use float temp. After
@@ -1010,7 +1036,28 @@
     alias_spilling[0] = ਝੂਠ;
 }
 
+// Store the ECX-parked deferred result to its slot, preserving
+// EAX and the flags (raw mov, like spill_alias).
+ਕੰਮ spill_ecx_pending() {
+    ਜੇ ecx_pending_offset[0] < 0 { ਵਾਪਸ; }
+    ਰੱਖ disp = ecx_pending_offset[0] + outgoing_frame[0];
+    ਰੱਖ wide = ecx_pending_wide[0];
+    ecx_pending_offset[0] = -1;
+    ਜੇ wide { emit_raw(72, 1); } // REX.W
+    emit_raw(137, 1); // mov r/m,ecx
+    ਜੇ disp < 128 {
+        emit_raw(76, 1); // mod01, reg001, rm100
+        emit_raw(36, 1); // SIB: [rsp+disp8]
+        emit_raw(ਜਾਂਚਬਦਲੀ(disp), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit_raw(140, 1); // mod10, reg001, rm100
+        emit_raw(36, 1); // SIB: [rsp+disp32]
+        emit_raw(ਜਾਂਚਬਦਲੀ(disp), 4);
+    }
+}
+
 ਕੰਮ spill_all_aliases() {
+    spill_ecx_pending();
     ਜਦਤੱਕ alias_count[0] > 0 {
         alias_count[0] = alias_count[0] - 1;
         spill_alias(alias_live[alias_count[0]]);
@@ -2767,6 +2814,25 @@
     ਵਾਪਸ ਜਾਂਚਬਦਲੀ(reg + 3);
 }
 
+// add/sub dst_reg,src_reg for promoted registers: the store-back
+// form when both operands are register aliases, replacing
+// mov eax,src / add dst,eax. Same flags for the nsw/checked JO,
+// EAX and ECX untouched. The caller manages eax_preserve (the
+// emit hook must not spill a deferred EAX result for an
+// instruction that preserves it).
+ਕੰਮ emit_add_reg_reg(dst_reg: ਪੂਰਨ੩੨, src_reg: ਪੂਰਨ੩੨,
+                      wide: ਤਰਕ, subtract: ਤਰਕ) {
+    ਬਦਲ rex: ਪੂਰਨ੬੪ = 64;
+    ਜੇ wide { rex = rex + 8; }
+    ਜੇ src_reg > 0 && src_reg < 5 { rex = rex + 4; } // REX.R
+    ਜੇ dst_reg > 0 && dst_reg < 5 { rex = rex + 1; } // REX.B
+    ਜੇ rex != 64 { emit(rex, 1); }
+    ਜੇ subtract { emit(41, 1); } // sub r/m,reg
+    ਨਹੀਂਤਾਂ { emit(1, 1); } // add r/m,reg
+    emit(192 + promoted_reg_field(src_reg) * 8 +
+         promoted_reg_field(dst_reg), 1);
+}
+
 // imul dest,src,imm (dest field 0=EAX, 1=ECX; src is a ModRM
 // r/m field, src_ext for R12-R15). OF is exactly the signed
 // overflow test of the imul dest,dest,imm form, so a mul by a
@@ -3834,7 +3900,7 @@
 ਕੰਮ emit_lea_ecx_alias(areg: ਪੂਰਨ੩੨, add: ਪੂਰਨ੬੪, wide: ਤਰਕ) {
     ਜੇ areg == 0 || areg == 5 {
         ਜੇ wide { emit(72, 1); } // REX.W
-        ਜੇ add < 128 {
+        ਜੇ add >= -128 && add < 128 {
             emit(141, 1); // lea ecx,[reg+disp8]
             ਜੇ areg == 0 { emit(75, 1); } ਨਹੀਂਤਾਂ { emit(77, 1); }
             emit(add, 1);
@@ -3847,7 +3913,7 @@
         ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B
         ਜੇ wide { rex = rex + 8; }
         emit(rex, 1);
-        ਜੇ add < 128 {
+        ਜੇ add >= -128 && add < 128 {
             emit(141, 1); // lea ecx,[reg+disp8]
             ਜੇ areg == 1 {
                 emit(76, 1); // modrm: SIB follows (R12 base)
@@ -3933,6 +3999,91 @@
     pending_rem_mask[0] = mask;
     pending_rem_add[0] = add;
     pending_rem_wide[0] = wide;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Defer an add/sub i32 x,C (x a register alias, C a constant)
+// whose only use is an unsigned icmp against a constant on the
+// next line; that compare emits lea ecx,[x+C] / cmp ecx,K (see
+// pending_range_* above). Returns true when the add/sub slot was
+// reserved without emitting code.
+ਕੰਮ try_defer_range(name: ਲਿਖਤ, ir: ਲਿਖਤ, next_at: ਪੂਰਨ੩੨,
+                    next_end: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨,
+                    rhs: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !scan_ok[0] || !begins(name, "%t") || next_at < 0 ||
+        next_at >= ਲੰਬਾਈ(ir) || pending_range_slot[0] >= 0 ||
+        inline_offset[0] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
+    ਜੇ token < 0 || token >= 65536 || temp_use_count[token] != 2 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ subtract = begins(rhs, "sub i32 ");
+    ਜੇ !subtract && !begins(rhs, "add i32 ") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ comma = find_byte(rhs, 8, 44);
+    ਜੇ comma >= ਲੰਬਾਈ(rhs) ||
+        !parse_integer_constant(ਟੁਕੜਾ(rhs, comma + 1,
+                                      ਲੰਬਾਈ(rhs) - comma - 1), ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ value = const_value[0];
+    ਜੇ value < -2147483647 || value > 2147483647 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ dividend = ਟੁਕੜਾ(rhs, 8, comma - 8);
+    ਜੇ !begins(dividend, "%t") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ dividend_id = slot_id(dividend, 116);
+    ਜੇ dividend_id < 0 || !slot_defined[dividend_id] ||
+        slot_kind[dividend_id] != 3 ||
+        alias_reg[dividend_id] == 0 || alias_wide[dividend_id] {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
+    ਰੱਖ equal = find_byte(next_line, 0, 61);
+    ਜੇ equal <= 2 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ next_rhs = ਟੁਕੜਾ(next_line, equal + 1,
+                         ਲੰਬਾਈ(next_line) - equal - 1);
+    ਜੇ !(begins(next_rhs, "icmp ugt i32 ") ||
+            begins(next_rhs, "icmp uge i32 ") ||
+            begins(next_rhs, "icmp ult i32 ") ||
+            begins(next_rhs, "icmp ule i32 ")) ||
+        ਟੁਕੜਾ(next_rhs, 13, ਲੰਬਾਈ(name)) != name { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ compared = ਟੁਕੜਾ(next_rhs, 13 + ਲੰਬਾਈ(name),
+                         ਲੰਬਾਈ(next_rhs) - 13 - ਲੰਬਾਈ(name));
+    ਜੇ ਲੰਬਾਈ(compared) < 2 || ਬਾਈਟ(compared, 0) != 44 ||
+        !parse_integer_constant(ਟੁਕੜਾ(compared, 1,
+                                      ਲੰਬਾਈ(compared) - 1), ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    // The dividend load temp is dead after the compare when its
+    // only uses are this sub and the mul on the line before it
+    // (the checked-mul guard shape): dropping its alias there
+    // keeps the following store from spilling the old value.
+    ਬਦਲ drop_dividend = ਝੂਠ;
+    ਰੱਖ dividend_token = base36_id(dividend, 2, ਲੰਬਾਈ(dividend));
+    ਜੇ dividend_token >= 0 && dividend_token < 65536 &&
+        temp_use_count[dividend_token] == 3 && next_at >= 2 {
+        ਬਦਲ line_start = next_at - 2;
+        ਜਦਤੱਕ line_start > 0 && ਬਾਈਟ(ir, line_start) != 10 {
+            line_start = line_start - 1;
+        }
+        ਬਦਲ prev_end = line_start;
+        ਬਦਲ prev_start = prev_end - 1;
+        ਜਦਤੱਕ prev_start > 0 && ਬਾਈਟ(ir, prev_start) != 10 {
+            prev_start = prev_start - 1;
+        }
+        ਜੇ prev_start < prev_end {
+            ਰੱਖ prev_line = ਟੁਕੜਾ(ir, prev_start + 1,
+                                   prev_end - prev_start - 1);
+            ਜੇ text_contains(prev_line, "=mul i32 ") &&
+                text_contains(prev_line, dividend) {
+                drop_dividend = ਸੱਚ;
+            }
+        }
+    }
+    ਜੇ !reserve_slot(result, 3) { ਵਾਪਸ ਝੂਠ; }
+    pending_range_slot[0] = result;
+    pending_range_dividend[0] = dividend_id;
+    pending_range_drop[0] = drop_dividend;
+    ਜੇ subtract { pending_range_disp[0] = -value; }
+    ਨਹੀਂਤਾਂ { pending_range_disp[0] = value; }
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -4833,6 +4984,7 @@
     ਬਦਲ other_reg = -1;
     ਬਦਲ other_id = -1;
     ਬਦਲ other_disp = -1;
+    ਬਦਲ other_ecx = ਝੂਠ;
     ਜੇ const_other {
         ਜੇ const_value_saved < -2147483648 ||
             const_value_saved > 2147483647 { ਵਾਪਸ 0; }
@@ -4843,7 +4995,15 @@
         ਜੇ other_id < 0 || slot_kind[other_id] != value_kind {
             ਵਾਪਸ 0;
         }
-        ਜੇ alias_reg[other_id] > 0 &&
+        ਜੇ operation != "mul" && var_eax &&
+            ecx_pending_offset[0] >= 0 &&
+            ecx_pending_offset[0] == slot_offset[other_id] &&
+            ecx_pending_wide[0] == wide {
+            // The other operand is parked in ECX (see
+            // ecx_pending_*): add/sub eax,ecx consumes it.
+            other_ecx = ਸੱਚ;
+            other_disp = 0;
+        } ਨਹੀਂਤਾਂ ਜੇ alias_reg[other_id] > 0 &&
             alias_wide[other_id] == wide {
             other_reg = alias_reg[other_id] - 1;
         } ਨਹੀਂਤਾਂ ਜੇ eax_pending_offset[0] != slot_offset[other_id] {
@@ -4887,6 +5047,20 @@
         emit_reg_move(var_reg, wide, ਝੂਠ);
         ਜੇ alias_single[var_id] { drop_alias(var_id); }
     }
+    ਜੇ mul_alias && eax_pending_offset[0] >= 0 &&
+        eax_pending_single[0] && !pending_compare_bare[0] {
+        // Park the single-use deferred EAX result in ECX instead of
+        // spilling it to its slot; the following checked
+        // add/sub consumes it with add eax,ecx.
+        spill_ecx_pending();
+        eax_preserve[0] = ਸੱਚ;
+        ਜੇ eax_pending_wide[0] { emit(72, 1); } // REX.W
+        emit(49545, 2); // mov ecx,eax
+        eax_preserve[0] = ਝੂਠ;
+        ecx_pending_offset[0] = eax_pending_offset[0];
+        ecx_pending_wide[0] = eax_pending_wide[0];
+        eax_pending_offset[0] = -1;
+    }
     ਜੇ mul_alias { eax_preserve[0] = ਝੂਠ; }
     ਨਹੀਂਤਾਂ { eax_preserve[0] = ਸੱਚ; }
     ਜੇ const_other {
@@ -4921,6 +5095,13 @@
             emit(opcode, 1);
             emit(const_value_saved, 4);
         }
+    } ਨਹੀਂਤਾਂ ਜੇ other_ecx {
+        ecx_pending_offset[0] = -1;
+        ਜੇ wide { emit(72, 1); } // REX.W
+        ਬਦਲ opcode: ਪੂਰਨ੬੪ = 1; // add eax,ecx
+        ਜੇ operation == "sub" { opcode = 41; } // sub eax,ecx
+        emit(opcode, 1);
+        emit(200, 1); // mod11, reg001 (ecx), rm000 (eax)
     } ਨਹੀਂਤਾਂ ਜੇ other_reg >= 0 {
         ਬਦਲ rex: ਪੂਰਨ੬੪ = 64;
         ਜੇ wide { rex = rex + 8; }
@@ -5192,11 +5373,57 @@
         ਰੱਖ const_value_saved = const_value[0];
         ਜੇ const_right && (const_value_saved < -2147483648 ||
                 const_value_saved > 2147483647) { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ !const_right && !emit_integer(right, wide) { ਵਾਪਸ ਝੂਠ; }
+        // A register-alias or ECX-parked right operand adds
+        // straight into the promoted register (total += inc),
+        // with no mov through EAX.
+        ਬਦਲ right_reg = -1;
+        ਬਦਲ right_id = -1;
+        ਬਦਲ right_ecx = ਝੂਠ;
+        ਜੇ !const_right && ਲੰਬਾਈ(right) >= 3 &&
+            ਬਾਈਟ(right, 0) == 37 && ਬਾਈਟ(right, 1) == 116 {
+            right_id = slot_id(right, 116);
+            ਜੇ right_id >= 0 && ecx_pending_offset[0] >= 0 &&
+                ecx_pending_offset[0] == slot_offset[right_id] &&
+                ecx_pending_wide[0] == wide {
+                right_ecx = ਸੱਚ;
+            } ਨਹੀਂਤਾਂ ਜੇ right_id >= 0 &&
+                alias_reg[right_id] > 0 &&
+                alias_wide[right_id] == wide {
+                right_reg = alias_reg[right_id] - 1;
+            }
+        }
+        ਜੇ !const_right && right_reg < 0 && !right_ecx {
+            spill_ecx_pending();
+            ਜੇ !emit_integer(right, wide) { ਵਾਪਸ ਝੂਠ; }
+        }
         ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
         slots_used[0] = slots_used[0] + 1;
         ਜੇ sb_left >= 0 { drop_alias(sb_left); }
         spill_aliases_of_reg(sb_reg);
+        ਜੇ right_reg >= 0 || right_ecx {
+            eax_preserve[0] = ਸੱਚ;
+            ਜੇ right_ecx {
+                ecx_pending_offset[0] = -1;
+                ਬਦਲ rex: ਪੂਰਨ੬੪ = 64;
+                ਜੇ wide { rex = rex + 8; }
+                ਜੇ sb_reg > 0 && sb_reg < 5 { rex = rex + 1; }
+                ਜੇ rex != 64 { emit(rex, 1); }
+                ਜੇ operation == "add" { emit(1, 1); }
+                ਨਹੀਂਤਾਂ { emit(41, 1); }
+                emit(192 + 8 + promoted_reg_field(sb_reg), 1);
+            } ਨਹੀਂਤਾਂ {
+                emit_add_reg_reg(sb_reg, right_reg, wide,
+                                 operation == "sub");
+                ਜੇ alias_single[right_id] {
+                    drop_alias(right_id);
+                }
+            }
+            eax_preserve[0] = ਝੂਠ;
+            pending_cc[0] = 1; // cc4 0 (overflow) + 1
+            pending_slot[0] = result;
+            skip_store_temp[0] = sb_extract + 1;
+            ਵਾਪਸ ਸੱਚ;
+        }
         ਜੇ sb_reg == 0 || sb_reg == 5 {
             ਜੇ wide { emit(72, 1); } // REX.W
         } ਨਹੀਂਤਾਂ {
@@ -5242,6 +5469,7 @@
                                        flag_offset);
     ਜੇ checked_fast > 0 { ਵਾਪਸ ਸੱਚ; }
     ਜੇ checked_fast < 0 { ਵਾਪਸ ਝੂਠ; }
+    spill_ecx_pending();
     mul_lea_ok[0] = ਝੂਠ;
     mul_imm_ok[0] = !unsigned;
     // fold=false: two constant operands must not compile-time
@@ -7947,10 +8175,34 @@
     ਜੇ local < 0 || slot_register[local] != reg { ਵਾਪਸ ਝੂਠ; }
     ਜੇ !reserve_slot(result, left_kind) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ !const_right {
-        // Register right operand (total = total + cell): load it
-        // to EAX, then add/sub straight into the promoted register
-        // with the same nsw JO trap. The following store is a
-        // no-op, exactly as in the immediate form below.
+        // Register right operand (total = total + cell): a
+        // register alias adds straight into the promoted
+        // register; anything else loads to EAX first. Same nsw
+        // JO trap; the following store is a no-op, exactly as
+        // in the immediate form below.
+        ਬਦਲ right_reg = -1;
+        ਬਦਲ right_id = -1;
+        ਜੇ ਲੰਬਾਈ(right) >= 3 && ਬਾਈਟ(right, 0) == 37 &&
+            ਬਾਈਟ(right, 1) == 116 {
+            right_id = slot_id(right, 116);
+            ਜੇ right_id >= 0 && alias_reg[right_id] > 0 &&
+                alias_wide[right_id] == wide {
+                right_reg = alias_reg[right_id] - 1;
+            }
+        }
+        ਜੇ right_reg >= 0 {
+            drop_alias(left_id);
+            spill_aliases_of_reg(reg);
+            eax_preserve[0] = ਸੱਚ;
+            emit_add_reg_reg(reg, right_reg, wide,
+                             operation == "sub");
+            eax_preserve[0] = ਝੂਠ;
+            ਜੇ alias_single[right_id] { drop_alias(right_id); }
+            ਜੇ signed_proof && !storeback_proof_indent[0] &&
+                !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo
+            skip_store_temp[0] = result + 1;
+            ਵਾਪਸ ਸੱਚ;
+        }
         ਜੇ !emit_integer(right, wide) { ਵਾਪਸ ਝੂਠ; }
         drop_alias(left_id);
         spill_aliases_of_reg(reg);
@@ -8031,6 +8283,7 @@
         ਵਾਪਸ ਝੂਠ;
     }
     ਜੇ begins(text, "store ") {
+        spill_ecx_pending();
         ਜੇ skip_store_temp[0] > 0 {
             ਰੱਖ skip_id = skip_store_temp[0] - 1;
             skip_store_temp[0] = 0;
@@ -8053,6 +8306,7 @@
         ਵਾਪਸ ਸੱਚ;
     }
     ਜੇ begins(text, "call ") {
+        spill_ecx_pending();
         guard_index_slot[0] = -1;
         divmod_clear_cache();
         ਰੱਖ kind = discarded_call_kind(text);
@@ -8130,6 +8384,15 @@
         scan_text_stores(ir);
         ਜੇ text_store_count[local] > 1 { ਵਾਪਸ reserve_slot(local, 36); }
         ਵਾਪਸ literal_slot(local, 21, -1);
+    }
+    // An ECX-parked result survives only the overflow extracts
+    // and the checked-arithmetic call that may consume it; any
+    // other assignment lowering may clobber ECX, so spill first.
+    ਜੇ ecx_pending_offset[0] >= 0 &&
+        !begins(rhs, "extractvalue { i") &&
+        !begins(rhs, "extractvalue {i32,i1} ") &&
+        !text_contains(rhs, ".with.overflow.") {
+        spill_ecx_pending();
     }
     ਰੱਖ result = slot_id(name, 116);
     ਜੇ result < 0 || slot_defined[result] { ਵਾਪਸ ਝੂਠ; }
@@ -8385,6 +8648,44 @@
                 ਵਾਪਸ ਸੱਚ;
             }
             ਬਦਲ rem_fused = ਝੂਠ;
+            ਜੇ !wide && pending_range_slot[0] >= 0 &&
+                (condition == 151 || condition == 147 ||
+                    condition == 146 || condition == 150) {
+                ਰੱਖ range_comma = find_byte(rhs, split + 5, 44);
+                ਰੱਖ range_left = ਟੁਕੜਾ(rhs, split + 5,
+                                        range_comma - split - 5);
+                ਰੱਖ range_text = ਟੁਕੜਾ(rhs, range_comma + 1,
+                                        ਲੰਬਾਈ(rhs) - range_comma - 1);
+                ਜੇ slot_id(range_left, 116) ==
+                        pending_range_slot[0] &&
+                    parse_integer_constant(range_text, ਝੂਠ) {
+                    ਰੱਖ range_dividend = pending_range_dividend[0];
+                    ਰੱਖ range_disp = pending_range_disp[0];
+                    ਰੱਖ range_bound = const_value[0];
+                    ਰੱਖ range_drop = pending_range_drop[0];
+                    pending_range_slot[0] = -1;
+                    pending_range_drop[0] = ਝੂਠ;
+                    // lea ecx,[alias+disp]; cmp ecx,bound. ECX
+                    // only, so a deferred EAX result (the checked
+                    // product) survives without a spill/reload.
+                    eax_preserve[0] = ਸੱਚ;
+                    emit_lea_ecx_alias(
+                        alias_reg[range_dividend] - 1, range_disp,
+                        ਝੂਠ);
+                    ਜੇ range_bound >= -128 && range_bound <= 127 {
+                        emit(131, 1); // cmp ecx,imm8
+                        emit(249, 1);
+                        emit(range_bound, 1);
+                    } ਨਹੀਂਤਾਂ {
+                        emit(129, 1); // cmp ecx,imm32
+                        emit(249, 1);
+                        emit(range_bound, 4);
+                    }
+                    eax_preserve[0] = ਝੂਠ;
+                    ਜੇ range_drop { drop_alias(range_dividend); }
+                    rem_fused = ਸੱਚ;
+                }
+            }
             ਜੇ pending_rem_slot[0] >= 0 && wide == pending_rem_wide[0] &&
                 (condition == 148 || condition == 149) {
                 ਰੱਖ comma = find_byte(rhs, split + 5, 44);
@@ -8486,6 +8787,24 @@
                 ਜੇ !imm_applied[0] {
                     ਜੇ wide { emit(72, 1); }
                     emit(49465, 2); // cmp ecx,eax
+                }
+            }
+            // A deferred EAX left operand whose only use was
+            // this compare is dead now; dropping the pending
+            // store keeps the branch from spilling it (the
+            // t + inc <= 1e9 guard shape).
+            ਰੱਖ cmp_comma = find_byte(rhs, split + 5, 44);
+            ਜੇ cmp_comma > split + 5 {
+                ਰੱਖ cmp_left = ਟੁਕੜਾ(rhs, split + 5,
+                                      cmp_comma - split - 5);
+                ਜੇ temp_single_use(cmp_left) {
+                    ਰੱਖ cmp_left_id = slot_id(cmp_left, 116);
+                    ਜੇ cmp_left_id >= 0 &&
+                        eax_pending_offset[0] ==
+                            slot_offset[cmp_left_id] &&
+                        eax_pending_wide[0] == wide {
+                        eax_pending_offset[0] = -1;
+                    }
                 }
             }
             // Defer materialization when the only use is the branch
@@ -8639,6 +8958,9 @@
         ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "and i32 ") &&
         try_defer_and(name, ir, next_at, next_end, result, rhs, ਝੂਠ) {
+        ਵਾਪਸ ਸੱਚ;
+    } ਨਹੀਂਤਾਂ ਜੇ (begins(rhs, "sub i32 ") || begins(rhs, "add i32 ")) &&
+        try_defer_range(name, ir, next_at, next_end, result, rhs) {
         ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i64 ") ||
             begins(rhs, "srem i64 ") || begins(rhs, "udiv i64 ") ||
@@ -10124,6 +10446,8 @@
     local_slots_used[0] = 0;
     ifc_skip_id[0] = -1;
     pending_rem_slot[0] = -1;
+    pending_range_slot[0] = -1;
+    ecx_pending_offset[0] = -1;
     pending_cmp_slot[0] = -1;
     pending_const_value[0] = -1;
     pending_cmp_left[0] = -1;
@@ -11243,6 +11567,10 @@
         trap_label[0] = ifc_trap_label[0];
         has_trap_label[0] = ਸੱਚ;
     }
+    // Speculative arm emission clobbers ECX freely, so an
+    // ECX-parked result materializes to its slot first, and
+    // again after each arm before the value capture reads slots.
+    spill_ecx_pending();
     // Capture the condition. emit_branch_condition consumes fused
     // compare flags exactly as the branch would; SETCC then records
     // the outcome in R8D before either arm can clobber the flags.
@@ -11261,6 +11589,7 @@
         emit(3233156933, 4); // movzx r8d,r8b
     }
     ਜੇ !emit_ifc_arm(ir, rhs_at, otherwise, 0) { ਵਾਪਸ -1; }
+    spill_ecx_pending();
     // Capture the true values in R9 (target 0) and RSI (target 1);
     // no arm-grammar lowering writes either register.
     ਜੇ !emit_ifc_value(ir, 0, 0) { ਵਾਪਸ -1; }
@@ -11272,6 +11601,7 @@
         ਨਹੀਂਤਾਂ { emit(50825, 2); } // mov esi,eax
     }
     ਜੇ !emit_ifc_arm(ir, false_at, join_at, 1) { ਵਾਪਸ -1; }
+    spill_ecx_pending();
     // Deferred guard traps: fire only when the guard's arm is the
     // selected one, before the store, exactly as the branched form.
     // Fused guards already trapped (or not) at their checked
@@ -11500,9 +11830,12 @@
 // index proof-indented by the emitter) is emitted as one SSE2
 // vector loop: the four promoted accumulator registers pack into
 // XMM2 lanes, each iteration loads 16 bytes with MOVDQU, PADDDs
-// them into the accumulator vector, and checks signed overflow in
-// every lane with the sign identity ((acc^result)&(data^result))
-// sign bits, trapping exactly where a scalar checked add would.
+// them into the accumulator vector, and ORs the signed-overflow
+// sign identity ((acc^result)&(data^result)) into XMM1. The mask
+// is tested once after the loop, before the lanes unpack: the
+// loop body has no other observable effect, so a trap still
+// fires exactly when a scalar checked add would have overflowed,
+// only without a pmovmskb/test/branch per chunk.
 // SSE2 is the x86-64 baseline, so no CPU feature check is needed.
 // The counter and accumulators keep their promoted registers, so
 // the state after the loop is identical to the scalar form; body
@@ -11903,35 +12236,55 @@
     emit_inner_loop_align();
     ਰੱਖ header_code = code_length[0];
     ਰੱਖ counter_reg = slot_register[simd_counter[0]];
-    // SIMD x2 main loop: while counter <= bound-8, two vector
-    // chunks (eight elements) per iteration with one combined
-    // overflow test. Both chunk entries satisfy the scalar header
-    // condition counter < bound, so every load stays inside the
-    // proof-indented range; the tail loop below runs the original
-    // single-chunk form for the remaining iterations, preserving
-    // the exact iteration count and trap behaviour.
-    emit_simd_cmp(counter_reg, simd_bound[0] - 8);
-    ਰੱਖ skip_x2 = emit_patch_jump(143); // jg tail
-    emit_simd_load(3, counter_reg, 0);
-    emit_simd_load(6, counter_reg, 16);
-    emit_simd_op(111, 4, 2); // movdqa xmm4,xmm2 (old accumulator)
-    emit_simd_op(111, 5, 3); // movdqa xmm5,xmm3 (data 0)
-    emit_simd_op(254, 2, 3); // paddd xmm2,xmm3
-    emit_simd_op(239, 4, 2); // pxor xmm4,xmm2
-    emit_simd_op(239, 5, 2); // pxor xmm5,xmm2
-    emit_simd_op(219, 4, 5); // pand xmm4,xmm5 (overflow 0)
-    emit_simd_op(111, 7, 2); // movdqa xmm7,xmm2 (accumulator 1)
-    emit_simd_op(111, 5, 6); // movdqa xmm5,xmm6 (data 1)
-    emit_simd_op(254, 2, 6); // paddd xmm2,xmm6
-    emit_simd_op(239, 7, 2); // pxor xmm7,xmm2
-    emit_simd_op(239, 5, 2); // pxor xmm5,xmm2
-    emit_simd_op(219, 7, 5); // pand xmm7,xmm5 (overflow 1)
-    emit_simd_op(235, 4, 7); // por xmm4,xmm7
-    emit(3302428518, 4); // pmovmskb eax,xmm4
-    emit(586406201381, 5); // and eax,0x88888888 (lane sign bits)
-    ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ -1; } // jne trap
-    emit_simd_step(counter_reg, 8);
+    // SIMD x4 main loop: while counter <= bound-16, four vector
+    // chunks (sixteen elements) per iteration. Every chunk entry
+    // satisfies the scalar header condition counter < bound (the
+    // counter invariant the proof-indented geps rely on), so
+    // every load stays inside the proof-indented range; the x2
+    // and x1 tails below run the remaining iterations,
+    // preserving the exact iteration count. Overflow masks OR
+    // into XMM1 across all three loops and are tested once at
+    // the exit, before the accumulator lanes unpack.
+    emit_simd_op(239, 1, 1); // pxor xmm1,xmm1 (overflow mask)
+    emit_simd_op(239, 6, 6); // pxor xmm6,xmm6 (overflow mask 2)
+    emit_simd_cmp(counter_reg, simd_bound[0] - 16);
+    ਰੱਖ skip_x4 = emit_patch_jump(143); // jg x2 tail
+    ਬਦਲ chunk = 0;
+    ਜਦਤੱਕ chunk < 4 {
+        emit_simd_load(3, counter_reg, chunk * 16);
+        emit_simd_op(111, 4, 2); // movdqa xmm4,xmm2 (old acc)
+        emit_simd_op(111, 5, 3); // movdqa xmm5,xmm3 (data)
+        emit_simd_op(254, 2, 3); // paddd xmm2,xmm3
+        emit_simd_op(239, 4, 2); // pxor xmm4,xmm2
+        emit_simd_op(239, 5, 2); // pxor xmm5,xmm2
+        emit_simd_op(219, 4, 5); // pand xmm4,xmm5 (overflow)
+        // Alternate the mask accumulator so the por dependency
+        // chain is half as long.
+        ਜੇ chunk % 2 == 0 { emit_simd_op(235, 1, 4); }
+        ਨਹੀਂਤਾਂ { emit_simd_op(235, 6, 4); } // por xmm6,xmm4
+        chunk = chunk + 1;
+    }
+    emit_simd_step(counter_reg, 16);
     emit_back_jump(header_code);
+    patch_displacement(skip_x4, code_length[0]);
+    // x2 tail: while counter <= bound-8, two chunks.
+    ਰੱਖ x2_code = code_length[0];
+    emit_simd_cmp(counter_reg, simd_bound[0] - 8);
+    ਰੱਖ skip_x2 = emit_patch_jump(143); // jg x1 tail
+    chunk = 0;
+    ਜਦਤੱਕ chunk < 2 {
+        emit_simd_load(3, counter_reg, chunk * 16);
+        emit_simd_op(111, 4, 2); // movdqa xmm4,xmm2 (old acc)
+        emit_simd_op(111, 5, 3); // movdqa xmm5,xmm3 (data)
+        emit_simd_op(254, 2, 3); // paddd xmm2,xmm3
+        emit_simd_op(239, 4, 2); // pxor xmm4,xmm2
+        emit_simd_op(239, 5, 2); // pxor xmm5,xmm2
+        emit_simd_op(219, 4, 5); // pand xmm4,xmm5 (overflow)
+        emit_simd_op(235, 1, 4); // por xmm1,xmm4
+        chunk = chunk + 1;
+    }
+    emit_simd_step(counter_reg, 8);
+    emit_back_jump(x2_code);
     patch_displacement(skip_x2, code_length[0]);
     // Single-chunk tail: cmp counter,bound; jge exit (the header
     // icmp slt, inverted), one chunk, counter += 4.
@@ -11945,12 +12298,16 @@
     emit_simd_op(239, 4, 2); // pxor xmm4,xmm2
     emit_simd_op(239, 5, 2); // pxor xmm5,xmm2
     emit_simd_op(219, 4, 5); // pand xmm4,xmm5
-    emit(3302428518, 4); // pmovmskb eax,xmm4
-    emit(586406201381, 5); // and eax,0x88888888 (lane sign bits)
-    ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ -1; } // jne trap
+    emit_simd_op(235, 1, 4); // por xmm1,xmm4
     emit_simd_step(counter_reg, 4);
     emit_back_jump(tail_code);
     patch_displacement(skip, code_length[0]);
+    // Deferred overflow test: any lane sign bit in the mask
+    // traps, exactly as a scalar checked add would have.
+    emit_simd_op(235, 1, 6); // por xmm1,xmm6
+    emit(3252096870, 4); // pmovmskb eax,xmm1
+    emit(586406201381, 5); // and eax,0x88888888 (lane sign bits)
+    ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ -1; } // jne trap
     // Unpack the accumulator lanes back to their registers.
     emit_movd_xmm_reg(2, slot_register[simd_acc[0]], ਝੂਠ);
     emit(7959744358, 5); // pshufd xmm3,xmm2,1
