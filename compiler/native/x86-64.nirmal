@@ -9112,6 +9112,13 @@
             skip_result_store[0] = ਸੱਚ;
         }
         kind = 4;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "add i1 ") || begins(rhs, "sub i1 ") {
+        ਜੇ !emit_boolean_pair(rhs, 7) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ begins(rhs, "add i1 ") { emit(49409, 2); } // add ecx,eax
+        ਨਹੀਂਤਾਂ { emit(49449, 2); } // sub ecx,eax
+        emit(51337, 2); // mov eax,ecx
+        emit(123011, 3); // and eax,1 (i1 wrap)
+        kind = 4;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "xor i1 ") {
         ਜੇ !emit_boolean_pair(rhs, 7) { ਵਾਪਸ ਝੂਠ; }
         emit(49457, 2); // xor ecx,eax: ZF reflects the i1 result
