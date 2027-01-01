@@ -442,7 +442,7 @@
     ਰੱਖ combined: ਕੁਦਰਤੀ੬੪ = bz_comb_get(0);
     bz_comb_set(0, (((combined << 1)
         | (combined >> 31)) & 4294967295) ^ bcrc);
-ਵਾਪਸ 0;
+    ਵਾਪਸ 0;
 }
 // Decode the loaded stream; max_out is the caller's
 // decompression-bomb cap (1..16384). Returns output
