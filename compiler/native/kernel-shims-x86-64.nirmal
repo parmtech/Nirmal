@@ -565,27 +565,27 @@
     ਰੱਖ entry_start = code_length[0];
     ਬਦਲ which = 0;
     ਬਦਲ branch_at: ਪੂਰਨ੩੨ = 0;
-    ਬਦਲ branch_1: ਪੂਰਨ੩੨ = 0;
-    ਬਦਲ branch_2: ਪੂਰਨ੩੨ = 0;
-    ਬਦਲ branch_3: ਪੂਰਨ੩੨ = 0;
-    ਬਦਲ branch_4: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_one: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_two: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_three: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_four: ਪੂਰਨ੩੨ = 0;
     ਜਦਤੱਕ which < 5 {
         emit(1946222467 + which * 65536, 5); // cmp edi,which; je case
         ਜੇ which == 0 { branch_at = code_length[0] - 1; }
-        ਜੇ which == 1 { branch_1 = code_length[0] - 1; }
-        ਜੇ which == 2 { branch_2 = code_length[0] - 1; }
-        ਜੇ which == 3 { branch_3 = code_length[0] - 1; }
-        ਜੇ which == 4 { branch_4 = code_length[0] - 1; }
+        ਜੇ which == 1 { branch_one = code_length[0] - 1; }
+        ਜੇ which == 2 { branch_two = code_length[0] - 1; }
+        ਜੇ which == 3 { branch_three = code_length[0] - 1; }
+        ਜੇ which == 4 { branch_four = code_length[0] - 1; }
         which = which + 1;
     }
     emit(12828721, 3); // xor eax,eax; ret
     which = 0;
     ਜਦਤੱਕ which < 5 {
         ਜੇ which == 0 { patch_short_branch(branch_at, code_length[0]); }
-        ਜੇ which == 1 { patch_short_branch(branch_1, code_length[0]); }
-        ਜੇ which == 2 { patch_short_branch(branch_2, code_length[0]); }
-        ਜੇ which == 3 { patch_short_branch(branch_3, code_length[0]); }
-        ਜੇ which == 4 { patch_short_branch(branch_4, code_length[0]); }
+        ਜੇ which == 1 { patch_short_branch(branch_one, code_length[0]); }
+        ਜੇ which == 2 { patch_short_branch(branch_two, code_length[0]); }
+        ਜੇ which == 3 { patch_short_branch(branch_three, code_length[0]); }
+        ਜੇ which == 4 { patch_short_branch(branch_four, code_length[0]); }
         emit(363848, 3); // lea rax,[rip+import]
         record_section_relocation(ਝੂਠ, code_length[0], 2 + which, 2, -4);
         emit(0, 4);
