@@ -97,7 +97,7 @@ build_driver() {
     # shellcheck disable=SC2086
     "$native_kit/nirmal-emitter" $files \
         --driver-strict --single-core --driver-library \
-        "${binding_args[@]}" > "$out/$name-$opt.ll" || status=$?
+        "${binding_args[@]}" > "$out/$name-$opt.ll" 2>> "$out/status.log" || status=$?
     echo "$name emitter status $status" | tee -a "$out/status.log"
     [[ "$status" == 42 ]]
     "$native_kit/nirmal-native" "$out/$name-$opt.ll" \
