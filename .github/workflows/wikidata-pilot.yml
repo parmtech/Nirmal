@@ -9,7 +9,7 @@ permissions:
 jobs:
   source-pilot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -26,6 +26,38 @@ jobs:
           print("::notice title=Real Wikidata CC0 pilot::" + json.dumps({k:v for k,v in d.items() if k!="source_receipts"},sort_keys=True))
           for r in d["source_receipts"]:
               print("::notice title=Source receipt::" + json.dumps(r,sort_keys=True))
+          PY
+      - name: Nirmal HTTPS live fetch of the six pilot lexemes (P-384 chain)
+        run: |
+          set -euo pipefail
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest"; }
+          mkdir -p seed results
+          curl --proto '=https' --proto-redir '=https' -fsSL "$(get asset_url)" -o seed/kit.tar.gz
+          echo "$(get asset_sha256)  seed/kit.tar.gz" | sha256sum -c -
+          tar -xzf seed/kit.tar.gz -C seed
+          sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/kit"
+          kit/nirmal-self build dictionary/npud_wikidata_offline.nirmal dictionary/json_dom.nirmal dictionary/npud_wikidata_project.nirmal dictionary/text_norm.nirmal lib/io/binary_io.nirmal dictionary/sha1_stream.nirmal dictionary/sha256_stream.nirmal lib/net/https_client.nirmal lib/net/net.nirmal lib/net/dns_resolve.nirmal lib/net/dns_parse.nirmal lib/net/tls_handshake.nirmal lib/net/tls13.nirmal lib/net/x25519.nirmal lib/net/cert_verify.nirmal --single-core -o results/wd-nirmal
+          openssl x509 -in /etc/ssl/certs/ISRG_Root_X1.pem -outform DER -out results/isrg-x1.der
+          resolver=$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf)
+          echo "resolver=$resolver"
+          for lid in L8370 L45436 L680110 L740318 L750580 L907713; do
+            results/wd-nirmal fetch-entity "$lid" results/isrg-x1.der "$(date +%s)" "$resolver" "results/$lid.json" > "results/$lid.receipt.json"
+            cat "results/$lid.receipt.json"
+            sleep 1
+          done
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          for lid in ("L8370","L45436","L680110","L740318","L750580","L907713"):
+              raw = Path(f"results/{lid}.json").read_bytes()
+              receipt = json.loads(Path(f"results/{lid}.receipt.json").read_text())
+              entity = json.loads(raw)["entities"][lid]
+              assert receipt["id"] == lid == entity["id"], receipt
+              assert receipt["lastrevid"] == entity["lastrevid"], receipt
+              assert receipt["response_bytes"] == len(raw), receipt
+              assert receipt["response_sha256"] == hashlib.sha256(raw).hexdigest(), receipt
+              print("nirmal live fetch ok", lid, receipt["lastrevid"], len(raw))
           PY
       - name: Retain only successful CC0 structured source pilot evidence
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

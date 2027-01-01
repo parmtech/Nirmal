@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// Wikidata offline logic in Nirmal: batch discovery,
-// catalog parse, batch decode validation, partition
+// Wikidata logic in Nirmal: batch discovery, catalog
+// parse, batch decode validation, partition
 // (accepted/quarantine via projection), dump array
-// scan, SHA-1 publisher checksum. Live fetch is the
-// HTTPS client route; this CLI works on saved bytes
-// so fixture parity is testable without network.
+// scan, SHA-1 publisher checksum, and live
+// fetch-entity over the Nirmal HTTPS client (caller
+// supplies DER trust anchor, unix time, resolver).
+// Offline commands work on saved bytes so fixture
+// parity is testable without network.
 // Bounds: ids 10001, line 262144 (DOM pool bound).
 ਮੋਡੀਊਲ ਵਿਕੀਆਫਲਾਈਨ;
 ਵਰਤ ਜੇਸਨਡੋਮ;
 ਵਰਤ ਵਿੱਕੀਡਾਟਾ;
 ਵਰਤ ਬਾਈਨਰੀ;
 ਵਰਤ ਸ਼ਾ੧;
+ਵਰਤ ਸ਼ਾ੨੫੬;
+ਵਰਤ ਐਚਟੀਟੀਪੀਐਸ;
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_ids: [ਪੂਰਨ੩੨; 10001];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_state: [ਪੂਰਨ੩੨; 16];
@@ -401,6 +405,152 @@
     ਲਿਖੋ("\n");
     ਵਾਪਸ 0;
 }
+
+ਕੰਮ parse_int64(s: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ v: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ -1; }
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ d = ਬਾਈਟ(s, i);
+        ਜੇ d < 48 || d > 57 { ਵਾਪਸ -1; }
+        v = v * 10 + ਜਾਂਚਬਦਲੀ(d - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ parse_resolver(s: ਲਿਖਤ) -> ਤਰਕ {
+    // wo_state[8..12) = four octets.
+    ਬਦਲ part = 0;
+    ਬਦਲ value = 0;
+    ਬਦਲ digits = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i <= ਲੰਬਾਈ(s) {
+        ਬਦਲ b = 46;
+        ਜੇ i < ਲੰਬਾਈ(s) { b = ਬਾਈਟ(s, i); }
+        ਜੇ b == 46 {
+            ਜੇ digits == 0 || value > 255 || part > 3 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            wo_state[8 + part] = value;
+            part = part + 1;
+            value = 0;
+            digits = 0;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ b < 48 || b > 57 { ਵਾਪਸ ਝੂਠ; }
+            value = value * 10 + (b - 48);
+            digits = digits + 1;
+            ਜੇ digits > 3 { ਵਾਪਸ ਝੂਠ; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ part == 4;
+}
+ਕੰਮ stage_text_bytes(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(ਬਾਈਟ(s, i)) < 0 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Live single-lexeme fetch: fetch-entity LID
+// ANCHOR_DER UNIX_TIME RESOLVER_IPV4 OUT_PATH.
+// Writes the raw API response bytes to OUT_PATH
+// (refuses overwrite) and prints a compact receipt
+// {id,lastrevid,request_url,response_bytes,
+// response_sha256}. Chain verified against the
+// caller anchor; hostname www.wikidata.org.
+ਕੰਮ cmd_fetch_entity(lid: ਲਿਖਤ, anchor_path: ਲਿਖਤ,
+        unix_time_text: ਲਿਖਤ, resolver: ਲਿਖਤ,
+        out_path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(lid) < 2 || ਬਾਈਟ(lid, 0) != 76 {
+        ਵਾਪਸ 2;
+    }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(lid) {
+        ਰੱਖ d = ਬਾਈਟ(lid, i);
+        ਜੇ d < 48 || d > 57 { ਵਾਪਸ 2; }
+        ਜੇ i == 1 && d == 48 { ਵਾਪਸ 2; }
+        i = i + 1;
+    }
+    ਰੱਖ unix_time = parse_int64(unix_time_text);
+    ਜੇ unix_time <= 0 { ਵਾਪਸ 2; }
+    ਜੇ !parse_resolver(resolver) { ਵਾਪਸ 2; }
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(anchor_path) == 0 {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(out_path) != 0 { ਵਾਪਸ 1; }
+    ਰੱਖ anchor = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(anchor_path);
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਜੇ !stage_text_bytes(
+            "/w/api.php?action=wbgetentities&ids=") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !stage_text_bytes(lid) { ਵਾਪਸ 1; }
+    ਜੇ !stage_text_bytes("&format=json&maxlag=5") {
+        ਵਾਪਸ 1;
+    }
+    ਰੱਖ path = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+    ਰੱਖ status = ਐਚਟੀਟੀਪੀਐਸ::get("www.wikidata.org",
+        path, anchor, unix_time, wo_state[8],
+        wo_state[9], wo_state[10], wo_state[11]);
+    ਜੇ status != 200 { ਵਾਪਸ 1; }
+    ਰੱਖ body_len = ਐਚਟੀਟੀਪੀਐਸ::body_len();
+    ਜੇ body_len <= 0 { ਵਾਪਸ 1; }
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    i = 0;
+    ਜਦਤੱਕ i < body_len {
+        ਰੱਖ b = ਐਚਟੀਟੀਪੀਐਸ::body_byte(i);
+        ਜੇ b < 0 { ਵਾਪਸ 1; }
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(b) { ਵਾਪਸ 1; }
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b) < 0 { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ 1; }
+    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(raw);
+    ਜੇ root < 0 { ਵਾਪਸ 1; }
+    ਰੱਖ entities = ਜੇਸਨਡੋਮ::get(root, "entities");
+    ਜੇ entities < 0 { ਵਾਪਸ 1; }
+    ਰੱਖ entity = ਜੇਸਨਡੋਮ::get(entities, lid);
+    ਜੇ entity < 0 { ਵਾਪਸ 1; }
+    ਰੱਖ id_node = ਜੇਸਨਡੋਮ::get(entity, "id");
+    ਜੇ !str_eq_pool(id_node, lid) { ਵਾਪਸ 1; }
+    ਰੱਖ rev_node = ਜੇਸਨਡੋਮ::get(entity, "lastrevid");
+    ਜੇ rev_node < 0 { ਵਾਪਸ 1; }
+    ਰੱਖ lastrevid = ਜੇਸਨਡੋਮ::int_value(raw, rev_node);
+    ਜੇ lastrevid <= 0 { ਵਾਪਸ 1; }
+    // Re-stage body (parse may reuse staging) + write.
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    i = 0;
+    ਜਦਤੱਕ i < body_len {
+        ਰੱਖ b2 = ਐਚਟੀਟੀਪੀਐਸ::body_byte(i);
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b2) < 0 { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ ਬਾਈਨਰੀ::ਲਿਖੋਬਾਈਨਰੀ(out_path) < 0 { ਵਾਪਸ 1; }
+    ਲਿਖੋ("{\"id\": \"");
+    ਲਿਖੋ(lid);
+    ਲਿਖੋ("\", \"lastrevid\": ");
+    print_int(lastrevid);
+    ਲਿਖੋ(", \"request_url\": \"https://www.wikidata.org/w/api.php?action=wbgetentities&ids=");
+    ਲਿਖੋ(lid);
+    ਲਿਖੋ("&format=json&maxlag=5\", \"response_bytes\": ");
+    print_int(body_len);
+    ਲਿਖੋ(", \"response_sha256\": \"");
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਰੱਖ db = ਸ਼ਾ੨੫੬::ਸ਼ਾਡਾਈਜੈਸਟਬਾਈਟ(i);
+        ਲਿਖੋ(ਸ਼ਾ੨੫੬::ਸ਼ਾਹੈਕਸਅੰਕ(db / 16));
+        ਲਿਖੋ(ਸ਼ਾ੨੫੬::ਸ਼ਾਹੈਕਸਅੰਕ(db % 16));
+        i = i + 1;
+    }
+    ਲਿਖੋ("\"}\n");
+    ਵਾਪਸ 0;
+}
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
     ਰੱਖ cmd = ਦਲੀਲ(1);
@@ -413,6 +563,11 @@
     }
     ਜੇ cmd == "dump-scan" {
         ਵਾਪਸ cmd_dump_scan(ਦਲੀਲ(2));
+    }
+    ਜੇ cmd == "fetch-entity" {
+        ਜੇ ਦਲੀਲਗਿਣਤੀ() < 7 { ਵਾਪਸ 2; }
+        ਵਾਪਸ cmd_fetch_entity(ਦਲੀਲ(2), ਦਲੀਲ(3),
+            ਦਲੀਲ(4), ਦਲੀਲ(5), ਦਲੀਲ(6));
     }
     ਜੇ cmd == "discover" {
         ਬਦਲ limit = 200;

@@ -4,7 +4,9 @@
 // intermediate -> Ed25519 leaf (SAN example.com,
 // *.example.org), ECDSA and RSA leaves under the root,
 // CertificateVerify signatures (Ed25519 / ECDSA raw /
-// RSA-PSS) over a fixed transcript hash, plus hostname,
+// RSA-PSS) over a fixed transcript hash, an ECDSA
+// P-384/SHA-384 root->intermediate->leaf chain with
+// 0x0503 CertificateVerify, plus hostname,
 // expiry and wrong-anchor failures. Fixture certs only
 // (generated 2027-01-01, valid to 2036); no production
 // trust anchor is embedded. Exit 42 only if exact.
@@ -134,6 +136,50 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਕੰਮ load_p384root(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸਰਟਜਾਂਚ::slot_clear(slot);
+    ਜੇ !load_slot(slot, "308201e43082016ba0030201020214246965b80949afcf6813ba25d84a6fe583a84aed300a06082a8648ce3d040303302031") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "1e301c06035504030c154e69726d616c2054657374205033383420526f6f74301e170d3237303130313034303135395a170d") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "3336313232393034303135395a3020311e301c06035504030c154e69726d616c2054657374205033383420526f6f74307630") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "1006072a8648ce3d020106052b81040022036200046290a9a6e42676609b46deac30b9f89b366173da196713d892da9caf44") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "06f86e259b758cca589195946904bb0bd39c0980995cf9f19ac9cab73616c11e802895808fc156f85556a5875f28866a9e9a") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "4330707f77b633ec5e40c23ddc9679dacda3663064301d0603551d0e0416041407acef7eb29ee015bb3a57fdecdd5a00e195") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "b3e2301f0603551d2304183016801407acef7eb29ee015bb3a57fdecdd5a00e195b3e230120603551d130101ff0408300601") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "01ff020101300e0603551d0f0101ff040403020106300a06082a8648ce3d040303036700306402306e04f9fc027465aa7a6a") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "a5e1e2168367abd449f06cf8db1833867d5aa12d888784d437a6c5d1119d504b7a6d79a9d1fd0230202eed2f1e1d77f465e2") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "a9ae182416fa65930e704e0706a51bab7f687cb1568ae3be1a1fbd17dd4e49c87846aa1bc715") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ load_p384inter(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸਰਟਜਾਂਚ::slot_clear(slot);
+    ਜੇ !load_slot(slot, "308201ec30820173a003020102021462b00cbb32875b82cf47396238c77eff67906c7c300a06082a8648ce3d040303302031") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "1e301c06035504030c154e69726d616c2054657374205033383420526f6f74301e170d3237303130313034303135395a170d") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "3336313232393034303135395a30283126302406035504030c1d4e69726d616c2054657374205033383420496e7465726d65") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "64696174653076301006072a8648ce3d020106052b81040022036200047c52e4cf0c7542353ca7ab5aeee493e8f436d243ac") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "a26753966e16532ccbfc0353ce7e5c66181bf47c897d16b3eecbb00cf0b98cf64265624e76fba92d38cc6a74ddf649466a95") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "d085fae4447d66c54b40a6714198676a86b9bccec0609f3450a366306430120603551d130101ff040830060101ff02010030") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "0e0603551d0f0101ff040403020106301d0603551d0e041604149aa73cb290b564230285750f0be36c5d42fba21c301f0603") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "551d2304183016801407acef7eb29ee015bb3a57fdecdd5a00e195b3e2300a06082a8648ce3d040303036700306402306bb6") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "8515b3e164cba4f6cc89d0b29d8963985fe17dbd3c10dbdf72cf1906cd4d43d0891fe8b82bb911490358d00f790c02302364") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "01bc1fbb95ff56ed342ec43b68b2b6050be8a460b26b52dbdb53872a2dce8e1c22faefe055e4455160298cb022e5") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ load_p384leaf(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸਰਟਜਾਂਚ::slot_clear(slot);
+    ਜੇ !load_slot(slot, "3082021b308201a1a00302010202140602a4bd7678697ee5281311731955b3d65631ff300a06082a8648ce3d040303302831") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "26302406035504030c1d4e69726d616c2054657374205033383420496e7465726d656469617465301e170d32373031303130") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "34303135395a170d3336313232393034303135395a30163114301206035504030c0b6578616d706c652e636f6d3076301006") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "072a8648ce3d020106052b8104002203620004958d8ee945e5c61b4c04778983a783687f3a29faac97260b859f1410022fe5") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "d1edaf2ef6a57871e0e0d648a8a5f82a1d201e0bb06a4f8a70fb5b02abaa2367bf7cc15e30829c166edd1681e67ba788b3e6") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "7670ed1b165df3f634df6ab13faf33a3819d30819a300c0603551d130101ff04023000300e0603551d0f0101ff0404030207") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "8030130603551d25040c300a06082b0601050507030130250603551d11041e301c820b6578616d706c652e636f6d820d2a2e") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "6578616d706c652e6f7267301d0603551d0e04160414c51f3485301ef12f8395311b153d81ebcc01b84f301f0603551d2304") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "18301680149aa73cb290b564230285750f0be36c5d42fba21c300a06082a8648ce3d0403030368003065023100ab93f2bfe0") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "33580c719b3f10a7f0944e79996ad663c3fec81cc72548974657836c5d4a11bb0862b59f611a18df2ee97502301886173583") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "c55618c1df5efb36b6768a6afbefa6bf7bdb4b23ad6635897447e64241d85620b148a6511a9544e6edc226") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਰੱਖ now: ਪੂਰਨ੬੪ = 1811808000;
     ਸਰਟਜਾਂਚ::reset();
@@ -199,6 +245,25 @@
     ਜੇ !load_sig("b5b166218b0a2df38fea3971d8ddbc66a2029144b34ff7e55972dcc5f61b41071c81724f7ecd8e72c3fac594ae8294f73019768cca6dca03f7438585465c305eb3e075fd6b61ba6e3a2c43ce3eca3f4b724c780c6c496ca4f7518286d61f50a31074028be2ba7fa53e502e32f1ecf22999f1d7814eacf140ff7da7c9101269b9d07049df5200f272c69cac9649bc5071255cd05d8cc8d744c7448e48d9da49b8be229e585c926acf6f5d19f745e3fc69350020af6fc67cc39e15ca1a0eb56b8b4835879210e030de49682d6acc4654522e2810d342b3fae7649154950f6035a7294ab7c2f84b7db9fc687e57791becbe451cfb8cc5e228f3224c4b7be63d6f21") { ਵਾਪਸ 28; }
     ਜੇ ਸਰਟਜਾਂਚ::certificate_verify(2052) != 0 {
         ਵਾਪਸ 29;
+    }
+    // P-384 chain: ECDSA-SHA384 signatures throughout.
+    ਜੇ !load_p384leaf(0) { ਵਾਪਸ 30; }
+    ਜੇ !load_p384inter(1) { ਵਾਪਸ 31; }
+    ਜੇ !load_p384root(4) { ਵਾਪਸ 32; }
+    ਜੇ ਸਰਟਜਾਂਚ::leaf_alg() != 2 { ਵਾਪਸ 33; }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("example.com", now) != 0 {
+        ਵਾਪਸ 34;
+    }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("www.example.org", now)
+        != 0 { ਵਾਪਸ 35; }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("evil.example.com", now)
+        == 0 { ਵਾਪਸ 36; }
+    ਜੇ !load_sig("562daf42a743018787c026eb3c664b0569b140b5fc57095bd0ecf6aaa22c6356cff97c69b96dee5ccd5d17f9453b983f7afa40cd10e8d503936f77568ae803faaf236b6b8d5bde13fe1f88029a8c0d5bb75becfbd3efc1fd30ede98c9c339421") { ਵਾਪਸ 37; }
+    ਜੇ ਸਰਟਜਾਂਚ::certificate_verify(1283) != 0 {
+        ਵਾਪਸ 38;
+    }
+    ਜੇ ਸਰਟਜਾਂਚ::certificate_verify(1027) == 0 {
+        ਵਾਪਸ 39;
     }
     ਵਾਪਸ 42;
 }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Android ARM64 NativeActivity shell in Nirmal (100%
 // slice C4): own AArch64 encoder + builder emitting
-// ANativeActivity_onCreate with the nine callbacks
-// hello_native.c installs, now with real behaviour:
+// ANativeActivity_onCreate with the eleven callbacks
+// payload_shell.c installs (hello_native.c nine plus
+// onNativeWindowResized/RedrawNeeded redraw), with
+// real behaviour:
 // lifecycle state + __android_log_print logging
 // (liblog.so DT_NEEDED), window geometry RGBA_8888,
 // software drawing into the locked ANativeWindow
@@ -325,6 +327,16 @@
     ਰੱਖ patched = ਆਰਮ੬੪ਸਾਂਝਾ::ਕੋਡਸ਼ਬਦਬਦਲੋ(site / 4, word);
     ਜੇ !patched { aa_state[18] = 1; }
 }
+// ANativeActivityCallbacks slot indices: onStart 0,
+// onResume 1, onSaveInstanceState 2, onPause 3,
+// onStop 4, onDestroy 5, onWindowFocusChanged 6,
+// onNativeWindowCreated 7, onNativeWindowResized 8,
+// onNativeWindowRedrawNeeded 9,
+// onNativeWindowDestroyed 10, onInputQueueCreated 11,
+// onInputQueueDestroyed 12, onConfigurationChanged 13,
+// onLowMemory 14. Stub order i: start, resume, pause,
+// stop, destroy, windowCreated, windowDestroyed,
+// inputCreated, inputDestroyed, resized, redraw.
 ਕੰਮ callback_slot(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ i == 0 { ਵਾਪਸ 0; }
     ਜੇ i == 1 { ਵਾਪਸ 1; }
@@ -332,9 +344,16 @@
     ਜੇ i == 3 { ਵਾਪਸ 4; }
     ਜੇ i == 4 { ਵਾਪਸ 5; }
     ਜੇ i == 5 { ਵਾਪਸ 7; }
-    ਜੇ i == 6 { ਵਾਪਸ 8; }
-    ਜੇ i == 7 { ਵਾਪਸ 9; }
-    ਵਾਪਸ 10;
+    ਜੇ i == 6 { ਵਾਪਸ 10; }
+    ਜੇ i == 7 { ਵਾਪਸ 11; }
+    ਜੇ i == 8 { ਵਾਪਸ 12; }
+    ਜੇ i == 9 { ਵਾਪਸ 8; }
+    ਵਾਪਸ 9;
+}
+ਕੰਮ stub_kind(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 9 { ਵਾਪਸ 4 + i; }
+    ਜੇ i == 9 { ਵਾਪਸ 20; }
+    ਵਾਪਸ 21;
 }
 // Data segment at 32768, text page 16384: adrp +4
 // pages reaches the data page from any text offset.
@@ -589,6 +608,12 @@
     emit_or_flag(enc_ldr(19, 31, 8));
     e_epilogue(32);
 }
+ਕੰਮ emit_window_redraw(msg_offset: ਪੂਰਨ੩੨) {
+    e_prologue(16);
+    e_log(msg_offset);
+    e_bl_draw();
+    e_epilogue(16);
+}
 ਕੰਮ emit_input_destroyed() {
     e_prologue(16);
     emit_or_flag(enc_mov(0, 1));
@@ -638,7 +663,7 @@
         i = i + 1;
     }
     aa_state[3] = 32768;
-    // onCreate: cbz null -> ret; install nine slots;
+    // onCreate: cbz null -> ret; install eleven slots;
     // log; ret.
     ਰੱਖ p_null = e_fwd(100);
     e_prologue(16);
@@ -646,8 +671,8 @@
     // Stub offsets are patched in after emission via
     // adr placeholders recorded as patches kind 4+i.
     i = 0;
-    ਜਦਤੱਕ i < 9 {
-        add_patch(4 + i, 2);
+    ਜਦਤੱਕ i < 11 {
+        add_patch(stub_kind(i), 2);
         emit_or_flag(enc_str(2, 1, callback_slot(i) * 8));
         i = i + 1;
     }
@@ -655,7 +680,7 @@
     e_epilogue(16);
     fix_fwd(p_null, cur_off() - 4);
     aa_state[2] = cur_off();
-    // Nine callbacks in hello_native.c order.
+    // Eleven callbacks in payload_shell.c order.
     aa_state[4] = cur_off();
     emit_lifecycle_stub(1, 0);
     aa_state[5] = cur_off();
@@ -674,6 +699,10 @@
     emit_input_created();
     aa_state[12] = cur_off();
     emit_input_destroyed();
+    aa_state[20] = cur_off();
+    emit_window_redraw(336);
+    aa_state[21] = cur_off();
+    emit_window_redraw(352);
     emit_draw();
     emit_input_ready();
     aa_state[13] = cur_off();
@@ -729,6 +758,10 @@
     emit_data_text("input queue destroyed");
     emit_data_pad_to(312);
     emit_data_text("lifecycle=%d taps=%d");
+    emit_data_pad_to(336);
+    emit_data_text("window resized");
+    emit_data_pad_to(352);
+    emit_data_text("redraw needed");
     ਜੇ aa_state[18] != 0 { ਵਾਪਸ -10; }
     ਰੱਖ exp_ok = ਆਰਮ੬੪ਸਾਂਝਾ::ਨਿਰਯਾਤਪਾਓ(
         "ANativeActivity_onCreate", 0);

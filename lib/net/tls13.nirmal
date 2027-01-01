@@ -856,14 +856,15 @@
     hello_be16(2);
     hello_be16(29);
     // signature_algorithms: ed25519,
-    // ecdsa_secp256r1_sha256, rsa_pss_rsae_sha256.
-    // (rsa_pkcs1 is not a TLS 1.3 CertificateVerify
-    // scheme and is no longer offered.)
+    // ecdsa_secp256r1_sha256, ecdsa_secp384r1_sha384,
+    // rsa_pss_rsae_sha256. (rsa_pkcs1 is not a TLS 1.3
+    // CertificateVerify scheme, not offered.)
     hello_be16(13);
+    hello_be16(10);
     hello_be16(8);
-    hello_be16(6);
     hello_be16(2055);
     hello_be16(1027);
+    hello_be16(1283);
     hello_be16(2052);
     // key_share: x25519 + caller-supplied public bytes.
     hello_be16(51);

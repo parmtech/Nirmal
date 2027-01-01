@@ -25,6 +25,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_rec: [ਪੂਰਨ੩੨; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_priv: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_plain: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_path: [ਪੂਰਨ੩੨; 2048];
 
 ਕੰਮ send_bytes(fd: ਪੂਰਨ੩੨, which: ਪੂਰਨ੩੨,
         len: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -229,8 +230,13 @@
     ਟੀਐਲਐਸਹੱਥ::msg_clear();
     ਬਦਲ ok = stage_text("GET ");
     ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
-    ok = stage_text(path);
-    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ pi = 0;
+    ਜਦਤੱਕ pi < hc_state[6] {
+        ਜੇ !ਟੀਐਲਐਸਹੱਥ::msg_put(hc_path[pi]) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        pi = pi + 1;
+    }
     ok = stage_text(" HTTP/1.1\r\nHost: ");
     ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
     ok = stage_text(host);
@@ -467,6 +473,15 @@
 ਜਨਤਕ ਕੰਮ get_connected(fd: ਪੂਰਨ੩੨, host: ਲਿਖਤ,
         path: ਲਿਖਤ, anchor_der: ਲਿਖਤ,
         unix_time: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    // Copy path first: callers may pass a staged
+    // binary-buffer view that send_bytes reuses.
+    ਜੇ ਲੰਬਾਈ(path) > 2048 { ਵਾਪਸ -25; }
+    hc_state[6] = ਲੰਬਾਈ(path);
+    ਬਦਲ path_i = 0;
+    ਜਦਤੱਕ path_i < hc_state[6] {
+        hc_path[path_i] = ਬਾਈਟ(path, path_i);
+        path_i = path_i + 1;
+    }
     ਰੱਖ anchor_ok = load_anchor(anchor_der);
     ਜੇ !anchor_ok { ਵਾਪਸ -12; }
     ਟੀਐਲਐਸਹੱਥ::reset();

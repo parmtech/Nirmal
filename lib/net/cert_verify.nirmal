@@ -11,12 +11,13 @@
 //    time, hostname vs SAN (one-label wildcard, no CN
 //    fallback).
 //  - Signatures: Ed25519 (RFC 8032, own SHA-512),
-//    ECDSA P-256/SHA-256, RSA PKCS#1 v1.5/SHA-256 and
+//    ECDSA P-256/SHA-256, ECDSA P-384/SHA-384 (own
+//    SHA-384), RSA PKCS#1 v1.5/SHA-256 and
 //    RSA-PSS/SHA-256/MGF1-SHA-256 (salt 32), over a
 //    generic radix-2^16 Montgomery bignum (odd modulus
 //    up to 4096 bits). SHA-1/MD5/other curves fail
 //    closed. CertificateVerify schemes 0x0807, 0x0403,
-//    0x0804 with the RFC 8446 4.4.3 signed content.
+//    0x0503, 0x0804 with the RFC 8446 4.4.3 content.
 // Bounded: cert 8192 B/slot, message 8192, signature
 // 8192. Not claimed: revocation (CRL/OCSP), name
 // constraints, policy, side-channel hardening audit.
@@ -736,6 +737,34 @@
         i = i + 1;
     }
 }
+ਕੰਮ s384_h0(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ i == 0 { ਵਾਪਸ ((ਜਾਂਚਬਦਲੀ(52155) << 48) | (ਜਾਂਚਬਦਲੀ(40285) << 32) | (ਜਾਂਚਬਦਲੀ(49413) << 16) | ਜਾਂਚਬਦਲੀ(40664)); }
+    ਜੇ i == 1 { ਵਾਪਸ ((ਜਾਂਚਬਦਲੀ(25242) << 48) | (ਜਾਂਚਬਦਲੀ(10538) << 32) | (ਜਾਂਚਬਦਲੀ(13948) << 16) | ਜਾਂਚਬਦਲੀ(54535)); }
+    ਜੇ i == 2 { ਵਾਪਸ ((ਜਾਂਚਬਦਲੀ(37209) << 48) | (ਜਾਂਚਬਦਲੀ(346) << 32) | (ਜਾਂਚਬਦਲੀ(12400) << 16) | ਜਾਂਚਬਦਲੀ(56599)); }
+    ਜੇ i == 3 { ਵਾਪਸ ((ਜਾਂਚਬਦਲੀ(5423) << 48) | (ਜਾਂਚਬਦਲੀ(60632) << 32) | (ਜਾਂਚਬਦਲੀ(63246) << 16) | ਜਾਂਚਬਦਲੀ(22841)); }
+    ਜੇ i == 4 { ਵਾਪਸ ((ਜਾਂਚਬਦਲੀ(26419) << 48) | (ਜਾਂਚਬਦਲੀ(9831) << 32) | (ਜਾਂਚਬਦਲੀ(65472) << 16) | ਜਾਂਚਬਦਲੀ(2865)); }
+    ਜੇ i == 5 { ਵਾਪਸ ((ਜਾਂਚਬਦਲੀ(36532) << 48) | (ਜਾਂਚਬਦਲੀ(19079) << 32) | (ਜਾਂਚਬਦਲੀ(26712) << 16) | ਜਾਂਚਬਦਲੀ(5393)); }
+    ਜੇ i == 6 { ਵਾਪਸ ((ਜਾਂਚਬਦਲੀ(56076) << 48) | (ਜਾਂਚਬਦਲੀ(11789) << 32) | (ਜਾਂਚਬਦਲੀ(25849) << 16) | ਜਾਂਚਬਦਲੀ(36775)); }
+    ਜੇ i == 7 { ਵਾਪਸ ((ਜਾਂਚਬਦਲੀ(18357) << 48) | (ਜਾਂਚਬਦਲੀ(18461) << 32) | (ਜਾਂਚਬਦਲੀ(48890) << 16) | ਜਾਂਚਬਦਲੀ(20388)); }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ sha384_reset() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 { s512_set(0, i, s384_h0(i)); i = i + 1; }
+    s512_state[0] = 0;
+    s512_state[1] = 0;
+    s512_state[2] = 0;
+}
+// SHA-384 of cv_msg[0..msg_len) into cv_digest[0..48).
+ਕੰਮ sha384_msg() {
+    sha384_reset();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cv_len[5] {
+        sha512_put(cv_msg[i]);
+        i = i + 1;
+    }
+    sha512_final();
+}
 // SHA-256 of cv_msg[0..msg_len) into cv_digest[0..32).
 ਕੰਮ sha256_msg() {
     ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
@@ -766,6 +795,191 @@
 // 9 Gy
 // 10 (p-5)/8
 ਕੰਮ const_byte(which: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // P-384: 11 p, 12 n, 13 Gx, 14 Gy (48 bytes).
+    ਜੇ which == 11 && i == 0 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 1 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 2 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 3 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 4 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 5 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 6 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 7 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 8 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 9 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 10 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 11 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 12 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 13 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 14 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 15 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 16 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 17 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 18 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 19 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 20 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 21 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 22 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 23 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 24 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 25 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 26 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 27 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 28 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 29 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 30 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 31 { ਵਾਪਸ 254; }
+    ਜੇ which == 11 && i == 32 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 33 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 34 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 35 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 44 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 45 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 46 { ਵਾਪਸ 255; }
+    ਜੇ which == 11 && i == 47 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 0 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 1 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 2 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 3 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 4 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 5 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 6 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 7 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 8 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 9 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 10 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 11 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 12 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 13 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 14 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 15 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 16 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 17 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 18 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 19 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 20 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 21 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 22 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 23 { ਵਾਪਸ 255; }
+    ਜੇ which == 12 && i == 24 { ਵਾਪਸ 199; }
+    ਜੇ which == 12 && i == 25 { ਵਾਪਸ 99; }
+    ਜੇ which == 12 && i == 26 { ਵਾਪਸ 77; }
+    ਜੇ which == 12 && i == 27 { ਵਾਪਸ 129; }
+    ਜੇ which == 12 && i == 28 { ਵਾਪਸ 244; }
+    ਜੇ which == 12 && i == 29 { ਵਾਪਸ 55; }
+    ਜੇ which == 12 && i == 30 { ਵਾਪਸ 45; }
+    ਜੇ which == 12 && i == 31 { ਵਾਪਸ 223; }
+    ਜੇ which == 12 && i == 32 { ਵਾਪਸ 88; }
+    ਜੇ which == 12 && i == 33 { ਵਾਪਸ 26; }
+    ਜੇ which == 12 && i == 34 { ਵਾਪਸ 13; }
+    ਜੇ which == 12 && i == 35 { ਵਾਪਸ 178; }
+    ਜੇ which == 12 && i == 36 { ਵਾਪਸ 72; }
+    ਜੇ which == 12 && i == 37 { ਵਾਪਸ 176; }
+    ਜੇ which == 12 && i == 38 { ਵਾਪਸ 167; }
+    ਜੇ which == 12 && i == 39 { ਵਾਪਸ 122; }
+    ਜੇ which == 12 && i == 40 { ਵਾਪਸ 236; }
+    ਜੇ which == 12 && i == 41 { ਵਾਪਸ 236; }
+    ਜੇ which == 12 && i == 42 { ਵਾਪਸ 25; }
+    ਜੇ which == 12 && i == 43 { ਵਾਪਸ 106; }
+    ਜੇ which == 12 && i == 44 { ਵਾਪਸ 204; }
+    ਜੇ which == 12 && i == 45 { ਵਾਪਸ 197; }
+    ਜੇ which == 12 && i == 46 { ਵਾਪਸ 41; }
+    ਜੇ which == 12 && i == 47 { ਵਾਪਸ 115; }
+    ਜੇ which == 13 && i == 0 { ਵਾਪਸ 170; }
+    ਜੇ which == 13 && i == 1 { ਵਾਪਸ 135; }
+    ਜੇ which == 13 && i == 2 { ਵਾਪਸ 202; }
+    ਜੇ which == 13 && i == 3 { ਵਾਪਸ 34; }
+    ਜੇ which == 13 && i == 4 { ਵਾਪਸ 190; }
+    ਜੇ which == 13 && i == 5 { ਵਾਪਸ 139; }
+    ਜੇ which == 13 && i == 6 { ਵਾਪਸ 5; }
+    ਜੇ which == 13 && i == 7 { ਵਾਪਸ 55; }
+    ਜੇ which == 13 && i == 8 { ਵਾਪਸ 142; }
+    ਜੇ which == 13 && i == 9 { ਵਾਪਸ 177; }
+    ਜੇ which == 13 && i == 10 { ਵਾਪਸ 199; }
+    ਜੇ which == 13 && i == 11 { ਵਾਪਸ 30; }
+    ਜੇ which == 13 && i == 12 { ਵਾਪਸ 243; }
+    ਜੇ which == 13 && i == 13 { ਵਾਪਸ 32; }
+    ਜੇ which == 13 && i == 14 { ਵਾਪਸ 173; }
+    ਜੇ which == 13 && i == 15 { ਵਾਪਸ 116; }
+    ਜੇ which == 13 && i == 16 { ਵਾਪਸ 110; }
+    ਜੇ which == 13 && i == 17 { ਵਾਪਸ 29; }
+    ਜੇ which == 13 && i == 18 { ਵਾਪਸ 59; }
+    ਜੇ which == 13 && i == 19 { ਵਾਪਸ 98; }
+    ਜੇ which == 13 && i == 20 { ਵਾਪਸ 139; }
+    ਜੇ which == 13 && i == 21 { ਵਾਪਸ 167; }
+    ਜੇ which == 13 && i == 22 { ਵਾਪਸ 155; }
+    ਜੇ which == 13 && i == 23 { ਵਾਪਸ 152; }
+    ਜੇ which == 13 && i == 24 { ਵਾਪਸ 89; }
+    ਜੇ which == 13 && i == 25 { ਵਾਪਸ 247; }
+    ਜੇ which == 13 && i == 26 { ਵਾਪਸ 65; }
+    ਜੇ which == 13 && i == 27 { ਵਾਪਸ 224; }
+    ਜੇ which == 13 && i == 28 { ਵਾਪਸ 130; }
+    ਜੇ which == 13 && i == 29 { ਵਾਪਸ 84; }
+    ਜੇ which == 13 && i == 30 { ਵਾਪਸ 42; }
+    ਜੇ which == 13 && i == 31 { ਵਾਪਸ 56; }
+    ਜੇ which == 13 && i == 32 { ਵਾਪਸ 85; }
+    ਜੇ which == 13 && i == 33 { ਵਾਪਸ 2; }
+    ਜੇ which == 13 && i == 34 { ਵਾਪਸ 242; }
+    ਜੇ which == 13 && i == 35 { ਵਾਪਸ 93; }
+    ਜੇ which == 13 && i == 36 { ਵਾਪਸ 191; }
+    ਜੇ which == 13 && i == 37 { ਵਾਪਸ 85; }
+    ਜੇ which == 13 && i == 38 { ਵਾਪਸ 41; }
+    ਜੇ which == 13 && i == 39 { ਵਾਪਸ 108; }
+    ਜੇ which == 13 && i == 40 { ਵਾਪਸ 58; }
+    ਜੇ which == 13 && i == 41 { ਵਾਪਸ 84; }
+    ਜੇ which == 13 && i == 42 { ਵਾਪਸ 94; }
+    ਜੇ which == 13 && i == 43 { ਵਾਪਸ 56; }
+    ਜੇ which == 13 && i == 44 { ਵਾਪਸ 114; }
+    ਜੇ which == 13 && i == 45 { ਵਾਪਸ 118; }
+    ਜੇ which == 13 && i == 46 { ਵਾਪਸ 10; }
+    ਜੇ which == 13 && i == 47 { ਵਾਪਸ 183; }
+    ਜੇ which == 14 && i == 0 { ਵਾਪਸ 54; }
+    ਜੇ which == 14 && i == 1 { ਵਾਪਸ 23; }
+    ਜੇ which == 14 && i == 2 { ਵਾਪਸ 222; }
+    ਜੇ which == 14 && i == 3 { ਵਾਪਸ 74; }
+    ਜੇ which == 14 && i == 4 { ਵਾਪਸ 150; }
+    ਜੇ which == 14 && i == 5 { ਵਾਪਸ 38; }
+    ਜੇ which == 14 && i == 6 { ਵਾਪਸ 44; }
+    ਜੇ which == 14 && i == 7 { ਵਾਪਸ 111; }
+    ਜੇ which == 14 && i == 8 { ਵਾਪਸ 93; }
+    ਜੇ which == 14 && i == 9 { ਵਾਪਸ 158; }
+    ਜੇ which == 14 && i == 10 { ਵਾਪਸ 152; }
+    ਜੇ which == 14 && i == 11 { ਵਾਪਸ 191; }
+    ਜੇ which == 14 && i == 12 { ਵਾਪਸ 146; }
+    ਜੇ which == 14 && i == 13 { ਵਾਪਸ 146; }
+    ਜੇ which == 14 && i == 14 { ਵਾਪਸ 220; }
+    ਜੇ which == 14 && i == 15 { ਵਾਪਸ 41; }
+    ਜੇ which == 14 && i == 16 { ਵਾਪਸ 248; }
+    ਜੇ which == 14 && i == 17 { ਵਾਪਸ 244; }
+    ਜੇ which == 14 && i == 18 { ਵਾਪਸ 29; }
+    ਜੇ which == 14 && i == 19 { ਵਾਪਸ 189; }
+    ਜੇ which == 14 && i == 20 { ਵਾਪਸ 40; }
+    ਜੇ which == 14 && i == 21 { ਵਾਪਸ 154; }
+    ਜੇ which == 14 && i == 22 { ਵਾਪਸ 20; }
+    ਜੇ which == 14 && i == 23 { ਵਾਪਸ 124; }
+    ਜੇ which == 14 && i == 24 { ਵਾਪਸ 233; }
+    ਜੇ which == 14 && i == 25 { ਵਾਪਸ 218; }
+    ਜੇ which == 14 && i == 26 { ਵਾਪਸ 49; }
+    ਜੇ which == 14 && i == 27 { ਵਾਪਸ 19; }
+    ਜੇ which == 14 && i == 28 { ਵਾਪਸ 181; }
+    ਜੇ which == 14 && i == 29 { ਵਾਪਸ 240; }
+    ਜੇ which == 14 && i == 30 { ਵਾਪਸ 184; }
+    ਜੇ which == 14 && i == 31 { ਵਾਪਸ 192; }
+    ਜੇ which == 14 && i == 32 { ਵਾਪਸ 10; }
+    ਜੇ which == 14 && i == 33 { ਵਾਪਸ 96; }
+    ਜੇ which == 14 && i == 34 { ਵਾਪਸ 177; }
+    ਜੇ which == 14 && i == 35 { ਵਾਪਸ 206; }
+    ਜੇ which == 14 && i == 36 { ਵਾਪਸ 29; }
+    ਜੇ which == 14 && i == 37 { ਵਾਪਸ 126; }
+    ਜੇ which == 14 && i == 38 { ਵਾਪਸ 129; }
+    ਜੇ which == 14 && i == 39 { ਵਾਪਸ 157; }
+    ਜੇ which == 14 && i == 40 { ਵਾਪਸ 122; }
+    ਜੇ which == 14 && i == 41 { ਵਾਪਸ 67; }
+    ਜੇ which == 14 && i == 42 { ਵਾਪਸ 29; }
+    ਜੇ which == 14 && i == 43 { ਵਾਪਸ 124; }
+    ਜੇ which == 14 && i == 44 { ਵਾਪਸ 144; }
+    ਜੇ which == 14 && i == 45 { ਵਾਪਸ 234; }
+    ਜੇ which == 14 && i == 46 { ਵਾਪਸ 14; }
+    ਜੇ which == 14 && i == 47 { ਵਾਪਸ 95; }
     ਜੇ which == 0 && i == 0 { ਵਾਪਸ 127; }
     ਜੇ which == 0 && i == 1 { ਵਾਪਸ 255; }
     ਜੇ which == 0 && i == 2 { ਵਾਪਸ 255; }
@@ -1100,14 +1314,34 @@
         i = i + 1;
     }
 }
-ਕੰਮ bn_setup_const(which: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    // Stage constant bytes in cv_out[6000..6032).
+ਕੰਮ bn_load_const_len(r: ਪੂਰਨ੩੨, which: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) {
+    bn_zero(r);
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 32 {
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ byte_i = len - 1 - i;
+        ਰੱਖ limb = i / 2;
+        ਜੇ i % 2 == 0 {
+            bn[r * 256 + limb] = bn[r * 256 + limb]
+                + const_byte(which, byte_i);
+        } ਨਹੀਂਤਾਂ {
+            bn[r * 256 + limb] = bn[r * 256 + limb]
+                + const_byte(which, byte_i) * 256;
+        }
+        i = i + 1;
+    }
+}
+ਕੰਮ bn_setup_const_len(which: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
         cv_out[6000 + i] = const_byte(which, i);
         i = i + 1;
     }
-    ਵਾਪਸ bn_setup(4, 6000, 32);
+    ਵਾਪਸ bn_setup(4, 6000, len);
+}
+ਕੰਮ bn_setup_const(which: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ bn_setup_const_len(which, 32);
 }
 
 // SHA-256 of src[at..at+len) into cv_out[out_at..+32)
@@ -1456,20 +1690,35 @@
         i = i + 1;
     }
 }
-// Verify ECDSA P-256. Key: 65-byte uncompressed point
-// at key_src/key_at. Sig: DER (raw=0) or 64-byte raw
-// r||s (raw=1) at sig_src/sig_at. Message cv_msg.
-ਕੰਮ ecdsa_verify(key_src: ਪੂਰਨ੩੨, key_at: ਪੂਰਨ੩੨,
-        sig_src: ਪੂਰਨ੩੨, sig_at: ਪੂਰਨ੩੨,
-        sig_len: ਪੂਰਨ੩੨, raw: ਪੂਰਨ੩੨) -> ਤਰਕ {
+// Verify ECDSA P-256 (curve 0) or P-384 (curve 1).
+// Key: uncompressed point at key_src/key_at. Sig: DER
+// (raw=0) or raw r||s (raw=1) at sig_src/sig_at.
+// hash384: 0 = SHA-256, 1 = SHA-384. Message cv_msg.
+ਕੰਮ ecdsa_verify_curve(key_src: ਪੂਰਨ੩੨,
+        key_at: ਪੂਰਨ੩੨, sig_src: ਪੂਰਨ੩੨,
+        sig_at: ਪੂਰਨ੩੨, sig_len: ਪੂਰਨ੩੨,
+        raw: ਪੂਰਨ੩੨, curve: ਪੂਰਨ੩੨,
+        hash384: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ clen = 32;
+    ਬਦਲ p_which = 6;
+    ਬਦਲ n_which = 7;
+    ਬਦਲ gx_which = 8;
+    ਬਦਲ gy_which = 9;
+    ਜੇ curve == 1 {
+        clen = 48;
+        p_which = 11;
+        n_which = 12;
+        gx_which = 13;
+        gy_which = 14;
+    }
     ਜੇ src_byte(key_src, key_at) != 4 { ਵਾਪਸ ਝੂਠ; }
-    // Stage r, s big-endian at cv_out[200..264).
+    // Stage r, s big-endian at cv_out[200..200+2clen).
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 64 { cv_out[200 + i] = 0; i = i + 1; }
+    ਜਦਤੱਕ i < 96 { cv_out[200 + i] = 0; i = i + 1; }
     ਜੇ raw == 1 {
-        ਜੇ sig_len != 64 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ sig_len != 2 * clen { ਵਾਪਸ ਝੂਠ; }
         i = 0;
-        ਜਦਤੱਕ i < 64 {
+        ਜਦਤੱਕ i < 2 * clen {
             cv_out[200 + i] = src_byte(sig_src, sig_at + i);
             i = i + 1;
         }
@@ -1488,7 +1737,7 @@
                 ਵਾਪਸ ਝੂਠ;
             }
             ਰੱਖ ilen = src_byte(sig_src, pos + 1);
-            ਜੇ ilen < 1 || ilen > 33
+            ਜੇ ilen < 1 || ilen > clen + 1
                 || pos + 2 + ilen > sig_at + sig_len {
                 ਵਾਪਸ ਝੂਠ;
             }
@@ -1501,9 +1750,9 @@
             ਬਦਲ j = 0;
             ਜਦਤੱਕ j < ilen {
                 ਰੱਖ v = src_byte(sig_src, pos + 2 + j);
-                ਰੱਖ out_pos = 200 + which * 32
-                    + 32 - ilen + j;
-                ਜੇ out_pos >= 200 + which * 32 {
+                ਰੱਖ out_pos = 200 + which * clen
+                    + clen - ilen + j;
+                ਜੇ out_pos >= 200 + which * clen {
                     cv_out[out_pos] = v;
                 } ਨਹੀਂਤਾਂ ਜੇ v != 0 {
                     ਵਾਪਸ ਝੂਠ;
@@ -1516,16 +1765,24 @@
         ਜੇ pos != sig_at + sig_len { ਵਾਪਸ ਝੂਠ; }
     }
     // Scalar arithmetic mod n: r,s in [1,n-1], w=s^-1,
-    // u1 = e*w, u2 = r*w staged cv_out[264..328).
-    sha256_msg();
-    ਜੇ !bn_setup_const(7) { ਵਾਪਸ ਝੂਠ; }
-    bn_from_bytes(4, 4, 200, 32);
-    bn_from_bytes(5, 4, 232, 32);
+    // u1 = e*w, u2 = r*w staged after r||s.
+    ਬਦਲ digest_len = 32;
+    ਜੇ hash384 == 1 {
+        sha384_msg();
+        digest_len = 48;
+    } ਨਹੀਂਤਾਂ {
+        sha256_msg();
+    }
+    ਜੇ !bn_setup_const_len(n_which, clen) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    bn_from_bytes(4, 4, 200, clen);
+    bn_from_bytes(5, 4, 200 + clen, clen);
     ਜੇ bn_is_zero(4) || bn_is_zero(5)
         || bn_cmp_mod(4) >= 0 || bn_cmp_mod(5) >= 0 {
         ਵਾਪਸ ਝੂਠ;
     }
-    bn_reduce_bytes(6, 5, 0, 32);
+    bn_reduce_bytes(6, 5, 0, digest_len);
     bn_to_mont(4, 4);
     bn_to_mont(5, 5);
     bn_to_mont(6, 6);
@@ -1534,13 +1791,16 @@
     bn_mont_mul(9, 4, 7);
     bn_from_mont(8, 8);
     bn_from_mont(9, 9);
-    bn_to_bytes(8, 264, 32);
-    bn_to_bytes(9, 296, 32);
+    bn_to_bytes(8, 200 + 2 * clen, clen);
+    bn_to_bytes(9, 200 + 3 * clen, clen);
     // Point arithmetic mod p.
-    ਜੇ !bn_setup_const(6) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !bn_setup_const_len(p_which, clen) {
+        ਵਾਪਸ ਝੂਠ;
+    }
     // Q affine -> regs 10,11 (mont). G -> 13,14.
-    bn_from_bytes(10, key_src, key_at + 1, 32);
-    bn_from_bytes(11, key_src, key_at + 33, 32);
+    bn_from_bytes(10, key_src, key_at + 1, clen);
+    bn_from_bytes(11, key_src, key_at + 1 + clen,
+        clen);
     ਜੇ bn_cmp_mod(10) >= 0 || bn_cmp_mod(11) >= 0 {
         ਵਾਪਸ ਝੂਠ;
     }
@@ -1549,9 +1809,9 @@
     // so no extra constant is trusted.
     bn_to_mont(10, 10);
     bn_to_mont(11, 11);
-    bn_load_const(13, 8);
+    bn_load_const_len(13, gx_which, clen);
     bn_to_mont(13, 13);
-    bn_load_const(14, 9);
+    bn_load_const_len(14, gy_which, clen);
     bn_to_mont(14, 14);
     bn_mont_mul(24, 14, 14);
     bn_mont_mul(25, 13, 13);
@@ -1571,25 +1831,34 @@
     ਜੇ bn_cmp(25, 26) != 0 { ਵਾਪਸ ਝੂਠ; }
     // P1 = u1*G -> 4..6 (G affine in 13,14; p256_mul
     // stages point to 16..18).
-    p256_mul(4, 13, 4, 264, 32);
+    p256_mul(4, 13, 4, 200 + 2 * clen, clen);
     // Save P1 to 19..21, compute P2 = u2*Q -> 4..6.
     bn_copy(19, 4);
     bn_copy(20, 5);
     bn_copy(21, 6);
-    p256_mul(4, 10, 4, 296, 32);
+    p256_mul(4, 10, 4, 200 + 3 * clen, clen);
     p256_add(4, 19, 4);
     ਜੇ bn_is_zero(6) { ਵਾਪਸ ਝੂਠ; }
-    // x_aff = X / Z^2, plain, staged cv_out[328..360).
+    // x_aff = X / Z^2, plain, staged after u1||u2.
     bn_mont_mul(24, 6, 6);
     bn_invmod_mont(24, 24);
     bn_mont_mul(24, 4, 24);
     bn_from_mont(24, 24);
-    bn_to_bytes(24, 328, 32);
+    bn_to_bytes(24, 200 + 4 * clen, clen);
     // x mod n == r ?
-    ਜੇ !bn_setup_const(7) { ਵਾਪਸ ਝੂਠ; }
-    bn_reduce_bytes(4, 4, 328, 32);
-    bn_from_bytes(5, 4, 200, 32);
+    ਜੇ !bn_setup_const_len(n_which, clen) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    bn_reduce_bytes(4, 4, 200 + 4 * clen, clen);
+    bn_from_bytes(5, 4, 200, clen);
     ਵਾਪਸ bn_cmp(4, 5) == 0;
+}
+
+ਕੰਮ ecdsa_verify(key_src: ਪੂਰਨ੩੨, key_at: ਪੂਰਨ੩੨,
+        sig_src: ਪੂਰਨ੩੨, sig_at: ਪੂਰਨ੩੨,
+        sig_len: ਪੂਰਨ੩੨, raw: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ecdsa_verify_curve(key_src, key_at, sig_src,
+        sig_at, sig_len, raw, 0, 0);
 }
 
 // ---- RSA verify (PKCS#1 v1.5 + PSS, SHA-256) ----
@@ -1811,12 +2080,14 @@
 // OID equality by code: 1 Ed25519, 2 ecPublicKey,
 // 3 ecdsa-SHA256, 4 prime256v1, 5 basicConstraints,
 // 6 keyUsage, 7 extKeyUsage, 8 subjectAltName,
-// 9 serverAuth, 10 anyExtendedKeyUsage.
+// 9 serverAuth, 10 anyExtendedKeyUsage,
+// 11 ecdsa-SHA384, 12 secp384r1.
 ਕੰਮ oid_len(code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ code == 1 || code == 5 || code == 6
         || code == 7 || code == 8 { ਵਾਪਸ 3; }
     ਜੇ code == 10 { ਵਾਪਸ 4; }
     ਜੇ code == 2 { ਵਾਪਸ 7; }
+    ਜੇ code == 12 { ਵਾਪਸ 5; }
     ਵਾਪਸ 8;
 }
 ਕੰਮ oid_byte(code: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
@@ -1851,6 +2122,14 @@
         ਜੇ i == 6 { ਵਾਪਸ 3; }
         ਵਾਪਸ 1;
     }
+    ਜੇ code == 12 {
+        // secp384r1: 1.3.132.0.34
+        ਜੇ i == 0 { ਵਾਪਸ 43; }
+        ਜੇ i == 1 { ਵਾਪਸ 129; }
+        ਜੇ i == 2 { ਵਾਪਸ 4; }
+        ਜੇ i == 3 { ਵਾਪਸ 0; }
+        ਵਾਪਸ 34;
+    }
     // EC family: 42 134 72 206 61 ...
     ਜੇ i == 0 { ਵਾਪਸ 42; }
     ਜੇ i == 1 { ਵਾਪਸ 134; }
@@ -1861,9 +2140,10 @@
         ਜੇ i == 5 { ਵਾਪਸ 2; }
         ਵਾਪਸ 1;
     }
-    ਜੇ code == 3 {
+    ਜੇ code == 3 || code == 11 {
         ਜੇ i == 5 { ਵਾਪਸ 4; }
         ਜੇ i == 6 { ਵਾਪਸ 3; }
+        ਜੇ code == 11 { ਵਾਪਸ 3; }
         ਵਾਪਸ 2;
     }
     // prime256v1
@@ -1885,7 +2165,8 @@
 }
 // Algorithm OID -> code: 1 Ed25519, 2 EC/ecdsa-sha256,
 // 3 sha256WithRSA, 4 RSASSA-PSS, 5 rsaEncryption,
-// 6 prime256v1, 0 unknown (fail closed by callers).
+// 6 prime256v1, 7 ecdsa-sha384, 8 secp384r1,
+// 0 unknown (fail closed by callers).
 ਕੰਮ alg_code(at: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ oid_is(at, len, 1) {
         ਵਾਪਸ 1;
@@ -1898,6 +2179,12 @@
     }
     ਜੇ oid_is(at, len, 4) {
         ਵਾਪਸ 6;
+    }
+    ਜੇ oid_is(at, len, 11) {
+        ਵਾਪਸ 7;
+    }
+    ਜੇ oid_is(at, len, 12) {
+        ਵਾਪਸ 8;
     }
     ਜੇ len == 9 && cv_buf[at] == 42 && cv_buf[at + 1] == 134
         && cv_buf[at + 2] == 72 && cv_buf[at + 3] == 134
@@ -2245,12 +2532,16 @@
     // Algorithm parameters.
     cv_f[21] = 0;
     ਜੇ cv_f[6] == 2 {
-        // EC: parameters must be prime256v1 OID.
-        ਜੇ !der_read(r, spki_alg_end) || cv_der[0] != 6
-            || alg_code(r + cv_der[1], cv_der[2]) != 6 {
+        // EC: parameters prime256v1 (curve 1) or
+        // secp384r1 (curve 2) OID.
+        ਜੇ !der_read(r, spki_alg_end) || cv_der[0] != 6 {
             ਵਾਪਸ -11;
         }
-        cv_f[21] = 1;
+        ਰੱਖ curve_code = alg_code(r + cv_der[1],
+            cv_der[2]);
+        ਜੇ curve_code == 6 { cv_f[21] = 1; }
+        ਜੇ curve_code == 8 { cv_f[21] = 2; }
+        ਜੇ cv_f[21] == 0 { ਵਾਪਸ -11; }
         r = cv_der[3];
     } ਨਹੀਂਤਾਂ ਜੇ cv_f[6] == 5 || cv_f[6] == 4 {
         // RSA/PSS key: NULL or PSS params; skip one TLV
@@ -2299,7 +2590,10 @@
         cv_f[20] = cv_der[2];
     }
     ਜੇ cv_f[6] == 1 && cv_f[8] != 32 { ਵਾਪਸ -13; }
-    ਜੇ cv_f[6] == 2 && cv_f[8] != 65 { ਵਾਪਸ -13; }
+    ਜੇ cv_f[6] == 2 && cv_f[21] == 1
+        && cv_f[8] != 65 { ਵਾਪਸ -13; }
+    ਜੇ cv_f[6] == 2 && cv_f[21] == 2
+        && cv_f[8] != 97 { ਵਾਪਸ -13; }
     // Optional [1]/[2] unique ids, then [3] extensions.
     ਜਦਤੱਕ p < tbs_end {
         ਜੇ !der_read(p, tbs_end) { ਵਾਪਸ -14; }
@@ -2400,9 +2694,25 @@
         ਜੇ sig_len != 64 { ਵਾਪਸ ਝੂਠ; }
         ਵਾਪਸ ed25519_verify(0, cv_f[7], 0, sig_at);
     }
-    ਜੇ sig_alg == 2 && cv_f[6] == 2 {
-        ਵਾਪਸ ecdsa_verify(0, cv_f[7], 0, sig_at,
-            sig_len, 0);
+    ਜੇ sig_alg == 2 && cv_f[6] == 2
+        && cv_f[21] == 1 {
+        ਵਾਪਸ ecdsa_verify_curve(0, cv_f[7], 0,
+            sig_at, sig_len, 0, 0, 0);
+    }
+    ਜੇ sig_alg == 2 && cv_f[6] == 2
+        && cv_f[21] == 2 {
+        ਵਾਪਸ ecdsa_verify_curve(0, cv_f[7], 0,
+            sig_at, sig_len, 0, 1, 0);
+    }
+    ਜੇ sig_alg == 7 && cv_f[6] == 2
+        && cv_f[21] == 2 {
+        ਵਾਪਸ ecdsa_verify_curve(0, cv_f[7], 0,
+            sig_at, sig_len, 0, 1, 1);
+    }
+    ਜੇ sig_alg == 7 && cv_f[6] == 2
+        && cv_f[21] == 1 {
+        ਵਾਪਸ ecdsa_verify_curve(0, cv_f[7], 0,
+            sig_at, sig_len, 0, 0, 1);
     }
     ਜੇ (sig_alg == 3 || sig_alg == 4)
         && (cv_f[6] == 5 || cv_f[6] == 4) {
@@ -2565,7 +2875,8 @@
 // TLS 1.3 CertificateVerify (RFC 8446 4.4.3). Leaf in
 // slot 0, transcript hash (32) via hash_put, signature
 // via sig_put. Scheme: 0x0807 Ed25519, 0x0403 ECDSA
-// P-256 raw, 0x0804 RSA-PSS. 0 ok, negative fail.
+// P-256 raw, 0x0503 ECDSA P-384 raw, 0x0804 RSA-PSS.
+// 0 ok, negative fail.
 ਜਨਤਕ ਕੰਮ certificate_verify(scheme: ਪੂਰਨ੩੨)
         -> ਪੂਰਨ੩੨ {
     ਜੇ cv_len[7] != 32 || cv_len[0] == 0 { ਵਾਪਸ -30; }
@@ -2594,8 +2905,18 @@
         }
         ਵਾਪਸ -33;
     }
-    ਜੇ scheme == 1027 && cv_f[6] == 2 {
-        ਜੇ ecdsa_verify(0, cv_f[7], 2, 0, cv_len[6], 1) {
+    ਜੇ scheme == 1027 && cv_f[6] == 2
+        && cv_f[21] == 1 {
+        ਜੇ ecdsa_verify_curve(0, cv_f[7], 2, 0,
+                cv_len[6], 1, 0, 0) {
+            ਵਾਪਸ 0;
+        }
+        ਵਾਪਸ -33;
+    }
+    ਜੇ scheme == 1283 && cv_f[6] == 2
+        && cv_f[21] == 2 {
+        ਜੇ ecdsa_verify_curve(0, cv_f[7], 2, 0,
+                cv_len[6], 1, 1, 1) {
             ਵਾਪਸ 0;
         }
         ਵਾਪਸ -33;

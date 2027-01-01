@@ -121,10 +121,25 @@ jobs:
           adb="$sdk/platform-tools/adb"
           "$sdk/emulator/emulator" -avd nirmal34 -no-window \
             -no-audio -gpu swiftshader_indirect -accel on \
-            -no-snapshot -no-boot-anim &
-          echo $! > results/emulator.pid
-          "$adb" wait-for-device
+            -no-snapshot -no-boot-anim -no-metrics \
+            -port 5554 > results/emulator.log 2>&1 &
+          emu_pid=$!
+          echo $emu_pid > results/emulator.pid
+          # Bounded device wait: an unbounded
+          # wait-for-device hangs to the job timeout
+          # when the emulator dies early (run
+          # 53083795667 boot step >25 min).
+          timeout 120 "$adb" wait-for-device || {
+            echo "emulator device never appeared"
+            tail -n 100 results/emulator.log || true
+            exit 1
+          }
           for i in $(seq 1 60); do
+            if ! kill -0 "$emu_pid" 2>/dev/null; then
+              echo "emulator process died during boot"
+              tail -n 100 results/emulator.log || true
+              exit 1
+            fi
             booted="$("$adb" shell getprop sys.boot_completed \
               2>/dev/null | tr -d '\r')"
             echo "boot check $i: $booted"
@@ -166,5 +181,6 @@ jobs:
             results/screen.png
             results/logcat.txt
             results/activity.txt
+            results/emulator.log
           if-no-files-found: warn
           retention-days: 7

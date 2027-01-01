@@ -4,14 +4,14 @@
 // schema table names/root pages, traverse table
 // B-trees (leaf/interior, overflow chains), decode
 // records (NULL/int/TEXT/BLOB). Read-only; no WAL,
-// no index queries, no SQL. Bounded: image 262144,
+// no index queries, no SQL. Bounded: image 2097152,
 // tables 16, rows 4096 total, columns 12, decoded
-// payload pool 262144. Fail closed on malformed
+// payload pool 1048576. Fail closed on malformed
 // images. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਐਸਕਿਊਲਪੜ੍ਹੋ;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_img: [ਪੂਰਨ੩੨; 262144];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_pool: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_img: [ਪੂਰਨ੩੨; 2097152];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_pool: [ਪੂਰਨ੩੨; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_state: [ਪੂਰਨ੩੨; 16];
 // state: 0 img len 1 tables 2 rows 3 pool len
 // 4 varint len 5 cur table
@@ -191,7 +191,7 @@
         sr_cint[slot] = cint;
         sr_clen[slot] = len;
         ਜੇ ctype == 2 || ctype == 3 {
-            ਜੇ sr_state[3] + len > 262144 { ਵਾਪਸ -7; }
+            ਜੇ sr_state[3] + len > 1048576 { ਵਾਪਸ -7; }
             sr_coff[slot] = sr_state[3];
             ਬਦਲ j = 0;
             ਜਦਤੱਕ j < len {
@@ -219,7 +219,7 @@
     ਬਦਲ guard = 0;
     ਜਦਤੱਕ stack_len > 0 {
         guard = guard + 1;
-        ਜੇ guard > 512 { ਵਾਪਸ -1; }
+        ਜੇ guard > 1024 { ਵਾਪਸ -1; }
         stack_len = stack_len - 1;
         ਰੱਖ page_no = sr_stack[stack_len];
         ਜੇ page_no < 1 || page_no * 4096 > sr_state[0] {
@@ -271,7 +271,7 @@
     ਵਾਪਸ added;
 }
 ਜਨਤਕ ਕੰਮ load(image: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
-    ਜੇ ਲੰਬਾਈ(image) < 4096 || ਲੰਬਾਈ(image) > 262144
+    ਜੇ ਲੰਬਾਈ(image) < 4096 || ਲੰਬਾਈ(image) > 2097152
         || ਲੰਬਾਈ(image) % 4096 != 0 { ਵਾਪਸ -1; }
     sr_state[0] = ਲੰਬਾਈ(image);
     sr_state[1] = 0;

@@ -263,6 +263,14 @@
     ਜੇ !ok { ਵਾਪਸ -1; }
     ਵਾਪਸ jc_state[0];
 }
+ਜਨਤਕ ਕੰਮ pretty_indent(source: ਲਿਖਤ,
+        node: ਪੂਰਨ੩੨, indent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    jc_state[0] = 0;
+    jc_state[1] = 1;
+    ਬਦਲ ok = write_value(source, node, indent);
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    ਵਾਪਸ jc_state[0];
+}
 ਜਨਤਕ ਕੰਮ byte_at(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ i < 0 || i >= jc_state[0] { ਵਾਪਸ -1; }
     ਵਾਪਸ jc_out[i];
