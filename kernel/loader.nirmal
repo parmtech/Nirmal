@@ -100,7 +100,8 @@
         ਬਦਲ b: ਕੁਦਰਤੀ੮ = 0;
         ਜੇ i < available {
             ਰੱਖ bv = elf_byte(data, 4096 + offset + i, staged);
-            b = ਜਾਂਚਬਦਲੀ(bv);
+            ਰੱਖ bb: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(bv);
+            b = bb;
         }
         ਜੇ staged != 0 {
             ਮੰਚਰਾਖੀ[1 + offset + i] = b;
