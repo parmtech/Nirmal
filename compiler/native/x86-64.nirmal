@@ -535,10 +535,20 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_slot: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_dividend: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_mask: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_add: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_wide: [ਤਰਕ; 1];
 // The same TEST fusion for a mask-and: and i32/i64 x,mask whose
 // only use is icmp eq/ne against 0 ((x&1)!=0 is the hot case);
-// pending_rem_* carry it exactly as for a remainder.
+// pending_rem_* carry it exactly as for a remainder. When the
+// mask is contiguous (2^k-1) the compare may instead be against
+// a nonzero constant c <= mask ((s&31)==5, (s&3)==3 are the hot
+// cases): pending_rem_add then holds mask+1-c and the compare
+// emits lea ecx,[x+add] / test ecx,mask, whose ZF is exactly
+// (x&mask)==c, replacing mov/and/cmp with lea/test. ECX is
+// scratch within one instruction lowering, never live across
+// IR instructions, so the lea clobbers nothing live; EAX, the
+// SSA pool and promoted registers are untouched. add = 0 is
+// the plain zero compare (remainder and mask-and alike).
 
 // SSA register allocation: integer/boolean SSA temporaries (%t values
 // of slot kinds 3, 8 and 4) are kept in caller-saved registers
@@ -3658,6 +3668,7 @@
     pending_rem_slot[0] = result;
     pending_rem_dividend[0] = dividend_id;
     pending_rem_mask[0] = divisor - 1;
+    pending_rem_add[0] = 0;
     pending_rem_wide[0] = wide;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -3727,9 +3738,52 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-// Defer a mask-and whose only use is the zero compare on the
+// Emit lea ecx,[promoted-register+add] (add > 0) for the
+// mask-compare TEST fusion below. Register numbering matches
+// slot_register: 0 = RBX, 1..4 = R12..R15, 5 = RBP.
+ਕੰਮ emit_lea_ecx_alias(areg: ਪੂਰਨ੩੨, add: ਪੂਰਨ੬੪, wide: ਤਰਕ) {
+    ਜੇ areg == 0 || areg == 5 {
+        ਜੇ wide { emit(72, 1); } // REX.W
+        ਜੇ add < 128 {
+            emit(141, 1); // lea ecx,[reg+disp8]
+            ਜੇ areg == 0 { emit(75, 1); } ਨਹੀਂਤਾਂ { emit(77, 1); }
+            emit(add, 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(141, 1); // lea ecx,[reg+disp32]
+            ਜੇ areg == 0 { emit(139, 1); } ਨਹੀਂਤਾਂ { emit(141, 1); }
+            emit(add, 4);
+        }
+    } ਨਹੀਂਤਾਂ {
+        ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B
+        ਜੇ wide { rex = rex + 8; }
+        emit(rex, 1);
+        ਜੇ add < 128 {
+            emit(141, 1); // lea ecx,[reg+disp8]
+            ਜੇ areg == 1 {
+                emit(76, 1); // modrm: SIB follows (R12 base)
+                emit(36, 1); // SIB: no index, R12 base
+            } ਨਹੀਂਤਾਂ {
+                emit(75 + ਜਾਂਚਬਦਲੀ(areg), 1);
+            }
+            emit(add, 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(141, 1); // lea ecx,[reg+disp32]
+            ਜੇ areg == 1 {
+                emit(140, 1);
+                emit(36, 1);
+            } ਨਹੀਂਤਾਂ {
+                emit(139 + ਜਾਂਚਬਦਲੀ(areg), 1);
+            }
+            emit(add, 4);
+        }
+    }
+}
+
+// Defer a mask-and whose only use is an eq/ne compare on the
 // next line; that compare emits TEST instead, exactly as for a
-// power-of-two remainder. Returns true when the and slot was
+// power-of-two remainder. The compare is against 0, or against
+// a nonzero constant under a contiguous mask (see
+// pending_rem_add). Returns true when the and slot was
 // reserved without emitting code.
 ਕੰਮ try_defer_and(name: ਲਿਖਤ, ir: ਲਿਖਤ, next_at: ਪੂਰਨ੩੨,
                    next_end: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨, rhs: ਲਿਖਤ,
@@ -3768,11 +3822,26 @@
         ਟੁਕੜਾ(next_rhs, 12, ਲੰਬਾਈ(name)) != name { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ compared = ਟੁਕੜਾ(next_rhs, 12 + ਲੰਬਾਈ(name),
                          ਲੰਬਾਈ(next_rhs) - 12 - ਲੰਬਾਈ(name));
-    ਜੇ compared != ",0" { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲੰਬਾਈ(compared) < 2 || ਬਾਈਟ(compared, 0) != 44 ||
+        !parse_integer_constant(ਟੁਕੜਾ(compared, 1,
+                                      ਲੰਬਾਈ(compared) - 1), wide) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ against = const_value[0];
+    ਬਦਲ add: ਪੂਰਨ੬੪ = 0;
+    ਜੇ against != 0 {
+        // (x&mask)==c as ((x+mask+1-c)&mask)==0 needs a
+        // contiguous mask and 0 < c <= mask; the lea
+        // displacement and TEST immediate stay in i32 range.
+        ਜੇ against < 0 || against > mask || mask > 2147483647 ||
+            mask & (mask + 1) != 0 { ਵਾਪਸ ਝੂਠ; }
+        add = mask + 1 - against;
+    }
     ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
     pending_rem_slot[0] = result;
     pending_rem_dividend[0] = dividend_id;
     pending_rem_mask[0] = mask;
+    pending_rem_add[0] = add;
     pending_rem_wide[0] = wide;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -8197,12 +8266,34 @@
                 (condition == 148 || condition == 149) {
                 ਰੱਖ comma = find_byte(rhs, split + 5, 44);
                 ਰੱਖ left = ਟੁਕੜਾ(rhs, split + 5, comma - split - 5);
+                ਰੱਖ against_text = ਟੁਕੜਾ(rhs, comma + 1,
+                                          ਲੰਬਾਈ(rhs) - comma - 1);
                 ਜੇ slot_id(left, 116) == pending_rem_slot[0] &&
-                    ਟੁਕੜਾ(rhs, comma + 1, ਲੰਬਾਈ(rhs) - comma - 1) == "0" {
+                    parse_integer_constant(against_text, wide) {
                     ਰੱਖ dividend = pending_rem_dividend[0];
                     ਰੱਖ mask = pending_rem_mask[0];
+                    ਰੱਖ rem_add = pending_rem_add[0];
                     pending_rem_slot[0] = -1;
-                    ਜੇ alias_reg[dividend] > 0 {
+                    pending_rem_add[0] = 0;
+                    ਜੇ alias_reg[dividend] > 0 && rem_add > 0 {
+                        // lea ecx,[register+add]; test ecx,mask.
+                        ਰੱਖ areg = alias_reg[dividend] - 1;
+                        emit_lea_ecx_alias(areg, rem_add, wide);
+                        ਜੇ !wide && mask < 256 {
+                            emit(246, 1); // test cl,imm8
+                            emit(193, 1);
+                            emit(mask, 1);
+                        } ਨਹੀਂਤਾਂ {
+                            ਜੇ wide { emit(72, 1); } // REX.W
+                            emit(247, 1); // test ecx,imm32
+                            emit(193, 1);
+                            emit(mask, 4);
+                        }
+                        ਜੇ alias_single[dividend] {
+                            drop_alias(dividend);
+                        }
+                        rem_fused = ਸੱਚ;
+                    } ਨਹੀਂਤਾਂ ਜੇ alias_reg[dividend] > 0 {
                         // TEST promoted-register,mask directly.
                         ਰੱਖ areg = alias_reg[dividend] - 1;
                         ਜੇ areg == 0 {
@@ -8234,9 +8325,33 @@
                             load_integer(slot_offset[dividend], wide);
                         }
                     }
-                    ਜੇ wide { emit(72, 1); } // REX.W
-                    emit(169, 1); // test eax,imm32
-                    emit(mask, 4);
+                    ਜੇ rem_add > 0 {
+                        // add eax,add; test eax,mask. The load
+                        // above already clobbered EAX exactly as
+                        // the plain TEST path does, and emit()
+                        // spills any deferred EAX result first.
+                        ਜੇ wide { emit(72, 1); } // REX.W
+                        ਜੇ rem_add < 128 {
+                            emit(131, 1); // add eax,imm8
+                            emit(192, 1);
+                            emit(rem_add, 1);
+                        } ਨਹੀਂਤਾਂ {
+                            emit(5, 1); // add eax,imm32
+                            emit(rem_add, 4);
+                        }
+                        ਜੇ !wide && mask < 256 {
+                            emit(168, 1); // test al,imm8
+                            emit(mask, 1);
+                        } ਨਹੀਂਤਾਂ {
+                            ਜੇ wide { emit(72, 1); } // REX.W
+                            emit(169, 1); // test eax,imm32
+                            emit(mask, 4);
+                        }
+                    } ਨਹੀਂਤਾਂ {
+                        ਜੇ wide { emit(72, 1); } // REX.W
+                        emit(169, 1); // test eax,imm32
+                        emit(mask, 4);
+                    }
                     rem_fused = ਸੱਚ;
                     }
                 }
