@@ -393,15 +393,13 @@
     ਵਾਪਸ 0;
 }
 ਕੰਮ finish_block(bcrc: ਕੁਦਰਤੀ੬੪, out_start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਰੱਖ got_crc: ਕੁਦਰਤੀ੬੪ = block_crc(
-        out_start, bz_state[1] - out_start);
+    ਰੱਖ got_crc: ਕੁਦਰਤੀ੬੪ = block_crc(out_start, bz_state[1] - out_start);
     ਜੇ got_crc != bcrc {
         bz_state[1] = 0;
         ਵਾਪਸ -19;
     }
     ਰੱਖ combined: ਕੁਦਰਤੀ੬੪ = bz_comb_get(0);
-    ਰੱਖ rotated: ਕੁਦਰਤੀ੬੪ = ((combined << 1)
-        | (combined >> 31)) & 4294967295;
+    ਰੱਖ rotated: ਕੁਦਰਤੀ੬੪ = ((combined << 1) | (combined >> 31)) & 4294967295;
     ਰੱਖ new_combined: ਕੁਦਰਤੀ੬੪ = rotated ^ bcrc;
     bz_comb_set(0, new_combined);
     ਵਾਪਸ 0;
