@@ -73,10 +73,10 @@ ASM
             kernel/rings_driver.nirmal kernel/driver_guest.nirmal \
             kernel/physmem.nirmal \
             --driver-strict --single-core --driver-library \
-            --extern-symbol rings_table_address=rings_table_address \
-            --extern-symbol rings_entry_address=rings_entry_address \
-            --extern-symbol rings_flags=rings_flags \
-            --extern-symbol rings_load_tables=rings_load_tables \
+            --extern-symbol ਕਰਨਲਘੇਰਾਸ਼ੁਰੂ::rings_table_address=rings_table_address \
+            --extern-symbol ਕਰਨਲਘੇਰਾਸ਼ੁਰੂ::rings_entry_address=rings_entry_address \
+            --extern-symbol ਕਰਨਲਘੇਰਾਸ਼ੁਰੂ::rings_flags=rings_flags \
+            --extern-symbol ਕਰਨਲਘੇਰਾਸ਼ੁਰੂ::rings_load_tables=rings_load_tables \
             > "$out/rings-$opt.ll" || rings_status=$?
         echo "rings emitter status $rings_status" | tee -a "$out/status.log"
         [[ "$rings_status" == 42 ]]
