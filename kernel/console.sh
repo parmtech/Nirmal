@@ -11,8 +11,8 @@ console_images() {
     local status=0
     "$native_kit/nirmal-emitter" compiler/native/utf8-memory.nirmal kernel/app_io.nirmal \
         --driver-strict --single-core --driver-library \
-        --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_request=console_request --extern-symbol console_address=console_address \
-        --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_lines=console_lines --extern-symbol console_input_error=console_input_error \
+        --extern-symbol console_request=console_request --extern-symbol console_address=console_address \
+        --extern-symbol console_lines=console_lines --extern-symbol console_input_error=console_input_error \
         > "$out/app-io.ll" || status=$?
     [[ "$status" == 42 ]]
     "$native_kit/nirmal-native" "$out/app-io.ll" --emit-object --emitter-runtime > "$out/app-io.o"
