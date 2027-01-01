@@ -240,10 +240,10 @@
 // Per-function temp use counts and dead-definition marks, indexed by
 // the base36 temp number, for fusion (exactly one use) and for
 // eliminating pure instructions whose result is never used.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_use_count: [ਪੂਰਨ੩੨; 65536];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_dead_def: [ਤਰਕ; 65536];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_live_def: [ਤਰਕ; 65536];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_touched: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_use_count: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_dead_def: [ਤਰਕ; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_live_def: [ਤਰਕ; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_touched: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_touched_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ scan_line_starts: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ scan_ok: [ਤਰਕ; 1];
@@ -362,8 +362,8 @@
 // Boolean materialized at all: the branch jumps on the compare flags
 // and no later instruction can read the slot. Tokens at or above the
 // table size simply never take that path.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ token_use_count: [ਪੂਰਨ੩੨; 65536];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ token_use_epoch: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ token_use_count: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ token_use_epoch: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ token_use_current: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ instruction_at: [ਪੂਰਨ੩੨; 1];
 // Compare-and-branch fusion: when an icmp, an i1 and/or/xor, or a
@@ -956,7 +956,7 @@
     ਜੇ inline_offset[0] != 0 || ਲੰਬਾਈ(name) < 3 ||
         ਬਾਈਟ(name, 0) != 37 || ਬਾਈਟ(name, 1) != 116 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ index = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ index < 0 || index >= 65536 ||
+    ਜੇ index < 0 || index >= 262144 ||
         token_use_epoch[index] != token_use_current[0] { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ token_use_count[index] == 2;
 }
@@ -965,7 +965,7 @@
     ਜੇ inline_offset[0] != 0 || ਲੰਬਾਈ(name) < 3 ||
         ਬਾਈਟ(name, 0) != 37 || ਬਾਈਟ(name, 1) != 116 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ index = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ index < 0 || index >= 65536 ||
+    ਜੇ index < 0 || index >= 262144 ||
         token_use_epoch[index] != token_use_current[0] { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ token_use_count[index] == 1;
 }
@@ -1344,7 +1344,7 @@
 ਕੰਮ ssa_reg_capture(name: ਲਿਖਤ, offset: ਪੂਰਨ੩੨, wide: ਤਰਕ) -> ਤਰਕ {
     ਜੇ inline_offset[0] != 0 || !scan_ok[0] { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ token < 0 || token >= 65536 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ token < 0 || token >= 262144 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ uses = temp_use_count[token] - 1;
     ਜੇ uses <= 1 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ reg = 0;
@@ -1447,7 +1447,7 @@
                     ਜੇ j >= end { digit = 0; }
                     ਨਹੀਂਤਾਂ { digit = ਬਾਈਟ(ir, j); }
                 }
-                ਜੇ j > i + 2 && index < 65536 {
+                ਜੇ j > i + 2 && index < 262144 {
                     ਜੇ token_use_epoch[index] != epoch {
                         token_use_epoch[index] = epoch;
                         token_use_count[index] = 0;
@@ -1467,7 +1467,7 @@
 // the next IR line, so its Boolean never needs materializing.
 ਕੰਮ bare_compare_ok(ir: ਲਿਖਤ, name: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ token < 0 || token >= 65536 || instruction_at[0] < 0 {
+    ਜੇ token < 0 || token >= 262144 || instruction_at[0] < 0 {
         ਵਾਪਸ ਝੂਠ;
     }
     ਜੇ token_use_epoch[token] != token_use_current[0] ||
@@ -2938,7 +2938,7 @@
         ਵਾਪਸ ਝੂਠ;
     }
     ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ token < 0 || token >= 65536 || temp_use_count[token] != 2 {
+    ਜੇ token < 0 || token >= 262144 || temp_use_count[token] != 2 {
         ਵਾਪਸ ਝੂਠ;
     }
     ਰੱਖ address = ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13);
@@ -3666,7 +3666,7 @@
         }
     }
     token_end[0] = pos;
-    ਜੇ digits == 0 || digits > 4 || index >= 65536 { ਵਾਪਸ -1; }
+    ਜੇ digits == 0 || digits > 4 || index >= 262144 { ਵਾਪਸ -1; }
     // A longer name merely starting with a temp-like prefix is not a
     // temp use; a following name byte means this token continues.
     ਜੇ pos < ਲੰਬਾਈ(ir) {
@@ -3745,7 +3745,7 @@
                 ਰੱਖ name = ਟੁਕੜਾ(ir, code_at, equal - code_at);
                 ਰੱਖ index = base36_id(name, 2, ਲੰਬਾਈ(name));
                 ਰੱਖ rhs = ਟੁਕੜਾ(ir, equal + 1, end - equal - 1);
-                ਜੇ index >= 0 && index < 65536 &&
+                ਜੇ index >= 0 && index < 262144 &&
                     pure_rhs_kind(rhs) >= 0 && !temp_live_def[index] {
                     temp_dead_def[index] = ਸੱਚ;
                     dead = ਸੱਚ;
@@ -3772,7 +3772,7 @@
 ਕੰਮ dead_pure_kind(name: ਲਿਖਤ, rhs: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ !scan_ok[0] || !begins(name, "%t") { ਵਾਪਸ -1; }
     ਰੱਖ temp_index = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ temp_index < 0 || temp_index >= 65536 ||
+    ਜੇ temp_index < 0 || temp_index >= 262144 ||
         !temp_dead_def[temp_index] { ਵਾਪਸ -1; }
     ਰੱਖ kind = pure_rhs_kind(rhs);
     ਜੇ kind < 0 { ਵਾਪਸ -1; }
@@ -3811,7 +3811,7 @@
         next_at >= ਲੰਬਾਈ(ir) { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ temp_index = base36_id(name, 2, ਲੰਬਾਈ(name));
     ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
-    ਜੇ temp_index < 0 || temp_index >= 65536 ||
+    ਜੇ temp_index < 0 || temp_index >= 262144 ||
         temp_use_count[temp_index] != 2 ||
         !begins(next_line, "br i1 ") ||
         ਟੁਕੜਾ(next_line, 6, ਲੰਬਾਈ(name)) != name ||
@@ -3846,7 +3846,7 @@
     ਜੇ !scan_ok[0] || !begins(name, "%t") || next_at < 0 ||
         next_at >= ਲੰਬਾਈ(ir) || pending_rem_slot[0] >= 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ token < 0 || token >= 65536 || temp_use_count[token] != 2 {
+    ਜੇ token < 0 || token >= 262144 || temp_use_count[token] != 2 {
         ਵਾਪਸ ਝੂਠ;
     }
     ਰੱਖ comma = find_byte(rhs, 9, 44);
@@ -3910,7 +3910,7 @@
     }
     ਰੱਖ temp_index = base36_id(name, 2, ਲੰਬਾਈ(name));
     ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
-    ਜੇ temp_index < 0 || temp_index >= 65536 ||
+    ਜੇ temp_index < 0 || temp_index >= 262144 ||
         temp_use_count[temp_index] != 2 ||
         !begins(next_line, "br i1 ") ||
         ਟੁਕੜਾ(next_line, 6, ਲੰਬਾਈ(name)) != name ||
@@ -4011,7 +4011,7 @@
         next_at >= ਲੰਬਾਈ(ir) || pending_rem_slot[0] >= 0 ||
         inline_offset[0] != 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ token < 0 || token >= 65536 || temp_use_count[token] != 2 {
+    ਜੇ token < 0 || token >= 262144 || temp_use_count[token] != 2 {
         ਵਾਪਸ ਝੂਠ;
     }
     ਰੱਖ comma = find_byte(rhs, 8, 44);
@@ -4077,7 +4077,7 @@
         next_at >= ਲੰਬਾਈ(ir) || pending_range_slot[0] >= 0 ||
         inline_offset[0] != 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ token < 0 || token >= 65536 || temp_use_count[token] != 2 {
+    ਜੇ token < 0 || token >= 262144 || temp_use_count[token] != 2 {
         ਵਾਪਸ ਝੂਠ;
     }
     ਬਦਲ subtract = begins(rhs, "sub i32 ");
@@ -4121,7 +4121,7 @@
     // keeps the following store from spilling the old value.
     ਬਦਲ drop_dividend = ਝੂਠ;
     ਰੱਖ dividend_token = base36_id(dividend, 2, ਲੰਬਾਈ(dividend));
-    ਜੇ dividend_token >= 0 && dividend_token < 65536 &&
+    ਜੇ dividend_token >= 0 && dividend_token < 262144 &&
         temp_use_count[dividend_token] == 3 && next_at >= 2 {
         ਬਦਲ line_start = next_at - 2;
         ਜਦਤੱਕ line_start > 0 && ਬਾਈਟ(ir, line_start) != 10 {
@@ -11809,7 +11809,7 @@
     ਜਦਤੱਕ i < ifc_def_count[0] {
         ਰੱਖ name = ਟੁਕੜਾ(ir, ifc_def_at[i], ifc_def_length[i]);
         ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
-        ਜੇ token < 0 || token >= 65536 ||
+        ਜੇ token < 0 || token >= 262144 ||
             count_name_uses(ir, name, rhs_at, join_at, -1) !=
                 temp_use_count[token] { ਵਾਪਸ 0; }
         i = i + 1;
