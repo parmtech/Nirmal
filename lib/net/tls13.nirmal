@@ -789,6 +789,10 @@
     hello_put(v);
 }
 ਜਨਤਕ ਕੰਮ client_hello(sni: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ client_hello_ext(sni, 0);
+}
+ਜਨਤਕ ਕੰਮ client_hello_ext(sni: ਲਿਖਤ,
+        alpn: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ tls_state[6] != 32 || tls_state[7] != 32
         || ਲੰਬਾਈ(sni) < 1 || ਲੰਬਾਈ(sni) > 253 {
         ਵਾਪਸ -1;
@@ -807,7 +811,8 @@
     // Extensions length: SNI (9+len) + versions (7) +
     // groups (8) + sigalgs (12) + key_share (42) +
     // psk modes (6).
-    ਰੱਖ ext_len = 9 + ਲੰਬਾਈ(sni) + 7 + 8 + 12 + 42 + 6;
+    ਬਦਲ ext_len = 9 + ਲੰਬਾਈ(sni) + 7 + 8 + 12 + 42 + 6;
+    ਜੇ alpn == 1 { ext_len = ext_len + 15; }
     // Handshake body: 2 ver + 32 random + 1+32 session
     // + 2+2 ciphers + 1+1 compression + 2 ext_len + ext.
     // Only TLS_CHACHA20_POLY1305_SHA256 is offered: it
@@ -865,6 +870,20 @@
     hello_be16(2055);
     hello_be16(1027);
     hello_be16(2052);
+    // ALPN http/1.1 when requested (some CDNs 400
+    // HTTP/1.1 requests without ALPN negotiation).
+    ਜੇ alpn == 1 {
+        hello_be16(16);
+        hello_be16(11);
+        hello_be16(9);
+        hello_put(8);
+        ਰੱਖ proto = "http/1.1";
+        i = 0;
+        ਜਦਤੱਕ i < 8 {
+            hello_put(ਬਾਈਟ(proto, i));
+            i = i + 1;
+        }
+    }
     // key_share: x25519 + caller-supplied public bytes.
     hello_be16(51);
     hello_be16(38);

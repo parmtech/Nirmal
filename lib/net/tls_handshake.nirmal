@@ -256,6 +256,10 @@
 // in hs_out; transcript starts with the handshake
 // message. Stage 0 -> 1.
 ਜਨਤਕ ਕੰਮ build_client_hello(sni: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ build_client_hello_ext(sni, 0);
+}
+ਜਨਤਕ ਕੰਮ build_client_hello_ext(sni: ਲਿਖਤ,
+        alpn: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ hs_state[0] != 0 || hs_state[2] != 64
         || hs_state[4] != 32 {
         ਵਾਪਸ -1;
@@ -271,7 +275,7 @@
         }
         i = i + 1;
     }
-    ਰੱਖ n = ਟੀਐਲਐਸ::client_hello(sni);
+    ਰੱਖ n = ਟੀਐਲਐਸ::client_hello_ext(sni, alpn);
     ਜੇ n < 0 { ਵਾਪਸ -3; }
     hs_state[3] = n;
     i = 0;

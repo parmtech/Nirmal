@@ -504,7 +504,7 @@
     // X25519 public = scalar * base point (u=9).
     ਰੱਖ pub_ok = stage_public_key();
     ਜੇ !pub_ok { ਵਾਪਸ -14; }
-    ਰੱਖ hello_len = ਟੀਐਲਐਸਹੱਥ::build_client_hello(host);
+    ਰੱਖ hello_len = ਟੀਐਲਐਸਹੱਥ::build_client_hello_ext(host, 1);
     ਜੇ hello_len < 0 { ਵਾਪਸ -15; }
     ਰੱਖ sent = send_bytes(fd, 0, hello_len);
     ਜੇ !sent { ਵਾਪਸ -16; }
