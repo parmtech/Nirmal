@@ -120,8 +120,8 @@ jobs:
           w="$out/work"
           emit() {
             status=0
-            "$@" || status=$?
-            if test "$status" != 42; then echo "::error::emit stage=$stage status=$status cmd=$*"; fi
+            "$@" 2> "$PWD/emit.err" || status=$?
+            if test "$status" != 42; then echo "::notice::emit FAIL stage=$stage status=$status err=$(tail -c 600 "$PWD/emit.err" | tr '\n' ' ')"; fi
             test "$status" = 42
           }
           stage=gen1-emitter
