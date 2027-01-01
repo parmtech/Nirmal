@@ -103,40 +103,43 @@
     }
     fe_carry(dst);
 }
-ਕੰਮ fe_mul(dst: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
-    // Copy inputs first so dst may alias a or b.
+ਕੰਮ fe_mul(out_s: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
+    // Copy inputs first so out_s may alias a or b.
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 16 {
         fe_a[i] = fe[a * 16 + i];
         fe_b[i] = fe[b * 16 + i];
         i = i + 1;
     }
-    ਬਦਲ carry: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ carry_v: ਕੁਦਰਤੀ੬੪ = 0;
     i = 0;
     ਜਦਤੱਕ i < 16 {
-        ਬਦਲ acc: ਕੁਦਰਤੀ੬੪ = carry;
+        ਬਦਲ acc: ਕੁਦਰਤੀ੬੪ = carry_v;
         ਬਦਲ j = 0;
         ਜਦਤੱਕ j < 16 {
             ਰੱਖ av: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(fe_a[j]);
             ਰੱਖ k = i - j;
+            ਬਦਲ bv: ਕੁਦਰਤੀ੬੪ = 0;
             ਜੇ k >= 0 && k < 16 {
-                ਰੱਖ bv: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(fe_b[k]);
-                acc = acc + av * bv;
+                bv = ਜਾਂਚਬਦਲੀ(fe_b[k]);
             }
+            acc = acc + av * bv;
             ਰੱਖ k2 = i + 16 - j;
+            ਬਦਲ bv2: ਕੁਦਰਤੀ੬੪ = 0;
             ਜੇ k2 >= 0 && k2 < 16 {
                 // 2^256 = 38 (mod p).
-                ਰੱਖ bv2: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(fe_b[k2]);
-                acc = acc + ਜਾਂਚਬਦਲੀ(38) * av * bv2;
+                bv2 = ਜਾਂਚਬਦਲੀ(fe_b[k2]);
             }
+            acc = acc + ਜਾਂਚਬਦਲੀ(38) * av * bv2;
             j = j + 1;
         }
-        fe[dst * 16 + i] = ਜਾਂਚਬਦਲੀ(acc & 65535);
-        carry = acc >> 16;
+        fe[out_s * 16 + i] = ਜਾਂਚਬਦਲੀ(acc & 65535);
+        carry_v = acc >> 16;
         i = i + 1;
     }
-    fe[dst * 16] = fe[dst * 16] + ਜਾਂਚਬਦਲੀ(ਜਾਂਚਬਦਲੀ(38) * carry);
-    fe_carry(dst);
+    fe[out_s * 16] = fe[out_s * 16]
+        + ਜਾਂਚਬਦਲੀ(ਜਾਂਚਬਦਲੀ(38) * carry_v);
+    fe_carry(out_s);
 }
 ਕੰਮ fe_cswap(swap: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
     // swap is 0 or 1; arithmetic select, no branch.

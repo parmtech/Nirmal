@@ -11,6 +11,7 @@
 ਵਰਤ ਐਸਕਿਊਲਾਈਟ;
 
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਲਿਖੋ("SQLITE_PHASE_START\n");
     ਐਸਕਿਊਲਾਈਟ::reset();
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_table("metadata",
         "CREATE TABLE metadata(key TEXT, value TEXT NOT NULL)") {
@@ -43,6 +44,7 @@
         ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ 16; }
         i = i + 1;
     }
+    ਲਿਖੋ("SQLITE_PHASE_BIG\n");
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_table("big",
         "CREATE TABLE big(id TEXT PRIMARY KEY, body TEXT)") {
         ਵਾਪਸ 30;
