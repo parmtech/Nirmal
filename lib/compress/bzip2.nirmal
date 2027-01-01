@@ -394,7 +394,7 @@
 }
 ਕੰਮ finish_block(bcrc: ਕੁਦਰਤੀ੬੪, out_start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ got_crc: ਕੁਦਰਤੀ੬੪ = block_crc(out_start, bz_state[1] - out_start);
-    ਜੇ got_crc != bcrc {
+    ਜੇ (got_crc ^ bcrc) != 0 {
         bz_state[1] = 0;
         ਵਾਪਸ -19;
     }
@@ -499,7 +499,7 @@
         ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -3; }
         ਜੇ magic == 25779555029136 {
             want = bits(32);
-            ਜੇ bz_state[4] != 0 || want != bz_comb_get(0) {
+            ਜੇ bz_state[4] != 0 || (want ^ bz_comb_get(0)) != 0 {
                 bz_state[1] = 0;
                 ਵਾਪਸ -4;
             }
