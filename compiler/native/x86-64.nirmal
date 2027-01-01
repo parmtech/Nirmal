@@ -291,6 +291,17 @@
 // with no caller saves nothing.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_register: [ਪੂਰਨ੩੨; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_access: [ਪੂਰਨ੩੨; 18432];
+// Loop-weighted promotion scoring: a load/store inside a loop body
+// (between a back-edge target label and its back edge) counts
+// 4^depth (capped), so a loop bound loaded once per iteration in
+// the header outranks a straight-line local with more raw accesses.
+// Scoring only; the promotability proof is unchanged.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ scan_label_epoch: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ scan_epoch: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ scan_loop_label: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ scan_loop_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ scan_loop_stack: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ scan_access_weight: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_type: [ਪੂਰਨ੩੨; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_escaped: [ਤਰਕ; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_promotable: [ਤਰਕ; 18432];
@@ -3671,10 +3682,18 @@
     emit(51713, 2); // add edx,ecx
     emit(64193, 2); // sar edx,shift
     emit(ਜਾਂਚਬਦਲੀ(shift), 1);
-    emit(51337, 2); // mov eax,ecx
-    emit(63681, 2); // sar eax,31: sign mask
-    emit(31, 1);
-    emit(49705, 2); // sub edx,eax: q = trunc(n/ad)
+    ਜੇ remainder || both {
+        emit(51337, 2); // mov eax,ecx
+        emit(63681, 2); // sar eax,31: sign mask
+        emit(31, 1);
+        emit(49705, 2); // sub edx,eax: q = trunc(n/ad)
+    } ਨਹੀਂਤਾਂ {
+        // Quotient only: n in ECX is dead after the add above, so
+        // the sign correction reads it in place, no mov to EAX.
+        emit(63937, 2); // sar ecx,31: sign mask
+        emit(31, 1);
+        emit(51753, 2); // sub edx,ecx: q = trunc(n/ad)
+    }
     ਜੇ divisor < 0 { emit(56055, 2); } // neg edx: q for divisor
     ਜੇ remainder || both {
         ਜੇ divisor >= -128 && divisor <= 127 {
@@ -6795,7 +6814,7 @@
                     ਜੇ type == 0 || local_type[id] != type {
                         local_escaped[id] = ਸੱਚ;
                     } ਨਹੀਂਤਾਂ {
-                        local_access[id] = local_access[id] + 1;
+                        local_access[id] = local_access[id] + scan_access_weight[0];
                     }
                     at = end;
                 } ਨਹੀਂਤਾਂ {
@@ -6807,18 +6826,82 @@
     }
 }
 
+ਕੰਮ scan_loop_label_known(label: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < scan_loop_count[0] {
+        ਜੇ scan_loop_label[i] == label { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
 ਕੰਮ scan_function_locals(ir: ਲਿਖਤ) {
     ਜੇ reg_scan_done[0] { ਵਾਪਸ; }
     reg_scan_done[0] = ਸੱਚ;
+    // Pre-pass: a label that is defined and later branched back to
+    // unconditionally is a loop header. Forward joins are defined
+    // after their branch, so they never qualify.
+    scan_epoch[0] = scan_epoch[0] + 1;
+    scan_loop_count[0] = 0;
+    scan_access_weight[0] = 1;
+    ਬਦਲ pre = function_body_at[0];
+    ਬਦਲ pre_scanning = ਸੱਚ;
+    ਜਦਤੱਕ pre < ਲੰਬਾਈ(ir) && pre_scanning {
+        ਰੱਖ pre_end = find_byte(ir, pre, 10);
+        ਰੱਖ pre_line = ਟੁਕੜਾ(ir, pre, pre_end - pre);
+        ਜੇ pre_line == "}" || begins(pre_line, "define ") {
+            pre_scanning = ਝੂਠ;
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ defined = label_definition(pre_line);
+            ਜੇ defined >= 0 {
+                scan_label_epoch[defined] = scan_epoch[0];
+            } ਨਹੀਂਤਾਂ ਜੇ begins(pre_line, "br label ") {
+                ਰੱਖ target = slot_id(ਟੁਕੜਾ(pre_line, 9,
+                    ਲੰਬਾਈ(pre_line) - 9), 76);
+                ਜੇ target >= 0 && target < 4096 &&
+                    scan_label_epoch[target] == scan_epoch[0] &&
+                    scan_loop_count[0] < 256 &&
+                    !scan_loop_label_known(target) {
+                    scan_loop_label[scan_loop_count[0]] = target;
+                    scan_loop_count[0] = scan_loop_count[0] + 1;
+                }
+            }
+            pre = pre_end + 1;
+        }
+    }
     ਬਦਲ at = function_body_at[0];
     ਬਦਲ scanning = ਸੱਚ;
+    ਬਦਲ depth = 0;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) && scanning {
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ line == "}" || begins(line, "define ") {
             scanning = ਝੂਠ;
         } ਨਹੀਂਤਾਂ {
+            ਰੱਖ defined = label_definition(line);
+            ਜੇ defined >= 0 && depth < 64 &&
+                scan_loop_label_known(defined) {
+                scan_loop_stack[depth] = defined;
+                depth = depth + 1;
+            }
+            ਬਦਲ weight = 1;
+            ਬਦਲ level = depth;
+            ਜਦਤੱਕ level > 0 && weight < 64 {
+                weight = weight * 4;
+                level = level - 1;
+            }
+            scan_access_weight[0] = weight;
             scan_local_line(line);
+            scan_access_weight[0] = 1;
+            // The unconditional back edge ends the innermost loop
+            // body; following lines score at the outer depth. A
+            // continue edge pops early, which only lowers the
+            // heuristic weight of the remaining body lines.
+            ਜੇ depth > 0 && begins(line, "br label ") &&
+                slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76) ==
+                    scan_loop_stack[depth - 1] {
+                depth = depth - 1;
+            }
             at = end + 1;
         }
     }
@@ -9966,17 +10049,21 @@
         }
         eax_preserve[0] = ਸੱਚ;
         emit(12750863, 3); // seto dl
-        emit(13809167, 3); // movzx edx,dl
+        ਜੇ !ifc_guard_fused[0] {
+            emit(13809167, 3); // movzx edx,dl
+        }
         eax_preserve[0] = ਝੂਠ;
         ਜੇ ifc_guard_fused[0] {
-            // Flag in EDX, selection in R8D: trap exactly when this
-            // arm is selected and the operation overflowed. The
-            // value in ECX is untouched.
+            // Flag byte in DL, selection byte in R8B: trap exactly
+            // when this arm is selected and the operation
+            // overflowed. Byte forms read only DL/R8B, so no
+            // zero-extension of either is needed. The value in
+            // ECX is untouched.
             ਜੇ ifc_current_arm[0] == 0 {
-                emit(12722500, 3); // and edx,r8d
+                emit(12722244, 3); // and dl,r8b
                 ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne trap
             } ਨਹੀਂਤਾਂ {
-                emit(13646145, 3); // cmp r8d,edx
+                emit(13645889, 3); // cmp r8b,dl
                 ਜੇ !emit_trap_jump(33295) { ਵਾਪਸ ਝੂਠ; } // jb trap
             }
         } ਨਹੀਂਤਾਂ {
@@ -9991,10 +10078,10 @@
     ਜੇ ifc_guard_fused[0] {
         // Both-constant flag in EAX, value in ECX, selection in R8D.
         ਜੇ ifc_current_arm[0] == 0 {
-            emit(12591428, 3); // and eax,r8d
+            emit(12591172, 3); // and al,r8b
             ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne trap
         } ਨਹੀਂਤਾਂ {
-            emit(12597569, 3); // cmp r8d,eax
+            emit(12597313, 3); // cmp r8b,al
             ਜੇ !emit_trap_jump(33295) { ਵਾਪਸ ਝੂਠ; } // jb trap
         }
     } ਨਹੀਂਤਾਂ {
@@ -10162,7 +10249,12 @@
     emit(15, 1);
     emit(ਜਾਂਚਬਦਲੀ(branch_true_jump[0] + 16), 1); // setcc r8b
     emit(192, 1);
-    emit(3233156933, 4); // movzx r8d,r8b
+    // Fused guards and the selects below read only R8B, so the
+    // zero-extension is dead work there; the deferred-guard path
+    // compares the full R8D and keeps it.
+    ਜੇ !ifc_guard_fused[0] {
+        emit(3233156933, 4); // movzx r8d,r8b
+    }
     ਜੇ !emit_ifc_arm(ir, rhs_at, otherwise, 0) { ਵਾਪਸ -1; }
     // Capture the true values in R9 (target 0) and RSI (target 1);
     // no arm-grammar lowering writes either register.
@@ -10218,7 +10310,11 @@
         }
         dead = dead + 1;
     }
-    emit(12617029, 3); // test r8d,r8d
+    ਜੇ ifc_guard_fused[0] {
+        emit(12616773, 3); // test r8b,r8b
+    } ਨਹੀਂਤਾਂ {
+        emit(12617029, 3); // test r8d,r8d
+    }
     ਜੇ ifc_wide[0] { emit(3242528585, 4); } // cmovne rax,r9
     ਨਹੀਂਤਾਂ { emit(3242528577, 4); } // cmovne eax,r9d
     store_local(ifc_target[0], ifc_wide[0]);
@@ -10228,7 +10324,9 @@
     ਜੇ ifc_target_count[0] > 1 {
         ਜੇ ifc_wide[1] { emit(16288072, 3); } // mov rax,rdi
         ਨਹੀਂਤਾਂ { emit(63625, 2); } // mov eax,edi
-        emit(12617029, 3); // test r8d,r8d
+        // No second test: mov, the target store and any alias
+        // spill between the selects preserve the flags, so this
+        // cmov reads the same test as the first select.
         ਜੇ ifc_wide[1] { emit(3326414664, 4); } // cmovne rax,rsi
         ਨਹੀਂਤਾਂ { emit(12993807, 3); } // cmovne eax,esi
         store_local(ifc_target[1], ifc_wide[1]);
