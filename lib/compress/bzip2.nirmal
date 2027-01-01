@@ -169,7 +169,8 @@
                 bz_state[1] = 0;
                 ਵਾਪਸ -4;
             }
-            ਜੇ bz_state[2] != bz_state[0] || bz_acc_get(0) != 0 {
+            ਰੱਖ acc_left: ਕੁਦਰਤੀ੬੪ = bz_acc_get(0);
+            ਜੇ bz_state[2] != bz_state[0] || acc_left != 0 {
                 bz_state[1] = 0;
                 ਵਾਪਸ -5;
             }
