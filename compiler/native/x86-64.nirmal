@@ -12926,7 +12926,7 @@
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ begins(line, "ret ") {
             ਜੇ loop_state[0] == 1 || loop_state[0] == 2 { ਵਾਪਸ -1; }
-            ਜੇ !emit_return_value(line) { fail_code[0] = 44; ਵਾਪਸ -1; }
+            ਜੇ !emit_return_value(line) { ਵਾਪਸ -1; }
             ਬਦਲ after = end + 1;
             ਜੇ pending_arm[0] {
                 emit(2831, 2); // ud2 if the exit syscall returns
@@ -12979,7 +12979,7 @@
                 short = emit_two_arm_region(ir, line, next_end + 1, following, ਲੰਬਾਈ(ir), -1, 0,
                                              nested_only);
             }
-            ਜੇ short < 0 { fail_code[0] = 42; ਵਾਪਸ -1; }
+            ਜੇ short < 0 { ਵਾਪਸ -1; }
             ਜੇ short > 0 {
                 at = short;
                 block = short_join_label[0];
@@ -12988,7 +12988,7 @@
                 ਜੇ loop_state[0] == 1 {
                     spin_retry[0] = retry_block_to_header(ir, next_end + 1);
                 }
-                ਜੇ !emit_conditional(line, following) { fail_code[0] = 43; ਵਾਪਸ -1; }
+                ਜੇ !emit_conditional(line, following) { ਵਾਪਸ -1; }
                 spin_retry[0] = ਝੂਠ;
                 block = following;
                 at = next_end + 1;
@@ -13058,7 +13058,7 @@
     next_line_end[0] = find_byte(ir, end + 1, 10);
             // The emitter's loop induction proof indents its nsw instruction.
     instruction_at[0] = at;
-    ਜੇ !instruction_range(ir, at, end) { fail_code[0] = 41; ਵਾਪਸ -1; }
+    ਜੇ !instruction_range(ir, at, end) { ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
@@ -13243,7 +13243,6 @@
 }
 
 ਕੰਮ compile_helper(ir: ਲਿਖਤ, name_start: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    fail_at[0] = name_start;
     ਰੱਖ suffix = ") noredzone nounwind {\nentry:\n";
     ਰੱਖ opening = find_byte(ir, name_start, 40);
     ਰੱਖ id = storage_decimal(ir, name_start, opening, 1023);
@@ -13869,18 +13868,17 @@
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
     ਰੱਖ export_prefix = "\ndefine i32 @nirmal_export_";
     ਰੱਖ entry = entry_ir_head();
-    ਜੇ !begins(ir, type_prefix) { fail_code[0] = 21; ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !begins(ir, type_prefix) { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ at = ਲੰਬਾਈ(type_prefix);
     ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, 2) == "@g" {
         at = read_storage(ir, at);
-        ਜੇ at < 0 { fail_code[0] = 22; ਵਾਪਸ ਝੂਠ; }
+        ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
     ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, 2) == "@s" {
         at = read_literal(ir, at);
-        ਜੇ at < 0 { fail_code[0] = 23; ਵਾਪਸ ਝੂਠ; }
+        ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
-    ਜੇ !read_imports(ir, at) { fail_code[0] = 24; ਵਾਪਸ ਝੂਠ; }
-    ਜੇ !prescan_public(ir, at) { fail_code[0] = 25; ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !read_imports(ir, at) || !prescan_public(ir, at) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ (with_entry || driver_library) && find_import(ir, object_entry_name(mode)) >= 0 {
         ਵਾਪਸ ਝੂਠ;
     }
@@ -13896,13 +13894,11 @@
         // calls across modules defines them beside the entry.
         ਜੇ kind < 0 { public_kind = public_define_kind(ir, at); }
         ਜੇ kind >= 0 {
-            fail_at[0] = at;
             at = compile_helper(ir, helper_name_at(ir, at, kind), kind);
-            ਜੇ at < 0 { ਜੇ fail_code[0] == 0 { fail_code[0] = 26; } ਵਾਪਸ ਝੂਠ; }
+            ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ public_kind >= 0 {
-            fail_at[0] = at;
             at = read_public_function(ir, at, public_kind, mode == 7);
-            ਜੇ at < 0 { fail_code[0] = 27; ਵਾਪਸ ਝੂਠ; }
+            ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ import_result_kind(ir, at) >= 0 {
             at = find_byte(ir, at, 10) + 1;
         } ਨਹੀਂਤਾਂ ਜੇ with_entry && !entry_seen && ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(entry)) == entry {
@@ -13912,11 +13908,8 @@
         } ਨਹੀਂਤਾਂ { declarations = ਝੂਠ; }
     }
     ਜੇ driver_library {
-        ਜੇ export_count[0] == 0 { fail_code[0] = 28; ਵਾਪਸ ਝੂਠ; }
-        ਜੇ !finish_text_builtins(ir, at) { fail_code[0] = 29; ਵਾਪਸ ਝੂਠ; }
-        ਜੇ !number_imports(ir) { fail_code[0] = 30; ਵਾਪਸ ਝੂਠ; }
-        ਜੇ !patch_calls() { fail_code[0] = 31; ਵਾਪਸ ਝੂਠ; }
-        ਵਾਪਸ ਸੱਚ;
+        ਵਾਪਸ export_count[0] > 0 && finish_text_builtins(ir, at) &&
+            number_imports(ir) && patch_calls();
     }
     ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(export_prefix)) == export_prefix {
         at = read_export(ir, at);
@@ -14840,27 +14833,7 @@
     ਜੇ mode == 37 { ਵਾਪਸ write_pt_shim(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         scan_inline_candidates(ir);
-        ਜੇ !translate_object(ir, mode) {
-            elf_le(ਜਾਂਚਬਦਲੀ(fail_code[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(fail_at[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(code_length[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(call_count[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(storage_relocation_count[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(address_count[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(guard_count[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(local_slots_used[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(slots_used[0]), 4);
-            ਜੇ bad_output[0] { elf_le(1, 4); } ਨਹੀਂਤਾਂ { elf_le(0, 4); }
-            elf_le(ਜਾਂਚਬਦਲੀ(return_count[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(nop_count[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(inline_expansions[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(inline_offset[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(export_count[0]), 4);
-            elf_le(ਜਾਂਚਬਦਲੀ(public_count[0]), 4);
-            ਰੱਖ flushed = backend_flush();
-            ਜੇ fail_code[0] != 0 { ਵਾਪਸ fail_code[0]; }
-            ਵਾਪਸ 2;
-        }
+        ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }
         ਵਾਪਸ write_object(ir, object_entry_name(mode), mode == 7, 16, 8);
     }
     ਜੇ mode != 0 { ਵਾਪਸ 2; }

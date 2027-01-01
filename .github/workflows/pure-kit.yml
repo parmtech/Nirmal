@@ -120,8 +120,8 @@ jobs:
           w="$out/work"
           emit() {
             status=0
-            "$@" 2> "$PWD/emit.err" || status=$?
-            if test "$status" != 42; then echo "::notice::emit FAIL stage=$stage status=$status err=$(tail -c 600 "$PWD/emit.err" | tr '\n' ' ')" >&2; fi
+            "$@" || status=$?
+            if test "$status" != 42; then echo "::error::emit stage=$stage status=$status cmd=$*" >&2; fi
             test "$status" = 42
           }
           stage=gen1-emitter
@@ -161,9 +161,7 @@ jobs:
           "$seed/nirmal-link" "$w/native-runtime.o" "$w/native-sub.o" > "$w/intermediate-native"
           chmod u+x "$w/intermediate-native"
           stage=gen1-full-native
-          status=0
-          "$w/intermediate-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o" || status=$?
-          if test "$status" != 0; then echo "::notice::full-native fail dump $(od -An -tu4 "$w/native.o" | tr '\n' ' ')"; dd if="$w/native.ll" bs=1 skip="$(od -An -tu4 -j4 -N4 "$w/native.o" | tr -d ' ')" count=200 2>/dev/null | head -c 200 | tr '\n' ' ' > "$w/failctx.txt"; echo "::notice::failctx $(cat "$w/failctx.txt")"; echo "::notice::failfunc $(head -c "$(od -An -tu4 -j4 -N4 "$w/native.o" | tr -d ' ')" "$w/native.ll" | grep '^define' | tail -1)"; exit "$status"; fi
+          "$w/intermediate-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o"
           stage=gen1-cmd11
           "$seed/nirmal-link" "$w/native-link-runtime.o" "$w/native-link.o" > "$out/nirmal-link"
           stage=gen1-cmd12
@@ -172,10 +170,7 @@ jobs:
           chmod u+x "$out/nirmal-link" "$out/nirmal-native"
           stage=gen1-driver
           # driver (rebuilt emitter/backend/linker)
-          status=0
-          "$out/nirmal-emitter" "$repo/compiler/selfhost/compiler.nirmal" "$repo/compiler/selfhost/fmt.nirmal" "$repo/tools/dx/dx_readonly.nirmal" --driver-strict --single-core > "$w/driver.ll" || status=$?
-          test "$status" = 42
-          emit "$out/nirmal-emitter" "$repo/compiler/native/utf8-memory.nirmal" "$repo/compiler/native/emitter-linux.nirmal" "$repo/compiler/native/driver-main-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_entry=native_hosted_entry --extern-symbol linux_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_unmap=emitter_unmap --extern-symbol native_block_sigpipe=emitter_block_sigpipe --extern-symbol native_map=native_map --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer --extern-symbol copy_bytes=memcpy > "$w/driver-host.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/selfhost/compiler.nirmal" "$repo/compiler/selfhost/fmt.nirmal" "$repo/tools/dx/dx_readonly.nirmal" --driver-strict --single-core > "$w/driver.ll"
           emit "$out/nirmal-emitter" "$repo/compiler/native/driver-arguments-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol arguments_map=native_map --extern-symbol arguments_unmap=emitter_unmap --extern-symbol arguments_address=native_address --extern-symbol arguments_pointer=native_pointer --extern-symbol driver_store_pointer=driver_store_pointer --extern-symbol driver_self_exe=driver_self_exe > "$w/driver-arguments.ll"
           emit "$out/nirmal-emitter" "$repo/compiler/native/driver-process-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_fcntl=driver_fcntl --extern-symbol driver_pipe2=driver_pipe2 --extern-symbol driver_fork=driver_fork --extern-symbol driver_dup2=driver_dup2 --extern-symbol driver_execve=driver_execve --extern-symbol driver_exit=driver_exit --extern-symbol driver_wait4=driver_wait4 --extern-symbol driver_kill=driver_kill --extern-symbol driver_nanosleep=driver_nanosleep --extern-symbol process_map=native_map --extern-symbol process_unmap=emitter_unmap --extern-symbol process_close=link_linux_close --extern-symbol process_read=link_linux_read --extern-symbol process_write=link_linux_write > "$w/driver-process.ll"
           emit "$out/nirmal-emitter" "$repo/compiler/native/driver-files-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_fcntl=driver_fcntl --extern-symbol file_openat=file_openat --extern-symbol file_mkdirat=file_mkdirat --extern-symbol file_unlinkat=file_unlinkat --extern-symbol file_linkat=file_linkat --extern-symbol file_fstat=file_fstat --extern-symbol file_statat=file_statat --extern-symbol file_pread=file_pread --extern-symbol file_random=file_random --extern-symbol file_euid=file_euid --extern-symbol file_getdents=file_getdents --extern-symbol file_ftruncate=file_ftruncate --extern-symbol file_fsync=file_fsync --extern-symbol driver_fork=driver_fork --extern-symbol driver_execve=driver_execve --extern-symbol driver_dup2=driver_dup2 --extern-symbol driver_pipe2=driver_pipe2 --extern-symbol driver_wait4=driver_wait4 --extern-symbol driver_exit=driver_exit --extern-symbol driver_kill=driver_kill --extern-symbol driver_nanosleep=driver_nanosleep --extern-symbol driver_clock=driver_clock --extern-symbol driver_poll=driver_poll --extern-symbol driver_store_pointer=driver_store_pointer --extern-symbol file_map=native_map --extern-symbol file_address=native_address --extern-symbol file_pointer=native_pointer --extern-symbol file_argv_at=link_linux_arg --extern-symbol file_env_at=driver_argv_offset --extern-symbol file_close=link_linux_close --extern-symbol file_read=link_linux_read --extern-symbol file_write=link_linux_write > "$w/driver-files.ll"
@@ -201,12 +196,7 @@ jobs:
           chmod u+x "$out/nirmal-self"
           rm -rf "$w"
           stage=driver-ci
-          echo "::notice::driver-ci start"
-          status=0
-          "$out/nirmal-self" ci "$seed" "$PWD/results" > "$PWD/ci.log" 2>&1 || status=$?
-          echo "::notice::driver-ci status=$status"
-          tail -n 60 "$PWD/ci.log" | while IFS= read -r line; do echo "::notice::ci: $line"; done
-          test "$status" = 0
+          "$out/nirmal-self" ci "$seed" "$PWD/results"
       - name: Validate the gate manifest in Nirmal with the rebuilt kit
         run: |
           set -euo pipefail
