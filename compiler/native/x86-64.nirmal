@@ -11021,7 +11021,7 @@
 
 ਕੰਮ read_export(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ head = "\ndefine i32 @nirmal_export_";
-    ਰੱਖ wrapper = "(i32 %arg) noredzone nounwind {\n  %result = call i32 @f";
+    ਰੱਖ wrapper = "(i32 %arg) noredzone nounwind {\n  %result = call i32 @";
     ਰੱਖ tail = "(i32 %arg)\n  ret i32 %result\n}\n";
     ਰੱਖ name_at = at + ਲੰਬਾਈ("\ndefine i32 @");
     ਰੱਖ alias_at = at + ਲੰਬਾਈ(head);
@@ -11030,10 +11030,35 @@
         !export_name_valid(ਟੁਕੜਾ(ir, alias_at, opening - alias_at)) { ਵਾਪਸ -1; }
     ਰੱਖ target_at = opening + ਲੰਬਾਈ(wrapper);
     ਰੱਖ args_at = find_byte(ir, target_at, 40);
-    ਰੱਖ target = storage_decimal(ir, target_at, args_at, 1023);
-    ਜੇ target < 0 || !function_defined[target] || function_params[target] != 1 ||
-        function_result[target] != 0 ||
-        ਟੁਕੜਾ(ir, args_at, ਲੰਬਾਈ(tail)) != tail { ਵਾਪਸ -1; }
+    ਜੇ ਟੁਕੜਾ(ir, args_at, ਲੰਬਾਈ(tail)) != tail { ਵਾਪਸ -1; }
+    // The callee is an internal @f<id>, or a public
+    // @pub<hash>[m<module-hash>] when the exported
+    // function lives in a module (qualified --export).
+    ਬਦਲ target_offset = -1;
+    ਬਦਲ target_size = 0;
+    ਜੇ ਬਾਈਟ(ir, target_at) == 102 {
+        ਰੱਖ target = storage_decimal(ir, target_at + 1, args_at, 1023);
+        ਜੇ target < 0 || !function_defined[target] ||
+            function_params[target] != 1 ||
+            function_result[target] != 0 { ਵਾਪਸ -1; }
+        target_offset = function_offset[target];
+        target_size = function_size[target];
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ callee = ਟੁਕੜਾ(ir, target_at, args_at - target_at);
+        ਰੱਖ public_index = find_public(ir, callee);
+        ਜੇ !public_name_valid(callee) || public_index < 0 ||
+            !public_defined[public_index] ||
+            public_result[public_index] != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ e = 0;
+        ਜਦਤੱਕ e < export_count[0] && target_offset < 0 {
+            ਜੇ ਟੁਕੜਾ(ir, export_at[e], export_length[e]) == callee {
+                target_offset = export_offset[e];
+                target_size = export_size[e];
+            }
+            e = e + 1;
+        }
+        ਜੇ target_offset < 0 { ਵਾਪਸ -1; }
+    }
     ਰੱਖ length = opening - name_at;
     ਰੱਖ name = ਟੁਕੜਾ(ir, name_at, length);
     ਜੇ find_import(ir, name) >= 0 { ਵਾਪਸ -1; }
@@ -11046,8 +11071,8 @@
     // Publish the callee itself as the ELF symbol at the same ABI.
     export_at[i] = name_at;
     export_length[i] = length;
-    export_offset[i] = function_offset[target];
-    export_size[i] = function_size[target];
+    export_offset[i] = target_offset;
+    export_size[i] = target_size;
     export_count[0] = i + 1;
     ਵਾਪਸ args_at + ਲੰਬਾਈ(tail);
 }

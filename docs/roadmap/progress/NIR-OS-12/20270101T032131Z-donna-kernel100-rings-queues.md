@@ -18,9 +18,11 @@ spend or flash. Blueprint frozen; append-only.
   lgdt/lidt/ltr/str). Native `kernel/user.sh` links
   driver + shim instead of compiling `kernel/rings.c`;
   rings.c stays for the non-native path, deleted 0.
-- C-test export blocker fixed by route: module twins
-  need qualified `--export module::name=alias`
-  (emitter resolve_bindings), not plain names.
+- C-test export blocker fixed: module twins need
+  qualified `--export module::name=alias`, and the
+  native backend read_export now accepts the
+  `@pub<hash>m<module-hash>` wrapper callee, not
+  only internal `@f<id>`.
   `kernel/queues.nirmal` declares its module with
   public functions, `kernel/migrate.sh` exports
   qualified names, `kernel/queues_test.nirmal`
@@ -30,8 +32,8 @@ spend or flash. Blueprint frozen; append-only.
 
 ## Counts and proof
 
-Kernel code 139 files / 695,617 B, Nirmal 64 /
-365,955 B = 52.61% (was 51.25%), foreign 75,
+Kernel code 139 files / 695,622 B, Nirmal 64 /
+365,960 B = 52.61% (was 51.25%), foreign 75,
 deleted 0, gate extra 35, aggregate 98.
 Proof route is pure-kit CI on the exact PR head
 (bootstrap fixed point, library 63/63, aggregate,

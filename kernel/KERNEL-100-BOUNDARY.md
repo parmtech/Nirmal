@@ -364,8 +364,8 @@ boot-image replacement) is not met for any file yet.
 
 Gate extra tests 33 -> 35 (rings_driver, queues),
 aggregate 96 -> 98. Kernel code 135 -> 139 files,
-673,241 -> 695,617 B; Nirmal 60 -> 64 files,
-345,039 -> 365,955 B = 52.61% (was 51.25%). Foreign
+673,241 -> 695,622 B; Nirmal 60 -> 64 files,
+345,039 -> 365,960 B = 52.61% (was 51.25%). Foreign
 kernel files still 75, deleted 0: `kernel/rings.c`
 keeps the non-native smoke path as caller and
 `kernel/queues_test.c` keeps the two-instance host
@@ -388,12 +388,15 @@ clean + QEMU proof) is not met for either yet.
   `kernel/rings.c`; the two QEMU process boots are
   the proof, and the positive checked physmem touch
   is now exercised in-guest by this driver.
-- C-test export blocker, root cause and fix route:
-  adding a module to a queues-class twin breaks only
-  the plain `--export name=alias` form; the emitter
-  resolves qualified `module::name=alias` bindings
-  (resolve_bindings), as qemu_wire already used with
-  the hosted compiler. `kernel/queues.nirmal` now
+- C-test export blocker, root cause and fix: adding
+  a module to a queues-class twin needs qualified
+  `--export module::name=alias` (emitter
+  resolve_bindings, as qemu_wire used hosted), and
+  the native backend `read_export` only accepted an
+  internal `@f<id>` wrapper callee, rejecting the
+  `@pub<hash>m<module-hash>` callee a module export
+  emits. read_export now accepts both, publishing
+  the public function itself under the export alias. `kernel/queues.nirmal` now
   declares `ਮੋਡੀਊਲ ਕਰਨਲਕਤਾਰ` with public functions,
   `kernel/migrate.sh` exports qualified names, and
   `kernel/queues_test.nirmal` mirrors the C oracle
