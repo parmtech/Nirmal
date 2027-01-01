@@ -25,7 +25,7 @@ def shim_layout(blob):
     table = struct.unpack_from("<Q", blob, 40)[0]
     names_by_index = {(header - table) // 64: name for name, header in sections.items()}
     payloads = {}
-    for name in (b".text", b".rodata"):
+    for name in (b".text", b".text.boot", b".multiboot", b".rodata"):
         if name in sections:
             at, size = struct.unpack_from("<QQ", blob, sections[name] + 24)
             payloads[name] = blob[at : at + size]
@@ -43,7 +43,7 @@ def shim_layout(blob):
         if info >> 4 and index:
             exports[name] = (section, value)
     relocations = []
-    for name in (b".rela.text", b".rela.rodata"):
+    for name in (b".rela.text", b".rela.text.boot", b".rela.rodata"):
         if name in sections:
             rela, relasize = struct.unpack_from("<QQ", blob, sections[name] + 24)
             for pos in range(rela, rela + relasize, 24):
@@ -57,13 +57,61 @@ def shim_layout(blob):
 
 
 def check_context_shims(directory):
-    with tempfile.TemporaryDirectory() as scratch:
-        legacy = Path(scratch) / "legacy.o"
-        for source, generated in (("switch.s", "switch.o"), ("rings.s", "rings-asm.o"),
-                                  ("ap.s", "smp-O0-trampoline.o")):
-            subprocess.run(["as", "--64", Path("kernel") / source, "-o", legacy], check=True)
-            assert shim_layout((directory / generated).read_bytes()) == shim_layout(legacy.read_bytes()), source
-    print("Scheduler, ring-3 and AP startup instructions, data and relocations match GNU assembly.")
+    # The GNU asm originals are retired; the shim objects are
+    # checked against their recorded layout (exports, BSS,
+    # relocation count) and the kernel-start variants against
+    # the Multiboot/weak-guard contract. Byte identity with
+    # the retired asm was proven before deletion (PR #566).
+    expected = {
+        "switch.o": ({"k3_irq", "k3_request", "k3_busy", "k3_loop_start",
+                      "k3_loop_end", "k3_spurious"}, 0),
+        "rings-asm.o": ({"user_enter", "rings_ud", "rings_gp", "rings_pf",
+                         "rings_call", "rings_stack_top"}, 16 + 16384),
+        "smp-O0-trampoline.o": ({"ipi_entry", "ap_stub", "ap_stub_end",
+                                 "ap_stack_guard"}, 4096 + 32768),
+    }
+    for generated, (exports, bss_size) in expected.items():
+        payloads, got, relocations, bss_layout = shim_layout(
+            (directory / generated).read_bytes())
+        assert {name.decode() for name in got} == exports, generated
+        assert bss_layout[0] == bss_size, generated
+        assert payloads[b".text"], generated
+    starts = {
+        "boot-native-start.o": ({"_start"}, 53248),
+        "trap-native-start.o": ({"_start"}, 57344),
+        "memory-O0-start.o": ({"_start", "try_write", "try_read", "timer_probe",
+                               "window_idtr", "window_pt", "gate65", "pml4"}, 65536),
+        "badmap-O0-start.o": ({"_start", "try_write", "try_read", "timer_probe",
+                               "window_idtr", "window_pt", "gate65", "pml4"}, 65536),
+        "tasks-start.o": ({"_start", "try_write", "try_read", "timer_probe",
+                           "window_idtr", "window_pt", "gate65", "pml4"}, 65536),
+        "smp-O0-start.o": ({"_start", "try_write", "try_read", "timer_probe",
+                            "window_idtr", "window_pt", "gate65", "pml4"}, 65536),
+        "user-O0-start.o": ({"_start", "try_write", "try_read", "timer_probe",
+                             "window_idtr", "window_pt", "gate65", "pml4"}, 65536),
+        "console-start.o": ({"_start", "try_write", "try_read", "timer_probe",
+                             "window_idtr", "window_pt", "gate65", "pml4"}, 65536),
+    }
+    for generated, (exports, bss_size) in starts.items():
+        blob = (directory / generated).read_bytes()
+        payloads, got, relocations, bss_layout = shim_layout(blob)
+        assert {name.decode() for name in got} == exports, generated
+        assert bss_layout == (bss_size, 4096), generated
+        magic, flags, checksum = struct.unpack_from("<III", payloads[b".multiboot"], 0)
+        assert (magic, flags) == (0x1BADB002, 3), generated
+        assert (magic + flags + checksum) & 0xFFFFFFFF == 0, generated
+        # Weak undefined ap_stack_guard: bind=2, section index 0.
+        sections = section_headers(blob)
+        symtab, symsize = struct.unpack_from("<QQ", blob, sections[b".symtab"] + 24)
+        strings = struct.unpack_from("<Q", blob, sections[b".strtab"] + 24)[0]
+        weak = []
+        for pos in range(symtab, symtab + symsize, 24):
+            at, info, _, index, value, _ = struct.unpack_from("<IBBHQQ", blob, pos)
+            name = blob[strings + at : blob.index(0, strings + at)]
+            if info >> 4 == 2:
+                weak.append((name, index, value))
+        assert weak == [(b"ap_stack_guard", 0, 0)], generated
+    print("Context and kernel-start shims match recorded layout, Multiboot and weak-guard contract.")
 
 
 def check_layout(original, image):

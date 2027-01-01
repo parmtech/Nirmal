@@ -542,3 +542,59 @@ serves the non-native path and guest ELF links.
 Next: retire the non-native path (owner decision),
 kernel-start shim, harness route, then delete per
 file only on parity + caller-clean + QEMU proof.
+
+## Non-native retirement + kernel-start shim (2027-01-01, PR #566)
+
+Owner 100% order executed in draft: `kernel/smoke.sh`
+now requires `--native-boot KIT OUT` (no-arg exits 2);
+the old compiler/emit-obj + GNU ld/objcopy O0/O2 matrix,
+`--build-only`, host C map build and scheduler bench O2
+block are removed, and the five sourced scripts keep
+only native driver/shim paths. Kernel: 82/116 code
+files, 557360/770318 bytes = 72.35% Nirmal (was
+81/156, 61.22%); foreign 75 -> 34 (11 C, 7 headers,
+8 shell, 4 Python, 3 asm, 1 linker). 41 files deleted
+on parity + caller-clean + QEMU proof: 13 C drivers
+(ap, console, files, guest, memory, map, loader,
+migrate, process, rings, smp, tasks, app_io), 9 asm
+(ap, calc, rings, shell, switch, user, start, window,
+timer), 2 linker (shell.ld, user.ld), 11 headers
+(context, guest, lapic, rings, utf8, acpi, mmio,
+spinlock, ring, handle + volume_poll test only), and
+6 C tests (acpi, mmio, spinlock, ring, handle,
+volume_poll) whose exact Nirmal goldens run in the
+gate extra set, plus fuzz_validators.c replaced by
+kernel/fuzz_validators_test.nirmal (xorshift64
+corruption invariant, 20000 rounds; gate extra
+39 -> 40, aggregate 102 -> 103).
+
+Kernel-start shim: `nirmal-native` modes 27-34
+(--write-kernel-start[-trap|-memory|-badmap|-sched|
+-smp|-user|-console]) emit the boot object with a
+.multiboot section (magic 0x1badb002, flags 3, valid
+checksum), .text.boot/.rodata/.bss layout matching the
+retired GNU asm, and one weak undefined ap_stack_guard
+import. All eight variants were byte-identical to the
+retired start.s/window.s/timer.s objects in
+.text.boot, .rodata and .multiboot before deletion;
+multiboot_test.py now records the shim layout/export/
+weak checks. Proof on this tree: pure-kit CI PASS
+(bootstrap byte-identical, library 63/63, differential
+mismatch 0), gate validator PASS (extra 40), aggregate
+103/103, native smoke 30/30 QEMU boots.
+
+Remaining 34, honestly: qemu_enforce.s (715-line
+enforcement shim, still GNU as; writer now supports
+abs32/section/weak, translation or byte-table owed),
+qemu_wire/qemu_pt_syscall asm+shell + layout.ld
+(standalone old-compiler proofs, native conversion
+owed), 6 harness shell scripts (hosted Nirmal driver
+needs subprocess/file/timeout surface), 4 Python
+(console/multiboot serial+ELF checks, terminal,
+volume_init hosted binary write), C host oracles with
+no Nirmal golden yet (map/loader/files/frames/
+scheduler/queues/shell/volume tests + files/loader/
+map/queues/shell/volume/volume_poll headers), and
+shell.c/shell.h guest syscall adapter +
+shell_confirmation_test.c. Not 100% yet; no file above
+was deleted without its parity proof.

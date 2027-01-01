@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Sourced by smoke.sh. Build the allocator once per optimization level,
 # then link the same object into both the host test and the boot images.
-host_map() {
-    cc -std=c11 -Wall -Wextra -Werror -O2 kernel/map.c kernel/map_test.c -o "$out/map-test"
-    "$out/map-test" | tee -a "$out/status.log"
-}
-
 native_map() {
     local opt=$1 status=0
     "$native_kit/nirmal-emitter" kernel/map.nirmal --driver-strict --single-core --driver-library \
@@ -23,7 +18,6 @@ native_map() {
 memory_images() {
     local opt=$1 mode image base unit
     local -a cflags=(-std=c11 -Wall -Wextra -Werror)
-    local -a defs
     kernel_payload "$opt" kernel/frames.nirmal "$out/frames-$opt.o" --single-core --entry take_frame \
         --export ਕਰਨਲਫਰੇਮ::ਪੇਸ਼=offer --export ਕਰਨਲਫਰੇਮ::ਛੱਡ=release --export ਕਰਨਲਫਰੇਮ::ਗਿਣਤੀ=count
     kernel_payload "$opt" kernel/timer.nirmal "$out/timer-$opt.o" --single-core --export ਧੜਕਣ=tick
@@ -42,69 +36,52 @@ memory_images() {
         "$out/frames-$opt-test" "$mode" | tee -a "$out/status.log"
     done
     memory_objects=("$out/memory-$opt.o")
-    if [[ -n "$native_kit" ]]; then
-        # memory.c behind its twin: Nirmal probe writes
-        # window PTEs/pages through physmem; the shim owns
-        # serial port I/O, invlpg and the window_pt address.
-        local memory_status=0
-        "$native_kit/nirmal-emitter" kernel/memory_boot.nirmal \
-            kernel/memory_driver.nirmal kernel/driver_system.nirmal \
-            kernel/physmem.nirmal \
-            --driver-strict --single-core --driver-library \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_serial_put=memory_serial_put \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_invlpg=memory_invlpg \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_window_pt=memory_window_pt \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::seed_memory=seed_memory \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_take=frames_take \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_release=frames_release \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_count=frames_count \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_offer=frames_offer \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::timer_probe=timer_probe \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::try_read=try_read \
-            --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::try_write=try_write \
-            > "$out/memory-$opt.ll" || memory_status=$?
-        echo "memory emitter status $memory_status" | tee -a "$out/status.log"
-        [[ "$memory_status" == 42 ]]
-        "$native_kit/nirmal-native" "$out/memory-$opt.ll" \
-            --emit-object --driver-library > "$out/memory-nirmal-$opt.o"
-        objcopy --keep-global-symbol=memory_probe \
-            --keep-global-symbol=bad_map_probe \
-            --redefine-sym pub25381325m23660767=memory_probe \
-            --redefine-sym pub6394742m23660767=bad_map_probe \
-            --redefine-sym frames_take=nirmal_entry \
-            --redefine-sym frames_release=nirmal_export_release \
-            --redefine-sym frames_count=nirmal_export_count \
-            --redefine-sym frames_offer=nirmal_export_offer \
-            "$out/memory-nirmal-$opt.o" "$out/memory-$opt.o"
-        "$native_kit/nirmal-native" --write-memory-surface \
-            > "$out/memory-surface-$opt.o"
-        "$native_kit/nirmal-native" --write-cpu-surface \
-            > "$out/cpu-surface-$opt.o"
-        echo "memory driver object built" | tee -a "$out/status.log"
-        memory_objects+=("$out/memory-surface-$opt.o")
-    else
-        cc "${cflags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/memory.c -o "$out/memory-$opt.o"
-    fi
-    if [[ -n "$native_kit" ]]; then
-        native_map "$opt"
-    else
-        cc "${cflags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/map.c -o "$out/map-$opt.o"
-    fi
+    # memory.c behind its twin: Nirmal probe writes
+    # window PTEs/pages through physmem; the shim owns
+    # serial port I/O, invlpg and the window_pt address.
+    local memory_status=0
+    "$native_kit/nirmal-emitter" kernel/memory_boot.nirmal \
+        kernel/memory_driver.nirmal kernel/driver_system.nirmal \
+        kernel/physmem.nirmal \
+        --driver-strict --single-core --driver-library \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_serial_put=memory_serial_put \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_invlpg=memory_invlpg \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_window_pt=memory_window_pt \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::seed_memory=seed_memory \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_take=frames_take \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_release=frames_release \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_count=frames_count \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_offer=frames_offer \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::timer_probe=timer_probe \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::try_read=try_read \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::try_write=try_write \
+        > "$out/memory-$opt.ll" || memory_status=$?
+    echo "memory emitter status $memory_status" | tee -a "$out/status.log"
+    [[ "$memory_status" == 42 ]]
+    "$native_kit/nirmal-native" "$out/memory-$opt.ll" \
+        --emit-object --driver-library > "$out/memory-nirmal-$opt.o"
+    objcopy --keep-global-symbol=memory_probe \
+        --keep-global-symbol=bad_map_probe \
+        --redefine-sym pub25381325m23660767=memory_probe \
+        --redefine-sym pub6394742m23660767=bad_map_probe \
+        --redefine-sym frames_take=nirmal_entry \
+        --redefine-sym frames_release=nirmal_export_release \
+        --redefine-sym frames_count=nirmal_export_count \
+        --redefine-sym frames_offer=nirmal_export_offer \
+        "$out/memory-nirmal-$opt.o" "$out/memory-$opt.o"
+    "$native_kit/nirmal-native" --write-memory-surface \
+        > "$out/memory-surface-$opt.o"
+    "$native_kit/nirmal-native" --write-cpu-surface \
+        > "$out/cpu-surface-$opt.o"
+    echo "memory driver object built" | tee -a "$out/status.log"
+    memory_objects+=("$out/memory-surface-$opt.o")
+    native_map "$opt"
     for image in memory badmap; do
         base="$out/$image-$opt"
-        defs=(--defsym K2_MEMORY=1)
-        if [[ "$image" == badmap ]]; then defs+=(--defsym K2_BADMAP=1); fi
-        as --64 "${defs[@]}" kernel/start.s -o "$base-start.o"
+        local start_mode=--write-kernel-start-memory
+        if [[ "$image" == badmap ]]; then start_mode=--write-kernel-start-badmap; fi
+        "$native_kit/nirmal-native" "$start_mode" > "$base-start.o"
         link_kernel "$base" "$base-start.o" "$out/frames-$opt.o" "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o"
-        if [[ -z "$native_kit" ]]; then
-            for unit in "$base.elf64" "$base.elf"; do
-                nm -u "$unit" > "$unit.undefined"
-                test ! -s "$unit.undefined"
-                readelf -hlsW "$unit" > "$unit.txt"
-                grep -Eq 'GLOBAL.* nirmal_export_release$' "$unit.txt"
-                grep -Eq 'GLOBAL.* _start$' "$unit.txt"
-            done
-        fi
         grep -Eq 'Machine:.*X86-64' "$base.elf64.txt"
         grep -Eq 'Class:.*ELF32' "$base.elf.txt"
         echo "$image-$opt linked, all symbols resolved" | tee -a "$out/status.log"

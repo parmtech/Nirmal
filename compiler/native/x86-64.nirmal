@@ -142,18 +142,19 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_length: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_offset: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_size: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_export: [ਪੂਰਨ੩੨; 1]; // One-based index of a BSS export.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_export: [ਪੂਰਨ੩੨; 2]; // Inclusive one-based BSS export range.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ weak_import: [ਪੂਰਨ੩੨; 1]; // One-based weak undefined import, 0 = none.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ readonly_export: [ਪੂਰਨ੩੨; 2]; // Inclusive one-based range.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_ro_alignment: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_section_symbol: [ਤਰਕ; 1];
 // Low-level stubs can reference an ELF section base or an undefined name.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_ro_count: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_source_ro: [ਤਰਕ; 32];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_at: [ਪੂਰਨ੩੨; 32];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_to: [ਪੂਰਨ੩੨; 32];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_kind: [ਪੂਰਨ੩੨; 32];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_addend: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_source_ro: [ਤਰਕ; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_at: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_to: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_kind: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ section_reloc_addend: [ਪੂਰਨ੩੨; 128];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_at: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_length: [ਪੂਰਨ੩੨; 1024];
@@ -11557,6 +11558,7 @@
             ਰੱਖ target = section_reloc_to[i];
             ਬਦਲ index = text_symbol;
             ਜੇ target == 1 { index = ro_symbol; }
+            ਜੇ target == -1 { index = 1; } // .bss section symbol
             ਜੇ target >= 2 { index = import_symbol[target - 2]; }
             ਰੱਖ symbol: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(index);
             ਰੱਖ kind: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(section_reloc_kind[i]);
@@ -11649,7 +11651,8 @@
     i = 0;
     ਜਦਤੱਕ i < export_count[0] {
         elf_le(ਜਾਂਚਬਦਲੀ(str_at), 4);
-        ਜੇ storage_export[0] == i + 1 {
+        ਜੇ storage_export[0] != 0 && i + 1 >= storage_export[0] &&
+            (storage_export[1] == 0 || i + 1 <= storage_export[1]) {
             elf_le(17, 1); // STB_GLOBAL | STT_OBJECT
             elf_le(0, 1);
             elf_le(5, 2); // .bss section
@@ -11750,6 +11753,161 @@
     ਜੇ ro_relocation_size != 0 {
         object_section(ro_relocation_name, 4, 64, ro_relocations, ro_relocation_size, 3, literal_section, 8, 24);
     }
+    ਵਾਪਸ finish_output();
+}
+
+
+// Kernel-start object: .multiboot + .text.boot + .rodata +
+// .bss with weak ap_stack_guard import. Fixed section layout
+// (null, multiboot, text.boot, note, symtab, strtab, bss,
+// rodata, shstrtab, rela.text.boot, rela.rodata); locals are
+// null/bss/rodata/text.boot section symbols, then exports,
+// then imports (number_imports numbering with storage,
+// literal and text section symbols present).
+ਕੰਮ write_kernel_start_object(names: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ text_at = 76;
+    ਰੱਖ text_end = text_at + code_length[0];
+    ਰੱਖ ro_at = align8(text_end);
+    ਰੱਖ symtab = align8(ro_at + literal_size[0]);
+    ਰੱਖ symtab_size = (4 + export_count[0] + import_symbol_count[0]) * 24;
+    ਰੱਖ relocations = symtab + symtab_size;
+    ਰੱਖ relocation_size = (relocation_count[0] + storage_relocation_count[0] +
+                          section_reloc_count[0] - section_reloc_ro_count[0]) * 24;
+    ਰੱਖ ro_relocations = relocations + relocation_size;
+    ਰੱਖ ro_relocation_size = section_reloc_ro_count[0] * 24;
+    ਰੱਖ strtab = ro_relocations + ro_relocation_size;
+    ਬਦਲ strtab_size = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < export_count[0] {
+        strtab_size = strtab_size + export_length[i] + 1;
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ import_used[i] { strtab_size = strtab_size + import_length[i] + 1; }
+        i = i + 1;
+    }
+    ਰੱਖ shstrtab = strtab + strtab_size;
+    ਰੱਖ sections = align8(shstrtab + 107);
+
+    elf_le(1179403647, 4);
+    elf_le(65794, 4);
+    elf_le(0, 8);
+    elf_le(1, 2); // ET_REL
+    elf_le(62, 2); // EM_X86_64
+    elf_le(1, 4);
+    elf_le(0, 16);
+    elf_le(ਜਾਂਚਬਦਲੀ(sections), 8);
+    elf_le(0, 4);
+    elf_le(64, 2);
+    elf_le(0, 4);
+    elf_le(64, 2);
+    elf_le(11, 2); // section count
+    elf_le(8, 2); // shstrtab section
+    // .multiboot: magic, flags, checksum (Multiboot v1).
+    elf_le(464367618, 4);
+    elf_le(3, 4);
+    elf_le(3830599675, 4);
+    write_code_bytes();
+    elf_zeros(ro_at - text_end);
+    write_literal_bytes();
+    elf_zeros(symtab - ro_at - literal_size[0]);
+    elf_zeros(24); // Null symbol.
+    object_local_section(6); // .bss
+    object_local_section(7); // .rodata
+    object_local_section(2); // .text.boot
+    ਬਦਲ str_at = 1;
+    i = 0;
+    ਜਦਤੱਕ i < export_count[0] {
+        elf_le(ਜਾਂਚਬਦਲੀ(str_at), 4);
+        ਜੇ storage_export[0] != 0 && i + 1 >= storage_export[0] && i + 1 <= storage_export[1] {
+            elf_le(17, 1); // STB_GLOBAL | STT_OBJECT
+            elf_le(0, 1);
+            elf_le(6, 2); // .bss section
+        } ਨਹੀਂਤਾਂ ਜੇ readonly_export[0] != 0 && i + 1 >= readonly_export[0] && i + 1 <= readonly_export[1] {
+            elf_le(17, 1); // STB_GLOBAL | STT_OBJECT
+            elf_le(0, 1);
+            elf_le(7, 2); // .rodata section
+        } ਨਹੀਂਤਾਂ {
+            elf_le(18, 1); // STB_GLOBAL | STT_FUNC
+            elf_le(0, 1);
+            elf_le(2, 2); // .text.boot section
+        }
+        elf_le(ਜਾਂਚਬਦਲੀ(export_offset[i]), 8);
+        elf_le(ਜਾਂਚਬਦਲੀ(export_size[i]), 8);
+        str_at = str_at + export_length[i] + 1;
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ import_used[i] {
+            elf_le(ਜਾਂਚਬਦਲੀ(str_at), 4);
+            ਜੇ weak_import[0] == i + 1 {
+                elf_le(32, 1); // STB_WEAK | STT_NOTYPE, undefined
+            } ਨਹੀਂਤਾਂ {
+                elf_le(18, 1); // STB_GLOBAL | STT_FUNC, undefined
+            }
+            elf_le(0, 19);
+            str_at = str_at + import_length[i] + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < call_count[0] {
+        ਜੇ call_external[i] {
+            ਰੱਖ index: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(import_symbol[call_target[i]]);
+            elf_le(ਜਾਂਚਬਦਲੀ(call_site[i]), 8);
+            elf_le((index << 32) | 4, 8); // R_X86_64_PLT32
+            elf_le(-4, 8);
+        }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < storage_relocation_count[0] {
+        elf_le(ਜਾਂਚਬਦਲੀ(storage_relocation_site[i]), 8);
+        ਬਦਲ symbol: ਪੂਰਨ੬੪ = 1; // .bss section symbol
+        ਜੇ storage_relocation_readonly[i] { symbol = 2; } // .rodata
+        elf_le((symbol << 32) | 2, 8); // R_X86_64_PC32
+        elf_le(ਜਾਂਚਬਦਲੀ(storage_relocation_offset[i] - 4), 8);
+        i = i + 1;
+    }
+    write_section_relocations(ਝੂਠ, 3, 2);
+    write_section_relocations(ਸੱਚ, 3, 2);
+    elf_le(0, 1);
+    i = 0;
+    ਜਦਤੱਕ i < export_count[0] {
+        elf_name(ਟੁਕੜਾ(names, export_at[i], export_length[i]));
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ import_used[i] { elf_name(ਟੁਕੜਾ(names, import_at[i], import_length[i])); }
+        i = i + 1;
+    }
+    elf_le(0, 1);
+    elf_name(".multiboot");
+    elf_name(".text.boot");
+    elf_name(".note.GNU-stack");
+    elf_name(".symtab");
+    elf_name(".strtab");
+    elf_name(".bss");
+    elf_name(".rodata");
+    elf_name(".shstrtab");
+    elf_name(".rela.text.boot");
+    elf_name(".rela.rodata");
+    elf_zeros(sections - shstrtab - 107);
+
+    elf_zeros(64); // Null section.
+    object_section(1, 1, 2, 64, 12, 0, 0, 4, 0); // .multiboot
+    object_section(12, 1, 6, text_at, code_length[0], 0, 0, 1, 0); // .text.boot
+    object_section(23, 1, 0, text_end, 0, 0, 0, 1, 0); // .note.GNU-stack
+    object_section(39, 2, 0, symtab, symtab_size, 5, 4, 8, 24); // .symtab
+    object_section(47, 3, 0, strtab, strtab_size, 0, 0, 1, 0); // .strtab
+    object_section(55, 8, 3, symtab, storage_size[0], 0, 0, 4096, 0); // .bss
+    object_section(60, 1, 2, ro_at, literal_size[0], 0, 0, 8, 0); // .rodata
+    object_section(68, 3, 0, shstrtab, 107, 0, 0, 1, 0); // .shstrtab
+    object_section(78, 4, 64, relocations, relocation_size, 4, 2, 8, 24); // .rela.text.boot
+    object_section(94, 4, 64, ro_relocations, ro_relocation_size, 4, 7, 8, 24); // .rela.rodata
     ਵਾਪਸ finish_output();
 }
 
@@ -12073,6 +12231,14 @@
         ਜੇ input == "--write-embed-apps" { ਵਾਪਸ 24; }
         ਜੇ input == "--write-task-surface" { ਵਾਪਸ 25; }
         ਜੇ input == "--write-ap-symbols" { ਵਾਪਸ 26; }
+        ਜੇ input == "--write-kernel-start" { ਵਾਪਸ 27; }
+        ਜੇ input == "--write-kernel-start-trap" { ਵਾਪਸ 28; }
+        ਜੇ input == "--write-kernel-start-memory" { ਵਾਪਸ 29; }
+        ਜੇ input == "--write-kernel-start-badmap" { ਵਾਪਸ 30; }
+        ਜੇ input == "--write-kernel-start-sched" { ਵਾਪਸ 31; }
+        ਜੇ input == "--write-kernel-start-smp" { ਵਾਪਸ 32; }
+        ਜੇ input == "--write-kernel-start-user" { ਵਾਪਸ 33; }
+        ਜੇ input == "--write-kernel-start-console" { ਵਾਪਸ 34; }
         ਵਾਪਸ 0;
     }
     ਜੇ flag == "--emit-object" {
@@ -12087,7 +12253,7 @@
 }
 
 ਕੰਮ backend_is_generator(mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13) || (mode >= 15 && mode <= 26);
+    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13) || (mode >= 15 && mode <= 34);
 }
 
 ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -12114,6 +12280,7 @@
     ਜੇ mode == 24 { ਵਾਪਸ write_embed_apps(); }
     ਜੇ mode == 25 { ਵਾਪਸ write_task_surface(); }
     ਜੇ mode == 26 { ਵਾਪਸ write_ap_symbols(); }
+    ਜੇ mode >= 27 && mode <= 34 { ਵਾਪਸ write_kernel_start(mode - 27); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         scan_inline_candidates(ir);
         ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }

@@ -219,7 +219,7 @@
 ਕੰਮ record_section_relocation(source_ro: ਤਰਕ, at: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨,
                              kind: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨) {
     ਰੱਖ slot = section_reloc_count[0];
-    ਜੇ slot >= 32 { bad_output[0] = ਸੱਚ; ਵਾਪਸ; }
+    ਜੇ slot >= 128 { bad_output[0] = ਸੱਚ; ਵਾਪਸ; }
     section_reloc_source_ro[slot] = source_ro;
     section_reloc_at[slot] = at;
     section_reloc_to[slot] = target;
@@ -998,4 +998,497 @@
     }
     ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+// Kernel-start shim (start.s + window.s + timer.s retired):
+// Multiboot v1 entry, BSS poison/clear, W^X identity map,
+// long-mode transition, serial init, then per variant:
+// plain boot-byte loop, VERIFY_TRAP #UD check, or K2 window
+// (page-fault gate, memory probe, optional second probe,
+// try_read/try_write, PIT timer probe). Variant: 0 plain,
+// 1 trap, 2 memory, 3 badmap, 4 sched, 5 smp, 6 user,
+// 7 console. BSS/rodata layout matches the retired asm
+// objects; code bytes match modulo relocation fields.
+// Patch sites for jne-failed / jmp-exit reuse address_site /
+// guard_sites (translate-mode tables, unused in shim mode).
+ਕੰਮ ks_reloc(target: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨) {
+    record_section_relocation(ਝੂਠ, code_length[0], target, kind, addend);
+    emit(0, 4);
+}
+ਕੰਮ ks_jne_failed() {
+    emit(34063, 2); // jne failed (rel32, patched at label)
+    address_site[address_count[0]] = code_length[0];
+    address_count[0] = address_count[0] + 1;
+    emit(0, 4);
+}
+ਕੰਮ ks_jmp_exit() {
+    emit(233, 1); // jmp exit_qemu (rel32, patched at label)
+    guard_sites[guard_count[0]] = code_length[0];
+    guard_count[0] = guard_count[0] + 1;
+    emit(0, 4);
+}
+ਕੰਮ ks_short(opcode: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    emit(opcode, 1);
+    ਰੱਖ at = code_length[0];
+    emit(0, 1);
+    ਵਾਪਸ at;
+}
+// Install an interrupt gate at BSS offset gate for a handler
+// defined later; returns the lea displacement site to patch.
+ਕੰਮ ks_gate(gate: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    emit(363848, 3); // lea rax,[rip+handler]
+    ਰੱਖ site = code_length[0];
+    emit(0, 4);
+    emit(362854, 3); // mov [rip+gate],ax
+    ks_reloc(-1, 2, gate - 4);
+    emit(378726, 3); // movw $8,[rip+gate+2]
+    ks_reloc(-1, 2, gate - 4);
+    emit(8, 2);
+    emit(378726, 3); // movw $0x8e00,[rip+gate+4]
+    ks_reloc(-1, 2, gate - 2);
+    emit(36352, 2);
+    emit(283689288, 4); // shr rax,16
+    emit(362854, 3); // mov [rip+gate+6],ax
+    ks_reloc(-1, 2, gate + 2);
+    ਵਾਪਸ site;
+}
+
+ਕੰਮ write_kernel_start(variant: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ k2 = variant >= 2;
+    ਬਦਲ pml4 = 0;
+    ਬਦਲ stack_guard = 16384;
+    ਬਦਲ stack_top = 53248;
+    ਬਦਲ gdtr = 24;
+    ਜੇ variant == 1 { stack_guard = 20480; stack_top = 57344; }
+    ਜੇ k2 { pml4 = 12288; stack_guard = 28672; stack_top = 65536; gdtr = 40; }
+    ਰੱਖ pdpt = pml4 + 4096;
+    ਰੱਖ pd = pml4 + 8192;
+    ਰੱਖ kernel_pt = pml4 + 12288;
+    ਬਦਲ try_write_at = 0;
+    ਬਦਲ try_read_at = 0;
+    ਬਦਲ timer_probe_at = 0;
+    ਬਦਲ timer_end = 0;
+    storage_size[0] = stack_top;
+    object_ro_alignment[0] = 8;
+    text_section_symbol[0] = ਸੱਚ;
+    weak_import[0] = 3; // ap_stack_guard, third import
+
+    ਬਦਲ names = "_startbss_startbss_endap_stack_guardwx_data_startnirmal_entrynirmal_export_boot_byte";
+    ਬਦਲ exports = "_start";
+    ਜੇ variant == 1 {
+        names = "_startbss_startbss_endap_stack_guardwx_data_startnirmal_entrynirmal_startnirmal_end";
+    }
+    ਜੇ variant == 2 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startmemory_probenirmal_export_tick";
+    }
+    ਜੇ variant == 3 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startbad_map_probenirmal_export_tick";
+    }
+    ਜੇ variant == 4 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startmemory_probetasks_probenirmal_export_tick";
+    }
+    ਜੇ variant == 5 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startmemory_probesmp_probenirmal_export_tick";
+    }
+    ਜੇ variant == 6 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startmemory_probeprocess_probenirmal_export_tick";
+    }
+    ਜੇ variant == 7 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startmemory_probeconsole_probenirmal_export_tick";
+    }
+
+    emit(64762, 2); // cli; cld
+    emit(187597587005, 5); // cmp $0x2badb002,eax
+    ks_jne_failed();
+    ਜੇ k2 {
+    emit(56713, 2); // mov ebp,ebx (save multiboot info)
+    emit(191, 1); // mov edi,bss_start
+    ks_reloc(2, 10, 0);
+    emit(185, 1); // mov ecx,bss_end
+    ks_reloc(3, 10, 0);
+    emit(187963433613609, 6); // sub ecx,edi; mov al,0xa5; rep stosb (poison)
+    }
+    emit(191, 1); // mov edi,bss_start
+    ks_reloc(2, 10, 0);
+    emit(185, 1); // mov ecx,bss_end
+    ks_reloc(3, 10, 0);
+    emit(187963878275369, 6); // sub ecx,edi; xor eax,eax; rep stosb (clear)
+    emit(1479, 2); // movl $pdpt+3,pml4
+    ks_reloc(-1, 10, pml4);
+    ks_reloc(-1, 10, pdpt + 3);
+    emit(1479, 2); // movl $pd+3,pdpt
+    ks_reloc(-1, 10, pdpt);
+    ks_reloc(-1, 10, pd + 3);
+    emit(1479, 2); // movl $kernel_pt+3,pd
+    ks_reloc(-1, 10, pd);
+    ks_reloc(-1, 10, kernel_pt + 3);
+    emit(51505, 2); // xor ecx,ecx
+    ਰੱਖ loop_start = code_length[0];
+    emit(55310403721, 5); // mov eax,ecx; shl eax,12
+    emit(61, 1); // cmp eax,stack_guard
+    ks_reloc(-1, 10, stack_guard);
+    ਰੱਖ je_guard1 = ks_short(116); // je guard_page
+    emit(186, 1); // mov edx,ap_stack_guard (weak)
+    ks_reloc(4, 10, 0);
+    emit(228943306478213, 6); // test edx,edx; je 6f; cmp eax,edx
+    ਰੱਖ je_guard2 = ks_short(116); // je guard_page
+    emit(61, 1); // cmp eax,wx_data_start
+    ks_reloc(5, 10, 0);
+    emit(1907, 2); // jae writable
+    emit(6600368569974845, 7); // cmp eax,0x100000; jae executable
+    emit(247939, 3); // or eax,3
+    emit(13436041, 3); // mov kernel_pt(,rcx,8),eax
+    ks_reloc(-1, 10, kernel_pt);
+    emit(13436103, 3); // movl $0x80000000,kernel_pt+4(,rcx,8)
+    ks_reloc(-1, 10, kernel_pt + 4);
+    emit(2147483648, 4);
+    ਰੱਖ jmp_next1 = ks_short(235);
+    emit(116867, 3); // or eax,1 (executable)
+    emit(13436041, 3); // mov kernel_pt(,rcx,8),eax
+    ks_reloc(-1, 10, kernel_pt);
+    emit(13436103, 3); // movl $0,kernel_pt+4(,rcx,8)
+    ks_reloc(-1, 10, kernel_pt + 4);
+    emit(0, 4);
+    ਰੱਖ jmp_next2 = ks_short(235);
+    patch_short_branch(je_guard1, code_length[0]);
+    patch_short_branch(je_guard2, code_length[0]);
+    emit(13436103, 3); // movl $0,kernel_pt(,rcx,8) (guard)
+    ks_reloc(-1, 10, kernel_pt);
+    emit(0, 4);
+    emit(13436103, 3); // movl $0,kernel_pt+4(,rcx,8)
+    ks_reloc(-1, 10, kernel_pt + 4);
+    emit(0, 4);
+    patch_short_branch(jmp_next1, code_length[0]);
+    patch_short_branch(jmp_next2, code_length[0]);
+    emit(8606286145, 7); // incl ecx; cmp ecx,512
+    ਰੱਖ jb_loop = ks_short(114);
+    patch_short_branch(jb_loop, loop_start);
+    ਜੇ k2 {
+    emit(1479, 2); // movl $0x81,pd+8 (ro alias)
+    ks_reloc(-1, 10, pd + 8);
+    emit(129, 4);
+    emit(1479, 2); // movl $window_pt+3,pd+16
+    ks_reloc(-1, 10, pd + 16);
+    ks_reloc(-1, 10, 4096 + 3);
+    }
+    emit(6734741512207, 7); emit(3760328448, 4); // mov eax,cr4; or eax,0x620; mov cr4,eax
+    emit(184, 1); // mov eax,pml4
+    ks_reloc(-1, 10, pml4);
+    emit(552873763343, 7); emit(3280832, 3); // mov cr3,eax; mov ecx,EFER; rdmsr
+    emit(13527291557117965, 7); // or eax,0x900; wrmsr
+    emit(1376527, 3); // lgdt gdtr
+    ks_reloc(1, 10, gdtr);
+    emit(3927320305868815, 7); emit(54080645495848963, 7); // mov eax,cr0; and eax,~0xc; or eax,0x80010003; mov cr0,eax
+    emit(234, 1); // ljmp $0x08,long_mode
+    ਰੱਖ long_jump = code_length[0];
+    ks_reloc(0, 10, 0); // addend patched to long_mode below
+    emit(8, 2);
+    ਰੱਖ long_mode = code_length[0];
+    section_reloc_addend[section_reloc_count[0] - 1] = long_mode;
+    emit(40198754997942374, 7); emit(12619480, 3); // mov ax,0x10; mov ss/ds/es,ax
+    emit(2461000, 3); // lea rsp,[rip+stack_top]
+    ks_reloc(-1, 2, stack_top - 4);
+    ਜੇ variant == 1 {
+    ਰੱਖ trap_gate_site = ks_gate(16480); // idt_ud
+    emit(1900815, 3); // lidt idtr
+    ks_reloc(1, 2, 26); // idtr-4
+    ap_call(4); // nirmal_entry
+    ਰੱਖ jmp_failed_short = ks_short(235);
+    ਰੱਖ invalid_opcode = code_length[0];
+    patch_i32(trap_gate_site, invalid_opcode - trap_gate_site - 4);
+    emit(604277576, 4); // mov rax,[rsp]
+    emit(15688, 2); // cmp rax,nirmal_start
+    ks_reloc(7, 11, 0);
+    ਰੱਖ jb_failed = ks_short(114);
+    emit(15688, 2); // cmp rax,nirmal_end-2
+    ks_reloc(8, 11, -2);
+    ਰੱਖ ja_failed = ks_short(119);
+    emit(47500001638, 5); // cmpw $0x0b0f,[rax]
+    ਰੱਖ jne_failed_short = ks_short(117);
+    emit(4536, 5); // mov eax,0x11
+    ਰੱਖ jmp_exit_short = ks_short(235);
+    patch_short_branch(jmp_failed_short, code_length[0]);
+    patch_short_branch(jb_failed, code_length[0]);
+    patch_short_branch(ja_failed, code_length[0]);
+    patch_short_branch(jne_failed_short, code_length[0]);
+    guard_sites[guard_count[0]] = -jmp_exit_short - 1; guard_count[0] = guard_count[0] + 1;
+    } ਨਹੀਂਤਾਂ {
+    emit(67202361209764454, 7); // COM1: ier=0
+    emit(67132537926564454, 7); // lcr=0x80
+    emit(66992899949640294, 7); // divisor low=1
+    emit(262509235994470, 6); // divisor high=0
+    emit(66995098973092454, 7); // lcr=3 (8N1)
+    ਜੇ !k2 {
+    ap_call(4); // nirmal_entry
+    emit(129155, 3); // cmp eax,1
+    ਰੱਖ jl_failed = ks_short(124);
+    emit(65597, 5); // cmp eax,256
+    ਰੱਖ jg_failed = ks_short(127);
+    emit(941432801601, 5); // mov r12d,eax; xor ebx,ebx
+    ਰੱਖ next_byte = code_length[0];
+    emit(57225, 2); // mov edi,ebx
+    ap_call(5); // nirmal_export_boot_byte
+    emit(65341, 5); // cmp eax,255
+    ਰੱਖ ja_failed2 = ks_short(119);
+    emit(4388288905608, 6); // mov cl,al; mov dx,0x3fd
+    ਰੱਖ wait_ready = code_length[0];
+    emit(2140396, 3); // in al,dx; test al,0x20
+    ਰੱਖ je_wait = ks_short(116);
+    patch_short_branch(je_wait, wait_ready);
+    emit(67211530964875878, 7); // mov dx,0x3f8; mov al,cl; out dx,al
+    emit(975918384127, 5); // inc ebx; cmp ebx,r12d
+    ਰੱਖ jb_next = ks_short(114);
+    patch_short_branch(jb_next, next_byte);
+    emit(4280, 5); // mov eax,0x10
+    ਰੱਖ jmp_exit_short2 = ks_short(235);
+    patch_short_branch(jl_failed, code_length[0]);
+    patch_short_branch(jg_failed, code_length[0]);
+    patch_short_branch(ja_failed2, code_length[0]);
+    guard_sites[guard_count[0]] = -jmp_exit_short2 - 1; guard_count[0] = guard_count[0] + 1;
+    } ਨਹੀਂਤਾਂ {
+    ਰੱਖ pf_gate_site = ks_gate(8416); // gate14
+    emit(1900815, 3); // lidt window_idtr
+    ks_reloc(1, 2, -4);
+    emit(61321, 2); // mov edi,ebp
+    ਜੇ variant == 3 {
+    emit(536867007, 5); // mov edi,0x1ffff0 (bad map)
+    }
+    ap_call(4); // memory_probe / bad_map_probe
+    emit(49285, 2); // test eax,eax
+    ks_jne_failed();
+    ਜੇ variant >= 4 {
+    ap_call(5); // console/process/smp/tasks probe
+    emit(49285, 2); // test eax,eax
+    ks_jne_failed();
+    }
+    ਬਦਲ exit_value = 18;
+    ਜੇ variant == 4 { exit_value = 19; }
+    ਜੇ variant == 5 { exit_value = 20; }
+    ਜੇ variant == 6 { exit_value = 21; }
+    ਜੇ variant == 7 { exit_value = 22; }
+    emit(184, 1); emit(ਜਾਂਚਬਦਲੀ(exit_value), 4); // mov eax,exit_value
+    ks_jmp_exit();
+    try_write_at = code_length[0];
+    emit(509768, 7); emit(12828721, 3); // try_write: movq $0,[rdi]; xor eax,eax; ret
+    try_read_at = code_length[0];
+    emit(215230223715144, 6); // try_read: mov rax,[rdi]; xor eax,eax; ret
+    ਰੱਖ fault_observed = code_length[0];
+    emit(214404767416760, 6); // fault_observed: mov eax,1; ret
+    ਰੱਖ page_fault = code_length[0];
+    patch_i32(pf_gate_site, page_fault - pf_gate_site - 4);
+    emit(69868779116433232, 7); // push rax; mov rax,cr2; cmp rax,rdi
+    ks_jne_failed();
+    emit(274877922632, 6); // cmp rax,0x400000
+    ks_jne_failed();
+    emit(69327948616, 5); // mov rax,[rsp+16]
+    emit(15688, 2); // cmp rax,try_write
+    ks_reloc(0, 11, try_write_at);
+    ਰੱਖ jne_check_read = ks_short(117);
+    emit(3333506761544, 6); // cmpq $3,[rsp+8]
+    ks_jne_failed();
+    ਰੱਖ jmp_resume = ks_short(235);
+    patch_short_branch(jne_check_read, code_length[0]);
+    emit(15688, 2); // cmp rax,try_read
+    ks_reloc(0, 11, try_read_at);
+    ks_jne_failed();
+    emit(34971878216, 6); // cmpq $0,[rsp+8]
+    ks_jne_failed();
+    patch_short_branch(jmp_resume, code_length[0]);
+    emit(69327963976, 5); // movq $fault_observed,[rsp+16]
+    ks_reloc(0, 11, fault_observed);
+    emit(58344522672982104, 7); // pop rax; add rsp,8; iretq
+    timer_probe_at = code_length[0];
+    emit(250, 1); // cli
+    ਰੱਖ irq_gate_site = ks_gate(8704); // gate32
+    emit(283689288, 4); // shr rax,16
+    emit(1417, 2); // mov [rip+gate32+8],eax
+    ks_reloc(-1, 2, 8708);
+    emit(176910254870960, 6); // PIC icw1
+    emit(64783981591535792, 7); emit(161, 1); // vectors 32/40
+    emit(64742200149673136, 7); emit(161, 1); // cascade
+    emit(178009783271856, 6); // 8086 mode
+    emit(178009783336880, 6); // mask all
+    emit(1139160240, 4); // PIT ch0 rate
+    emit(71357368678502, 6); // 11932 low
+    emit(1088872584, 4); // 11932 high
+    emit(977260901937, 5); // xor esi; mov r11,rsp
+    ਰੱਖ timer_wait = code_length[0];
+    emit(99045231999553, 6); // mov r10d,0x5a14c3de
+    emit(835070148966, 5); // movd xmm0,r10d
+    emit(269359442755248, 6); // unmask IRQ0; sti; hlt
+    ਰੱਖ timer_woke = code_length[0];
+    emit(3694742778, 4); // cli; cmp rsp,r11
+    ks_jne_failed();
+    emit(25355579396096321, 7); // cmp r10d,sentinel
+    ks_jne_failed();
+    emit(58609762605862758, 7); // movd eax,xmm0; cmp eax,r10d
+    ks_jne_failed();
+    emit(50943, 2); // inc esi
+    emit(13625, 2); // cmp [rip+timer_ticks],esi
+    ks_reloc(-1, 2, -4);
+    ks_jne_failed();
+    emit(392835, 3); // cmp esi,5
+    ਰੱਖ jb_wait = ks_short(114);
+    patch_short_branch(jb_wait, timer_wait);
+    emit(214404767416760, 6); // mov eax,1; ret
+    timer_end = code_length[0];
+    ਰੱਖ timer_irq = code_length[0];
+    patch_i32(irq_gate_site, timer_irq - irq_gate_site - 4);
+    emit(607945032, 4); // cmpq $timer_woke,[rsp]
+    ks_reloc(0, 11, timer_woke);
+    ks_jne_failed();
+    emit(563019281397576, 7); emit(0, 2); // testq $0x200,[rsp+16]
+    emit(33807, 2); // je failed
+    address_site[address_count[0]] = code_length[0]; address_count[0] = address_count[0] + 1; emit(0, 4);
+    emit(24021401280271184, 7); emit(18386313975779393, 7); emit(24278682421182803, 7); emit(22337, 2); // push rax..r15
+    emit(64320643801893116, 7); emit(2202991151344, 7); emit(0, 1); // cld; mov rbp,rsp; and rsp,-16; sub rsp,512
+    emit(154697338696, 5); // fxsave64 [rsp]
+    emit(54306044957045061, 7); // xor r10d; pxor xmm0
+    emit(16924662779218864, 7); emit(1, 1); // PIC ISR read; cmp al,1
+    ਰੱਖ jne_failed3 = ks_short(117);
+    emit(568786864, 4); // mask all
+    emit(15755, 2); // mov edi,[rip+timer_ticks]
+    ks_reloc(-1, 2, -4);
+    ਬਦਲ tick_import = 5;
+    ਜੇ variant >= 4 { tick_import = 6; }
+    ap_call(tick_import); // nirmal_export_tick
+    emit(3467, 2); // mov ecx,[rip+timer_ticks]
+    ks_reloc(-1, 2, -4);
+    emit(3359228415, 4); // inc ecx; cmp eax,ecx
+    ਰੱਖ jne_failed4 = ks_short(117);
+    emit(1417, 2); // mov [rip+timer_ticks],eax
+    ks_reloc(-1, 2, -4);
+    emit(551952560, 4); // EOI
+    emit(38641391478116168, 7); emit(236, 1); // fxrstor64 [rsp]; mov rsp,rbp
+    emit(18398408821792577, 7); emit(25123128826610012, 7); emit(25150634300627009, 7); emit(22619, 2); // pop r15..rax
+    emit(53064, 2); // iretq
+    patch_short_branch(jne_failed3, code_length[0]);
+    patch_short_branch(jne_failed4, code_length[0]);
+    }
+    }
+    ਰੱਖ failed_at = code_length[0];
+    ਬਦਲ pi = 0;
+    ਜਦਤੱਕ pi < address_count[0] {
+        patch_i32(address_site[pi], failed_at - address_site[pi] - 4);
+        pi = pi + 1;
+    }
+    emit(8376, 5); // failed: mov eax,0x20
+    ਰੱਖ exit_at = code_length[0];
+    pi = 0;
+    ਜਦਤੱਕ pi < guard_count[0] {
+        ਜੇ guard_sites[pi] < 0 {
+            patch_short_branch(-guard_sites[pi] - 1, exit_at);
+        } ਨਹੀਂਤਾਂ {
+            patch_i32(guard_sites[pi], exit_at - guard_sites[pi] - 4);
+        }
+        pi = pi + 1;
+    }
+    emit(1081995490535, 5); // exit_qemu: out 0xf4,eax; hlt; jmp exit_qemu
+    ਜੇ k2 {
+        emit_ap_literal(1055, 2); // window_idtr limit 66*16-1
+        record_section_relocation(ਸੱਚ, literal_size[0], -1, 1, 8192);
+        emit_ap_literal(0, 8); // window_idt address
+        emit_ap_literal(0, 6); // pad to GDT at 16
+    }
+    emit_ap_literal(0, 8); // GDT null
+    emit_ap_literal(49428545226735615, 8); // 0x08 code
+    emit_ap_literal(58426948388454399, 8); // 0x10 data
+    emit_ap_literal(23, 2); // gdtr limit
+    record_section_relocation(ਸੱਚ, literal_size[0], 1, 10, gdtr - 24);
+    emit_ap_literal(0, 4); // gdt address
+    ਜੇ variant == 1 {
+        emit_ap_literal(111, 2); // idtr limit 7*16-1
+        record_section_relocation(ਸੱਚ, literal_size[0], -1, 1, 16384);
+        emit_ap_literal(0, 8); // idt address
+    }
+
+    ਜੇ !runtime_export(names, "_start", 0) { ਵਾਪਸ 2; }
+    ਜੇ k2 {
+        ਜੇ !runtime_export(names, "try_write", try_write_at) ||
+            !runtime_export(names, "try_read", try_read_at) ||
+            !runtime_export(names, "timer_probe", timer_probe_at) { ਵਾਪਸ 2; }
+        export_size[1] = 10; // try_write
+        export_size[2] = 6; // try_read
+        export_size[3] = timer_end - timer_probe_at;
+        readonly_export[0] = export_count[0] + 1;
+        ਜੇ !runtime_export(names, "window_idtr", 0) { ਵਾਪਸ 2; }
+        readonly_export[1] = readonly_export[0];
+        export_offset[readonly_export[0] - 1] = 0;
+        export_size[readonly_export[0] - 1] = 10;
+        storage_export[0] = export_count[0] + 1;
+        ਜੇ !runtime_export(names, "window_pt", 0) ||
+            !runtime_export(names, "gate65", 0) ||
+            !runtime_export(names, "pml4", 0) { ਵਾਪਸ 2; }
+        storage_export[1] = export_count[0];
+        export_offset[storage_export[0] - 1] = 4096;
+        export_offset[storage_export[0]] = 9232;
+        export_offset[storage_export[0] + 1] = pml4;
+        export_size[storage_export[0] - 1] = 4096;
+        export_size[storage_export[0]] = 16;
+        export_size[storage_export[0] + 1] = 4096;
+    }
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("bss_start");
+    import_length[1] = ਲੰਬਾਈ("bss_end");
+    import_length[2] = ਲੰਬਾਈ("ap_stack_guard");
+    import_length[3] = ਲੰਬਾਈ("wx_data_start");
+    ਜੇ variant == 0 {
+        import_count[0] = 6;
+        import_length[4] = ਲੰਬਾਈ("nirmal_entry");
+        import_length[5] = ਲੰਬਾਈ("nirmal_export_boot_byte");
+    }
+    ਜੇ variant == 1 {
+        import_count[0] = 7;
+        import_length[4] = ਲੰਬਾਈ("nirmal_entry");
+        import_length[5] = ਲੰਬਾਈ("nirmal_start");
+        import_length[6] = ਲੰਬਾਈ("nirmal_end");
+    }
+    ਜੇ variant == 2 {
+        import_count[0] = 6;
+        import_length[4] = ਲੰਬਾਈ("memory_probe");
+        import_length[5] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਜੇ variant == 3 {
+        import_count[0] = 6;
+        import_length[4] = ਲੰਬਾਈ("bad_map_probe");
+        import_length[5] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਜੇ variant == 4 {
+        import_count[0] = 7;
+        import_length[4] = ਲੰਬਾਈ("memory_probe");
+        import_length[5] = ਲੰਬਾਈ("tasks_probe");
+        import_length[6] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਜੇ variant == 5 {
+        import_count[0] = 7;
+        import_length[4] = ਲੰਬਾਈ("memory_probe");
+        import_length[5] = ਲੰਬਾਈ("smp_probe");
+        import_length[6] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਜੇ variant == 6 {
+        import_count[0] = 7;
+        import_length[4] = ਲੰਬਾਈ("memory_probe");
+        import_length[5] = ਲੰਬਾਈ("process_probe");
+        import_length[6] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਜੇ variant == 7 {
+        import_count[0] = 7;
+        import_length[4] = ਲੰਬਾਈ("memory_probe");
+        import_length[5] = ਲੰਬਾਈ("console_probe");
+        import_length[6] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ;
+        i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_kernel_start_object(names);
 }
