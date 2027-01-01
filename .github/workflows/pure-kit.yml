@@ -234,7 +234,9 @@ jobs:
             echo "::error title=arm64 run rc=$rc::$(head -c 500 results/arm64.out | tr '\n' ' ')"
             exit 1
           fi
+          echo "::notice title=arm64 stage::run ok"
           grep -Fx 'ARM64_ACTIVITY_OK' results/arm64.out
+          echo "::notice title=arm64 stage::grep ok"
           tail -n 1 results/arm64.out | xxd -r -p > results/libnirmal_hello.so
           python3 -B - <<'PY'
           try:
@@ -275,7 +277,7 @@ jobs:
               assert names == ["ANativeWindow_lock", "ANativeWindow_unlockAndPost"], names
               print("arm64 .so: DT_NEEDED libandroid.so, PLTGOT/JMPREL jump slots exact")
           except Exception as exc:
-              print(f"::error title=arm64 ELF parse::{exc!r}")
+              print(f"::notice title=arm64 ELF parse fail::{exc!r} tags={tags if 'tags' in dir() else None}")
               raise
           PY
       - name: Check entry selection and run library, sample, kernel and mobile tests
