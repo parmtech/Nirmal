@@ -113,35 +113,30 @@
 }
 
 ਕੰਮ load_core(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
-              f0: *ਬਦਲ ਕੁਦਰਤੀ੮, f1: *ਬਦਲ ਕੁਦਰਤੀ੮,
-              f2: *ਬਦਲ ਕੁਦਰਤੀ੮, f3: *ਬਦਲ ਕੁਦਰਤੀ੮,
-              f4: *ਬਦਲ ਕੁਦਰਤੀ੮, f5: *ਬਦਲ ਕੁਦਰਤੀ੮,
+              base: *ਬਦਲ ਕੁਦਰਤੀ੮,
               staged: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ staged == 0 &&
-        (f0 == ਖਾਲੀਪਤਾ || f1 == ਖਾਲੀਪਤਾ ||
-         f2 == ਖਾਲੀਪਤਾ || f3 == ਖਾਲੀਪਤਾ ||
-         f4 == ਖਾਲੀਪਤਾ || f5 == ਖਾਲੀਪਤਾ) { ਵਾਪਸ 0; }
+    ਜੇ staged == 0 && base == ਖਾਲੀਪਤਾ { ਵਾਪਸ 0; }
     ਰੱਖ count = elf_size(data, size, staged);
     ਜੇ count == 0 { ਵਾਪਸ 0; }
     ਰੱਖ bytes: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(count);
-    fill_code_frame(data, f0, 0, bytes, staged);
-    fill_code_frame(data, f1, 4096, bytes, staged);
-    fill_code_frame(data, f2, 8192, bytes, staged);
-    fill_code_frame(data, f3, 12288, bytes, staged);
-    fill_code_frame(data, f4, 16384, bytes, staged);
-    fill_code_frame(data, f5, 20480, bytes, staged);
+    ਬਦਲ page = 0;
+    ਜਦਤੱਕ page < 6 {
+        ਰੱਖ off = page * 4096;
+        ਅਸੁਰੱਖਿਅਤ {
+            ਰੱਖ frame = base + off;
+            fill_code_frame(data, frame, off, bytes, staged);
+        }
+        page = page + 1;
+    }
     ਵਾਪਸ 1;
 }
 ਜਨਤਕ ਕੰਮ load_user(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
-                   f0: *ਬਦਲ ਕੁਦਰਤੀ੮, f1: *ਬਦਲ ਕੁਦਰਤੀ੮,
-                   f2: *ਬਦਲ ਕੁਦਰਤੀ੮, f3: *ਬਦਲ ਕੁਦਰਤੀ੮,
-                   f4: *ਬਦਲ ਕੁਦਰਤੀ੮,
-                   f5: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
-    ਵਾਪਸ load_core(data, size, f0, f1, f2, f3, f4, f5, 0);
+                   base: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ load_core(data, size, base, 0);
 }
 ਜਨਤਕ ਕੰਮ ਮੰਚਲੋਡ(size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
     ਬਦਲ p: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਖਾਲੀਪਤਾ;
-    ਵਾਪਸ load_core(p, size, p, p, p, p, p, p, 1);
+    ਵਾਪਸ load_core(p, size, p, 1);
 }
 
 ਜਨਤਕ ਕੰਮ user_range(address: ਪੂਰਨ੬੪, length: ਪੂਰਨ੬੪,
