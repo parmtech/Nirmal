@@ -4213,8 +4213,12 @@
     }
     checked_sb_reg[0] = -1;
     mul_lea_ok[0] = ਝੂਠ;
+    // fold=false: two constant operands must not compile-time
+    // fold here, or the SETO/SETB/JO below reads stale flags
+    // and a constant overflow (2147483647 + 1) never traps.
+    // Immediate folding still applies and sets real flags.
     ਜੇ !emit_binary_pair(operands, start, 5, wide, operation,
-            !unsigned || operation != "mul") ||
+            ਝੂਠ) ||
         !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
 
     // Store the wrapped value and the i1 overflow flag in adjacent
