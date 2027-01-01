@@ -377,6 +377,10 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_fold_single: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ patch_jump_no_spill: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_fold_value: [ਪੂਰਨ੬੪; 1];
+// LEA synthesis for plain mul by 2/3/5/9 sets no flags, so it is
+// only legal where no overflow trap reads them: the plain binary
+// path sets this, checked/nsw paths clear it and keep IMUL.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ mul_lea_ok: [ਤਰਕ; 1];
 // Deferred integer slot traffic (optimizer slice B). A scalar i32/i64
 // result whose value is still in EAX/RAX need not be stored to its
 // slot until something would clobber EAX: eax_pending_offset names
@@ -399,6 +403,15 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_pending_single: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_preserve: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ alias_reg: [ਪੂਰਨ੩੨; 18432];
+// Gep displacement folding: a proof-indented add of a constant to
+// a promoted-local register, single-use into a proven gep, emits
+// no instruction; the gep LEA carries base register + displacement
+// instead. Keyed by result slot with a per-function generation so
+// a stale record can never fire in another function.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gep_disp_base: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gep_disp_value: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gep_disp_gen: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gep_disp_epoch: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ alias_wide: [ਤਰਕ; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ alias_single: [ਤਰਕ; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ alias_live: [ਪੂਰਨ੩੨; 64];
@@ -2502,10 +2515,10 @@
     ਜੇ wide { emit(72, 1); } // REX.W
     ਜੇ operation == "mul" {
         // LEA synthesis for 2/3/5/9: one instruction, shorter than
-        // IMUL imm and no multiplier latency. Only plain mul folds
-        // to an immediate (checked/nsw mul never reaches here), so
-        // LEA setting no flags is unobservable.
-        ਜੇ value == 2 || value == 3 || value == 5 || value == 9 {
+        // IMUL imm and no multiplier latency. LEA sets no flags, so
+        // it fires only for plain mul (mul_lea_ok); checked/nsw mul
+        // keeps IMUL so the overflow trap reads real flags.
+        ਜੇ mul_lea_ok[0] && (value == 2 || value == 3 || value == 5 || value == 9) {
             ਜੇ wide { emit(72, 1); } // REX.W
             emit(141, 1); // lea ecx,[rcx+rcx*scale]
             ਬਦਲ sib: ਪੂਰਨ੬੪ = 9;
@@ -4153,9 +4166,15 @@
         checked_sb_reg[0] = -1;
         ਰੱਖ right = ਟੁਕੜਾ(operands, comma + 5,
                            ਲੰਬਾਈ(operands) - comma - 5);
-        ਜੇ !emit_integer(right, wide) || !reserve_slot(result, kind) {
-            ਵਾਪਸ ਝੂਠ;
-        }
+        // A constant right operand folds into the register op
+        // itself (add/sub reg,imm): same flags for the overflow
+        // branch, one instruction instead of mov+add.
+        ਰੱਖ const_right = operand_const(right, wide);
+        ਰੱਖ const_value_saved = const_value[0];
+        ਜੇ const_right && (const_value_saved < -2147483648 ||
+                const_value_saved > 2147483647) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !const_right && !emit_integer(right, wide) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
         slots_used[0] = slots_used[0] + 1;
         ਜੇ sb_left >= 0 { drop_alias(sb_left); }
         spill_aliases_of_reg(sb_reg);
@@ -4166,17 +4185,34 @@
             ਜੇ wide { rex = rex + 8; }
             emit(rex, 1);
         }
-        ਜੇ operation == "add" { emit(1, 1); } // add reg,eax
-        ਨਹੀਂਤਾਂ { emit(41, 1); } // sub reg,eax
-        ਬਦਲ rm: ਪੂਰਨ੬੪ = 195; // ebx
-        ਜੇ sb_reg > 0 { rm = 195 + ਜਾਂਚਬਦਲੀ(sb_reg); }
-        emit(rm, 1);
+        ਜੇ const_right {
+            ਬਦਲ digit: ਪੂਰਨ੬੪ = 0;
+            ਜੇ operation == "sub" { digit = 5; }
+            ਬਦਲ rm_imm: ਪੂਰਨ੬੪ = 3;
+            ਜੇ sb_reg > 0 { rm_imm = 3 + ਜਾਂਚਬਦਲੀ(sb_reg); }
+            ਜੇ const_value_saved >= -128 && const_value_saved <= 127 {
+                emit(131, 1); // add/sub r/m,imm8
+                emit(192 + digit * 8 + rm_imm, 1);
+                emit(const_value_saved, 1);
+            } ਨਹੀਂਤਾਂ {
+                emit(129, 1); // add/sub r/m,imm32
+                emit(192 + digit * 8 + rm_imm, 1);
+                emit(const_value_saved, 4);
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ operation == "add" { emit(1, 1); } // add reg,eax
+            ਨਹੀਂਤਾਂ { emit(41, 1); } // sub reg,eax
+            ਬਦਲ rm: ਪੂਰਨ੬੪ = 195; // ebx
+            ਜੇ sb_reg > 0 { rm = 195 + ਜਾਂਚਬਦਲੀ(sb_reg); }
+            emit(rm, 1);
+        }
         pending_cc[0] = 1; // cc4 0 (overflow) + 1
         pending_slot[0] = result;
         skip_store_temp[0] = sb_extract + 1;
         ਵਾਪਸ ਸੱਚ;
     }
     checked_sb_reg[0] = -1;
+    mul_lea_ok[0] = ਝੂਠ;
     ਜੇ !emit_binary_pair(operands, start, 5, wide, operation,
             !unsigned || operation != "mul") ||
         !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
@@ -4868,9 +4904,15 @@
         // no move through EAX is needed.
         ਬਦਲ index_reg = -1;
         ਬਦਲ index_id = -1;
+        ਬਦਲ index_disp = 0;
         ਜੇ proven && width != 16 && begins(index, "%t") {
             index_id = slot_id(index, 116);
             ਜੇ index_id >= 0 && slot_kind[index_id] == 3 &&
+                gep_disp_gen[index_id] == gep_disp_epoch[0] &&
+                gep_disp_base[index_id] > 0 {
+                index_reg = gep_disp_base[index_id] - 1;
+                index_disp = gep_disp_value[index_id] * width;
+            } ਨਹੀਂਤਾਂ ਜੇ index_id >= 0 && slot_kind[index_id] == 3 &&
                 alias_reg[index_id] > 0 && !alias_wide[index_id] {
                 index_reg = alias_reg[index_id] - 1;
             }
@@ -4888,8 +4930,9 @@
             ਬਦਲ rex: ਪੂਰਨ੬੪ = 72; // REX.W
             ਜੇ index_reg > 0 { rex = rex + 2; } // REX.X for R12-R15
             emit(rex, 1);
-            emit(141, 1); // lea rax,[rdx+index*scale]
-            emit(4, 1);
+            emit(141, 1); // lea rax,[rdx+index*scale(+disp32)]
+            ਜੇ index_disp != 0 { emit(132, 1); }
+            ਨਹੀਂਤਾਂ { emit(4, 1); }
             ਬਦਲ scale: ਪੂਰਨ੬੪ = 0;
             ਜੇ width == 4 { scale = 128; }
             ਨਹੀਂਤਾਂ ਜੇ width == 8 { scale = 192; }
@@ -4898,7 +4941,10 @@
                 sib_index = ਜਾਂਚਬਦਲੀ(index_reg + 3);
             }
             emit(scale + sib_index * 8 + 2, 1);
-            ਜੇ alias_single[index_id] { drop_alias(index_id); }
+            ਜੇ index_disp != 0 { emit(ਜਾਂਚਬਦਲੀ(index_disp), 4); }
+            ਜੇ alias_reg[index_id] > 0 && alias_single[index_id] {
+                drop_alias(index_id);
+            }
         } ਨਹੀਂਤਾਂ ਜੇ width == 16 {
             emit(81838408, 4); // shl rax,4
             emit(13631816, 3); // add rax,rdx
@@ -7450,7 +7496,45 @@
             try_storeback_add(name, rhs, ir, result) {
             ਵਾਪਸ ਸੱਚ;
         }
+        // Gep displacement folding (see gep_disp_base): a proven
+        // add of a small constant to a promoted-local register,
+        // single-use into the immediately following proven gep,
+        // needs no instruction at all.
+        ਜੇ signed_proof && proof_indent && operation == "add" &&
+            !wide && temp_single_use(name) && next_at >= 0 {
+            ਰੱਖ operands_at = type_at + 5;
+            ਰੱਖ comma_at = find_byte(rhs, operands_at, 44);
+            ਰੱਖ left_op = ਟੁਕੜਾ(rhs, operands_at,
+                                 comma_at - operands_at);
+            ਰੱਖ right_op = ਟੁਕੜਾ(rhs, comma_at + 1,
+                                  ਲੰਬਾਈ(rhs) - comma_at - 1);
+            ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
+            ਜੇ comma_at > operands_at && begins(left_op, "%t") &&
+                operand_const(right_op, ਝੂਠ) &&
+                const_value[0] >= 1 && const_value[0] <= 4096 &&
+                begins(next_line, "  %") &&
+                text_contains(next_line, "=getelementptr ") &&
+                ਬਾਈਟ(next_line, ਲੰਬਾਈ(next_line) - ਲੰਬਾਈ(name) - 1)
+                    == 32 &&
+                ਟੁਕੜਾ(next_line, ਲੰਬਾਈ(next_line) - ਲੰਬਾਈ(name),
+                       ਲੰਬਾਈ(name)) == name {
+                ਰੱਖ left_id = slot_id(left_op, 116);
+                ਜੇ left_id >= 0 && slot_kind[left_id] == 3 &&
+                    alias_reg[left_id] > 0 && !alias_wide[left_id] &&
+                    reserve_slot(result, 3) {
+                    gep_disp_base[result] = alias_reg[left_id];
+                    gep_disp_value[result] =
+                        ਜਾਂਚਬਦਲੀ(const_value[0]);
+                    gep_disp_gen[result] = gep_disp_epoch[0];
+                    // The load temp's only use was this add; its
+                    // alias must not spill at the loop edge.
+                    ਜੇ alias_single[left_id] { drop_alias(left_id); }
+                    ਵਾਪਸ ਸੱਚ;
+                }
+            }
+        }
         const_fold_single[0] = ਝੂਠ;
+        mul_lea_ok[0] = !signed_proof;
         ਜੇ !wide && !signed_proof && temp_single_use(name) {
             const_fold_single[0] = ਸੱਚ;
         }
@@ -8718,11 +8802,38 @@
 // aligned header. Measured A/B on the six fixtures: inner-32 plus
 // outer-16 beat both-16, both-32 and inner-64 (array regressed
 // under the wider alignments).
+// Pad with multi-byte NOPs (the recommended 0f 1f forms): an inner
+// loop's sled is executed on every outer iteration, so a sled of
+// single-byte NOPs costs real decode slots there (measured: a
+// 27-byte sled doubled the divmod-B outer loop). At most three
+// instructions cover any pad under 32 bytes.
+ਕੰਮ emit_nop_pad(count: ਪੂਰਨ੩੨) {
+    ਬਦਲ left = count;
+    ਜਦਤੱਕ left >= 11 {
+        emit(145268937221734, 8); // 66 66 66 0f 1f 84 00 00
+        emit(0, 3);
+        left = left - 11;
+    }
+    ਜੇ left == 10 {
+        emit(567456786022, 8); // 66 66 0f 1f 84 00 00 00
+        emit(0, 2);
+    } ਨਹੀਂਤਾਂ ਜੇ left == 9 {
+        emit(2216628070, 8); // 66 0f 1f 84 00 00 00 00
+        emit(0, 1);
+    } ਨਹੀਂਤਾਂ ਜੇ left == 8 { emit(8658703, 8); } // 0f 1f 84 00..
+    ਨਹੀਂਤਾਂ ਜੇ left == 7 { emit(8396559, 7); } // 0f 1f 80 00..
+    ਨਹੀਂਤਾਂ ਜੇ left == 6 { emit(1142886246, 6); } // 66 0f 1f 44 00 00
+    ਨਹੀਂਤਾਂ ਜੇ left == 5 { emit(4464399, 5); } // 0f 1f 44 00 00
+    ਨਹੀਂਤਾਂ ਜੇ left == 4 { emit(4202255, 4); } // 0f 1f 40 00
+    ਨਹੀਂਤਾਂ ਜੇ left == 3 { emit(7951, 3); } // 0f 1f 00
+    ਨਹੀਂਤਾਂ ਜੇ left == 2 { emit(36966, 2); } // 66 90
+    ਨਹੀਂਤਾਂ ਜੇ left == 1 { emit(144, 1); } // nop
+}
 ਕੰਮ emit_loop_align() {
-    ਜਦਤੱਕ code_length[0] & 15 != 0 { emit(144, 1); } // nop
+    emit_nop_pad((16 - (code_length[0] & 15)) & 15);
 }
 ਕੰਮ emit_inner_loop_align() {
-    ਜਦਤੱਕ code_length[0] & 31 != 0 { emit(144, 1); } // nop
+    emit_nop_pad((32 - (code_length[0] & 31)) & 31);
 }
 
 ਕੰਮ emit_loop_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -8770,6 +8881,7 @@
 ਕੰਮ reset_function_state() {
     clear_register_caches();
     local_name_epoch[0] = local_name_epoch[0] + 1;
+    gep_disp_epoch[0] = gep_disp_epoch[0] + 1;
     // The first 40 frame bytes save promoted callee-saved registers.
     slots_used[0] = 10;
     reg_count[0] = 0;
@@ -9387,6 +9499,58 @@
                           kind, def_base) { ਵਾਪਸ kind; }
         ਵਾਪਸ -1;
     }
+    // Checked signed arithmetic: speculatable as the plain wrapping
+    // operation plus a SETO guard boolean; the guard branch to the
+    // shared trap is recorded by the arm scan and made conditional
+    // on the selection, exactly like an icmp guard. The pair def is
+    // recorded with the value kind; its extracts are handled below.
+    ਜੇ begins(rhs, "call { i32,i1 } @llvm.s") ||
+            begins(rhs, "call { i64,i1 } @llvm.s") {
+        ਰੱਖ wide = begins(rhs, "call { i64,i1 } @llvm.s");
+        ਬਦਲ checked_kind = 3;
+        ਜੇ wide { checked_kind = 8; }
+        ਰੱਖ op_at = ਲੰਬਾਈ("call { i32,i1 } @llvm.s");
+        ਰੱਖ checked_op = ਟੁਕੜਾ(rhs, op_at, 3);
+        ਜੇ checked_op != "add" && checked_op != "sub" &&
+            checked_op != "mul" { ਵਾਪਸ -1; }
+        ਬਦਲ signature = ".with.overflow.i32(i32 ";
+        ਜੇ wide { signature = ".with.overflow.i64(i64 "; }
+        ਜੇ ਟੁਕੜਾ(rhs, op_at + 3, ਲੰਬਾਈ(signature)) != signature ||
+            ਬਾਈਟ(rhs, ਲੰਬਾਈ(rhs) - 1) != 41 { ਵਾਪਸ -1; }
+        ਰੱਖ start = op_at + 3 + ਲੰਬਾਈ(signature);
+        ਰੱਖ comma = find_byte(rhs, start, 44);
+        ਜੇ comma >= ਲੰਬਾਈ(rhs) ||
+            (ਟੁਕੜਾ(rhs, comma, 5) != ",i32 " &&
+             ਟੁਕੜਾ(rhs, comma, 5) != ",i64 ") { ਵਾਪਸ -1; }
+        ਜੇ wide && operand_const(ਟੁਕੜਾ(rhs, start, comma - start),
+                                 ਸੱਚ) &&
+            operand_const(ਟੁਕੜਾ(rhs, comma + 5,
+                                 ਲੰਬਾਈ(rhs) - comma - 6), ਸੱਚ) {
+            ਵਾਪਸ -1;
+        }
+        ਜੇ ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, start, comma - start),
+                          checked_kind, def_base) &&
+            ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, comma + 5,
+                                     ਲੰਬਾਈ(rhs) - comma - 6),
+                           checked_kind, def_base) {
+            ਵਾਪਸ checked_kind;
+        }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ begins(rhs, "extractvalue { i32,i1 } ") ||
+            begins(rhs, "extractvalue { i64,i1 } ") {
+        ਰੱਖ wide = begins(rhs, "extractvalue { i64,i1 } ");
+        ਬਦਲ extract_kind = 3;
+        ਜੇ wide { extract_kind = 8; }
+        ਰੱਖ start = ਲੰਬਾਈ("extractvalue { i32,i1 } ");
+        ਰੱਖ comma = find_byte(rhs, start, 44);
+        ਰੱਖ field = ਟੁਕੜਾ(rhs, comma, ਲੰਬਾਈ(rhs) - comma);
+        ਜੇ field != ",0" && field != ",1" { ਵਾਪਸ -1; }
+        ਜੇ !ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, start, comma - start),
+                           extract_kind, def_base) { ਵਾਪਸ -1; }
+        ਜੇ field == ",1" { ਵਾਪਸ 4; }
+        ਵਾਪਸ extract_kind;
+    }
     ਜੇ operation == "shl" || operation == "lshr" || operation == "ashr" {
         ਜੇ kind == 0 { ਵਾਪਸ -1; }
         ਰੱਖ comma = find_byte(rhs, space + 5, 44);
@@ -9568,6 +9732,81 @@
     ਵਾਪਸ stored || lines == 1;
 }
 
+// Emit a checked signed add/sub/mul inside an if-converted arm as
+// the plain wrapping operation plus a SETO guard boolean in the
+// pair's flag slot. The arm scan recorded the guard branch; the
+// trap fires after both arms only when this arm is selected, so
+// speculation never traps. Extracts then alias the pair slots
+// exactly as in the branched form.
+ਕੰਮ emit_ifc_checked(line: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ equal = find_byte(line, 0, 61);
+    ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
+    ਰੱਖ rhs = ਟੁਕੜਾ(line, equal + 1, ਲੰਬਾਈ(line) - equal - 1);
+    ਰੱਖ wide = begins(rhs, "call { i64,i1 } @llvm.s");
+    ਰੱਖ op_at = ਲੰਬਾਈ("call { i32,i1 } @llvm.s");
+    ਰੱਖ operation = ਟੁਕੜਾ(rhs, op_at, 3);
+    ਬਦਲ signature = ".with.overflow.i32(i32 ";
+    ਬਦਲ kind = 5;
+    ਬਦਲ flag_offset = 4;
+    ਜੇ wide {
+        signature = ".with.overflow.i64(i64 ";
+        kind = 9;
+        flag_offset = 8;
+    }
+    ਰੱਖ start = op_at + 3 + ਲੰਬਾਈ(signature);
+    ਰੱਖ operands = ਟੁਕੜਾ(rhs, 0, ਲੰਬਾਈ(rhs) - 1);
+    ਰੱਖ comma = find_byte(operands, start, 44);
+    ਰੱਖ left = ਟੁਕੜਾ(operands, start, comma - start);
+    ਰੱਖ right = ਟੁਕੜਾ(operands, comma + 5,
+                       ਲੰਬਾਈ(operands) - comma - 5);
+    ਰੱਖ result = slot_id(name, 116);
+    ਜੇ result < 0 || slot_defined[result] { ਵਾਪਸ ਝੂਠ; }
+    materialize_pending();
+    // Two constants fold at compile time and would leave stale
+    // flags for SETO; compute the overflow bit here instead. The
+    // scan declines the wide both-constant form.
+    ਬਦਲ both_const = ਝੂਠ;
+    ਬਦਲ const_flag: ਪੂਰਨ੬੪ = 0;
+    ਜੇ !wide && operand_const(left, ਝੂਠ) {
+        ਰੱਖ left_value = const_value[0];
+        ਜੇ operand_const(right, ਝੂਠ) {
+            ਰੱਖ right_value = const_value[0];
+            ਬਦਲ exact: ਪੂਰਨ੬੪ = 0;
+            ਜੇ operation == "add" { exact = left_value + right_value; }
+            ਨਹੀਂਤਾਂ ਜੇ operation == "sub" {
+                exact = left_value - right_value;
+            } ਨਹੀਂਤਾਂ { exact = left_value * right_value; }
+            ਜੇ exact > 2147483647 || exact < -2147483648 {
+                const_flag = 1;
+            }
+            both_const = ਸੱਚ;
+        }
+    }
+    mul_lea_ok[0] = ਝੂਠ;
+    ਜੇ !emit_binary_pair(operands, start, 5, wide, operation, ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
+    slots_used[0] = slots_used[0] + 1;
+    ਜੇ both_const {
+        emit(184, 1); // mov eax,imm32 (the overflow bit)
+        emit(const_flag, 4);
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ !imm_applied[0] {
+            ਜੇ wide { emit(72, 1); }
+            emit_binary_opcode(binary_opcode(operation));
+        }
+        emit(12619791, 3); // seto al
+        emit(12629519, 3); // movzx eax,al
+    }
+    store_eax_at(slot_offset[result] + flag_offset);
+    ਜੇ wide { emit(72, 1); }
+    emit(51337, 2); // mov eax,ecx
+    result_single_hint[0] = ਝੂਠ;
+    defer_result_store(result, wide);
+    ਵਾਪਸ ਸੱਚ;
+}
+
 // Emit one scanned arm's definitions (labels, guard branches and the
 // final store are skipped) and leave its value in EAX/RAX. An empty
 // arm's value is the target local's current value.
@@ -9591,7 +9830,12 @@
                 }
                 i = i + 1;
             }
-            ਜੇ !instruction(line, ir) { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ eq_at = find_byte(line, 0, 61);
+            ਰੱਖ rhs_at = ਟੁਕੜਾ(line, eq_at + 1, ਲੰਬਾਈ(line) - eq_at - 1);
+            ਜੇ begins(rhs_at, "call { i32,i1 } @llvm.s") ||
+                    begins(rhs_at, "call { i64,i1 } @llvm.s") {
+                ਜੇ !emit_ifc_checked(line) { ਵਾਪਸ ਝੂਠ; }
+            } ਨਹੀਂਤਾਂ ਜੇ !instruction(line, ir) { ਵਾਪਸ ਝੂਠ; }
             ifc_skip_id[0] = -1;
             pending_compare_code[0] = 0;
             pending_compare_bare[0] = ਝੂਠ;
