@@ -506,7 +506,7 @@
             unix_time, wo_state[8], wo_state[9],
             wo_state[10], wo_state[11]);
         last_status = status;
-        ਜੇ status == 200 {
+        ਜੇ status > 0 {
             body_len = ਐਚਟੀਟੀਪੀਐਸ::body_len();
         }
         ਜੇ status == 200 && body_len > 0 {
@@ -565,7 +565,20 @@
         print_int(attempt);
         ਲਿਖੋ(", \"body_len\": ");
         print_int(body_len);
-        ਲਿਖੋ("}\n");
+        ਲਿਖੋ(", \"body_preview\": \"");
+        ਬਦਲ pi = 0;
+        ਜਦਤੱਕ pi < body_len && pi < 200 {
+            ਰੱਖ pb = ਐਚਟੀਟੀਪੀਐਸ::body_byte(pi);
+            ਜੇ pb >= 32 && pb < 127 && pb != 34
+                && pb != 92 {
+                ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+                ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(pb) >= 0 {
+                    ਲਿਖੋ(ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ());
+                }
+            }
+            pi = pi + 1;
+        }
+        ਲਿਖੋ("\"}\n");
         ਵਾਪਸ 1;
     }
     ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
