@@ -216,6 +216,10 @@ jobs:
           results/android-lifecycle-test > results/lifecycle.log || rc=$?
           test "$rc" = 42
           grep -Fx 'HOST_LIFECYCLE_NOT_EMULATOR' results/lifecycle.log
+      - name: Verify ARM64 NativeActivity DT_NEEDED PLT
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
           # ARM64 NativeActivity encoder + .so (100% slice C2+C3):
           # encoder goldens + ET_DYN + DT_NEEDED/PLT parse.
           # Host proof only, NOT an emulator/device run.
