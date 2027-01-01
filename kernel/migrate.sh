@@ -9,6 +9,15 @@ migration_images() {
         kernel_payload "$opt" kernel/queues.nirmal "$base.o" --single-core \
             --export "ਕਰਨਲਕਤਾਰ::ਪਾਓ=push$cpu" --export "ਕਰਨਲਕਤਾਰ::ਕੱਢੋ=pop$cpu" \
             --export "ਕਰਨਲਕਤਾਰ::ਗਿਣੋ=count$cpu" --export "ਕਰਨਲਕਤਾਰ::ਵੰਡੋ=share$cpu"
+        if [[ -n "$native_kit" ]]; then
+            # Two queue instances link together: keep only
+            # the per-CPU export aliases global, localize
+            # the shared public module symbols.
+            objcopy --localize-symbol pub20396424m31853228 \
+                --localize-symbol pub32634763m31853228 \
+                --localize-symbol pub7188661m31853228 \
+                --localize-symbol pub20508055m31853228 "$base.o"
+        fi
         nm -u "$base.o" > "$base.undefined"
         test ! -s "$base.undefined"
         objdump -dr "$base.o" > "$base.disasm"
