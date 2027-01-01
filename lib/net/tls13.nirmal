@@ -339,8 +339,8 @@
             v = (v << 8) | ਜਾਂਚਬਦਲੀ(b);
             j = j - 1;
         }
-        poly_h_get(i) = poly_h_get(i)
-            + ((v >> ਜਾਂਚਬਦਲੀ(shift)) & 67108863);
+        poly_h_set(i, poly_h_get(i)
+            + ((v >> ਜਾਂਚਬਦਲੀ(shift)) & 67108863));
         i = i + 1;
     }
     // h = h * r mod 2^130-5.
@@ -360,7 +360,7 @@
         i = i + 1;
     }
     i = 0;
-    ਜਦਤੱਕ i < 5 { poly_h_get(i) = tls_scratch64_get(i); i = i + 1; }
+    ਜਦਤੱਕ i < 5 { poly_h_set(i, tls_scratch64_get(i)); i = i + 1; }
     // Carry chain, twice.
     ਬਦਲ pass = 0;
     ਜਦਤੱਕ pass < 2 {
@@ -389,7 +389,7 @@
     ਜੇ poly_state[0] > 0 { poly_block(poly_state[0]); }
     // Select h or h-p: g = h + 5 - 2^130 in limbs.
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 5 { tls_scratch64_get(i) = poly_h_get(i); i = i + 1; }
+    ਜਦਤੱਕ i < 5 { tls_scratch64_set(i, poly_h_get(i)); i = i + 1; }
     tls_scratch64_set(0, tls_scratch64_get(0) + 5);
     i = 0;
     ਜਦਤੱਕ i < 4 {
@@ -402,7 +402,7 @@
     ਜੇ tls_scratch64_get(4) >= 67108864 {
         tls_scratch64_set(4, tls_scratch64_get(4) - 67108864);
         i = 0;
-        ਜਦਤੱਕ i < 5 { poly_h_get(i) = tls_scratch64_get(i); i = i + 1; }
+        ਜਦਤੱਕ i < 5 { poly_h_set(i, tls_scratch64_get(i)); i = i + 1; }
     }
     // Tag = (h + s) mod 2^128, little-endian.
     ਬਦਲ carry = 0;
