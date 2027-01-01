@@ -39,6 +39,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
+          id
+          sudo chmod 666 /dev/kvm || true
+          test -r /dev/kvm && test -w /dev/kvm
+          "$ANDROID_SDK_ROOT/emulator/emulator" -accel-check || true
       - name: Download pinned seed and verify digests
         run: |
           set -euo pipefail
@@ -129,9 +133,10 @@ jobs:
           # wait-for-device hangs to the job timeout
           # when the emulator dies early (run
           # 53083795667 boot step >25 min).
-          timeout 120 "$adb" wait-for-device || {
-            echo "emulator device never appeared"
-            tail -n 100 results/emulator.log || true
+          timeout 180 "$adb" wait-for-device || {
+            echo "::error title=emulator boot::device never appeared"
+            tail -n 50 results/emulator.log | while IFS= read -r line; do echo "::error title=emulator.log::$line"; done || true
+            "$adb" devices || true
             exit 1
           }
           for i in $(seq 1 60); do

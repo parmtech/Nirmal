@@ -134,12 +134,23 @@ def fetch_entity(lid, directory):
                        "maxlag": "5"})
     url = API + "?" + query
     req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urlopen(req, timeout=25) as response:
-        raw = response.read(LIMIT + 1)
-        final = response.geturl()
-    if len(raw) > LIMIT or not final.startswith(API + "?"):
-        raise ValueError("unexpected Wikidata response size or origin")
-    body = staging.parse(raw)
+    # Bounded maxlag retry: the API returns a maxlag error
+    # body (HTTP 200) when replicas lag; wait and retry.
+    for attempt in range(6):
+        with urlopen(req, timeout=25) as response:
+            raw = response.read(LIMIT + 1)
+            final = response.geturl()
+        if len(raw) > LIMIT or not final.startswith(API + "?"):
+            raise ValueError("unexpected Wikidata response size or origin")
+        body = staging.parse(raw)
+        error = body.get("error") or {}
+        if error.get("code") == "maxlag" and attempt < 5:
+            lag = error.get("lag")
+            wait = min(30.0, float(lag) + 1.0) if isinstance(lag, (int, float)) else 8.0
+            print(f"NPUD_MAXLAG {lid} lag={lag} wait={wait}", flush=True)
+            time.sleep(wait)
+            continue
+        break
     if body.get("error") or set(body.get("entities", {})) != {lid}:
         raise ValueError("unexpected API response for " + lid)
     entity = body["entities"][lid]

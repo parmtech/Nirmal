@@ -18,6 +18,10 @@
 //    up to 4096 bits). SHA-1/MD5/other curves fail
 //    closed. CertificateVerify schemes 0x0807, 0x0403,
 //    0x0503, 0x0804 with the RFC 8446 4.4.3 content.
+//    Note: tls13 ClientHello does not yet offer 0x0503
+//    (transcript-oracle regeneration owed), so P-384
+//    leaf servers are not yet reachable via https_client;
+//    P-384 chain issuers (e.g. Wikidata) work.
 // Bounded: cert 8192 B/slot, message 8192, signature
 // 8192. Not claimed: revocation (CRL/OCSP), name
 // constraints, policy, side-channel hardening audit.

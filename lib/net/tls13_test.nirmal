@@ -223,7 +223,7 @@
         ਜੇ !ਟੀਐਲਐਸ::hk_b_put(64 + i) { ਵਾਪਸ 41; }
         i = i + 1;
     }
-    ਜੇ ਟੀਐਲਐਸ::client_hello("www.wikidata.org") != 186 {
+    ਜੇ ਟੀਐਲਐਸ::client_hello("www.wikidata.org") != 184 {
         ਵਾਪਸ 51;
     }
     ਜੇ ਟੀਐਲਐਸ::hello_byte(0) != 22 { ਵਾਪਸ 43; }

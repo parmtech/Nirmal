@@ -493,36 +493,79 @@
         ਵਾਪਸ 1;
     }
     ਰੱਖ path = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
-    ਰੱਖ status = ਐਚਟੀਟੀਪੀਐਸ::get("www.wikidata.org",
-        path, anchor, unix_time, wo_state[8],
-        wo_state[9], wo_state[10], wo_state[11]);
-    ਜੇ status != 200 { ਵਾਪਸ 1; }
-    ਰੱਖ body_len = ਐਚਟੀਟੀਪੀਐਸ::body_len();
-    ਜੇ body_len <= 0 { ਵਾਪਸ 1; }
+    // Bounded maxlag retry: HTTP 200 error body when
+    // replicas lag; wait 8 s, up to 6 attempts.
+    ਬਦਲ attempt = 0;
+    ਬਦਲ fetched = 0;
+    ਬਦਲ body_len = 0;
+    ਬਦਲ lastrevid = 0;
+    ਜਦਤੱਕ attempt < 6 && fetched == 0 {
+        ਰੱਖ status = ਐਚਟੀਟੀਪੀਐਸ::get(
+            "www.wikidata.org", path, anchor,
+            unix_time, wo_state[8], wo_state[9],
+            wo_state[10], wo_state[11]);
+        ਜੇ status == 200 {
+            body_len = ਐਚਟੀਟੀਪੀਐਸ::body_len();
+        }
+        ਜੇ status == 200 && body_len > 0 {
+            ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+            i = 0;
+            ਬਦਲ stage_ok = 1;
+            ਜਦਤੱਕ i < body_len {
+                ਰੱਖ b0 = ਐਚਟੀਟੀਪੀਐਸ::body_byte(i);
+                ਜੇ b0 < 0 { stage_ok = 0; }
+                ਜੇ stage_ok == 1 {
+                    ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b0) < 0 {
+                        stage_ok = 0;
+                    }
+                }
+                i = i + 1;
+            }
+            ਜੇ stage_ok == 1 {
+                ਰੱਖ raw0 = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+                ਰੱਖ root0 = ਜੇਸਨਡੋਮ::parse(raw0);
+                ਜੇ root0 >= 0 {
+                    ਰੱਖ entities0 = ਜੇਸਨਡੋਮ::get(
+                        root0, "entities");
+                    ਜੇ entities0 >= 0 {
+                        ਰੱਖ entity0 = ਜੇਸਨਡੋਮ::get(
+                            entities0, lid);
+                        ਜੇ entity0 >= 0 {
+                            ਰੱਖ id0 = ਜੇਸਨਡੋਮ::get(
+                                entity0, "id");
+                            ਰੱਖ rev0 = ਜੇਸਨਡੋਮ::get(
+                                entity0, "lastrevid");
+                            ਜੇ str_eq_pool(id0, lid) {
+                                ਜੇ rev0 >= 0 {
+                                    lastrevid =
+                                        ਜੇਸਨਡੋਮ::int_value(
+                                            raw0, rev0);
+                                    ਜੇ lastrevid > 0 {
+                                        fetched = 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        attempt = attempt + 1;
+        ਜੇ fetched == 0 && attempt < 6 {
+            ਰੱਖ slept = ਸੌਂਵੋ(8000);
+            ਜੇ slept < 0 { ਵਾਪਸ 1; }
+        }
+    }
+    ਜੇ fetched == 0 { ਵਾਪਸ 1; }
     ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
-    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
     i = 0;
     ਜਦਤੱਕ i < body_len {
         ਰੱਖ b = ਐਚਟੀਟੀਪੀਐਸ::body_byte(i);
         ਜੇ b < 0 { ਵਾਪਸ 1; }
         ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(b) { ਵਾਪਸ 1; }
-        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b) < 0 { ਵਾਪਸ 1; }
         i = i + 1;
     }
     ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ 1; }
-    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
-    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(raw);
-    ਜੇ root < 0 { ਵਾਪਸ 1; }
-    ਰੱਖ entities = ਜੇਸਨਡੋਮ::get(root, "entities");
-    ਜੇ entities < 0 { ਵਾਪਸ 1; }
-    ਰੱਖ entity = ਜੇਸਨਡੋਮ::get(entities, lid);
-    ਜੇ entity < 0 { ਵਾਪਸ 1; }
-    ਰੱਖ id_node = ਜੇਸਨਡੋਮ::get(entity, "id");
-    ਜੇ !str_eq_pool(id_node, lid) { ਵਾਪਸ 1; }
-    ਰੱਖ rev_node = ਜੇਸਨਡੋਮ::get(entity, "lastrevid");
-    ਜੇ rev_node < 0 { ਵਾਪਸ 1; }
-    ਰੱਖ lastrevid = ਜੇਸਨਡੋਮ::int_value(raw, rev_node);
-    ਜੇ lastrevid <= 0 { ਵਾਪਸ 1; }
     // Re-stage body (parse may reuse staging) + write.
     ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
     i = 0;
