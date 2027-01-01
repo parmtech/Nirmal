@@ -13236,6 +13236,7 @@
 }
 
 ਕੰਮ compile_helper(ir: ਲਿਖਤ, name_start: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    fail_at[0] = name_start;
     ਰੱਖ suffix = ") noredzone nounwind {\nentry:\n";
     ਰੱਖ opening = find_byte(ir, name_start, 40);
     ਰੱਖ id = storage_decimal(ir, name_start, opening, 1023);
