@@ -8977,23 +8977,6 @@
     }
 }
 
-// Forward conditional exit over a rel32 jump: condition is the
-// rel32 second byte (0x80+cc) of the jump-to-exit edge, so the
-// two-byte short jcc uses the inverse condition (cc ^ 1) to hop
-// over the five-byte unconditional jump to the exit, whose
-// displacement site is returned for patch_displacement. The hot
-// fallthrough path keeps a two-byte exit test instead of six.
-ਕੰਮ emit_forward_exit(condition: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ patch_jump_no_spill[0] { patch_jump_no_spill[0] = ਝੂਠ; }
-    ਨਹੀਂਤਾਂ { spill_all_aliases(); }
-    emit(ਜਾਂਚਬਦਲੀ((condition ^ 1) - 16), 1); // inverse jcc rel8
-    emit(5, 1);
-    emit(233, 1); // jmp rel32 to the exit
-    ਰੱਖ site = code_length[0];
-    emit(0, 4);
-    ਵਾਪਸ site;
-}
-
 ਕੰਮ emit_loop_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
     eax_cache_offset[0] = -1;
     ਜੇ target < 0 || (has_trap_label[0] && target == trap_label[0]) {
@@ -10819,7 +10802,7 @@
     // single-chunk form for the remaining iterations, preserving
     // the exact iteration count and trap behaviour.
     emit_simd_cmp(counter_reg, simd_bound[0] - 8);
-    ਰੱਖ skip_x2 = emit_forward_exit(143); // jg tail
+    ਰੱਖ skip_x2 = emit_patch_jump(143); // jg tail
     emit_simd_load(3, counter_reg, 0);
     emit_simd_load(6, counter_reg, 16);
     emit_simd_op(111, 4, 2); // movdqa xmm4,xmm2 (old accumulator)
@@ -10845,7 +10828,7 @@
     // icmp slt, inverted), one chunk, counter += 4.
     ਰੱਖ tail_code = code_length[0];
     emit_simd_cmp(counter_reg, simd_bound[0]);
-    ਰੱਖ skip = emit_forward_exit(141); // jge exit
+    ਰੱਖ skip = emit_patch_jump(141); // jge exit
     emit_simd_load(3, counter_reg, 0);
     emit_simd_op(111, 4, 2); // movdqa xmm4,xmm2 (old accumulator)
     emit_simd_op(111, 5, 3); // movdqa xmm5,xmm3 (data)
@@ -10944,18 +10927,7 @@
                     (has_trap_label[0] && yes == trap_label[0]) ||
                     !emit_branch_condition(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
                 ssa_reg_spill();
-                // Short exit test over a rel32 jump when the false
-                // edge is a plain condition (not a constant edge):
-                // the inner header runs every iteration, so its
-                // exit jump stays two bytes on the hot path.
-                ਬਦਲ skip = 0;
-                ਜੇ branch_false_jump[0] >= 128 &&
-                    branch_false_jump[0] <= 143 {
-                    skip = emit_forward_exit(branch_false_jump[0]);
-                } ਨਹੀਂਤਾਂ {
-                    skip = emit_builtin_jump(
-                        ਜਾਂਚਬਦਲੀ(branch_false_jump[0]));
-                }
+                ਰੱਖ skip = emit_builtin_jump(ਜਾਂਚਬਦਲੀ(branch_false_jump[0]));
                 save_slots(depth);
                 used_label[yes] = ਸੱਚ;
                 ਰੱਖ saved_continue = loop_continue_offset[0];
