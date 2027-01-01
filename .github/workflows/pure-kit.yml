@@ -232,7 +232,7 @@ jobs:
           results/arm64-activity-test > results/arm64.out 2>&1 || rc=$?
           echo "arm64 rc=$rc out=$(head -c 100 results/arm64.out)"
           if [ "$rc" != 42 ]; then
-            echo "::notice title=arm64 run fail rc=$rc::$(head -c 500 results/arm64.out | tr '\n' ' ')"
+            echo "::notice title=arm64 run fail::rc=$rc out=$(head -c 500 results/arm64.out | tr '\n' ' ')"
             exit 1
           fi
           echo "::notice title=arm64 stage::run ok"
