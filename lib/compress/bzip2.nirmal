@@ -158,11 +158,11 @@
     ਬਦਲ combined: ਕੁਦਰਤੀ੬੪ = 0;
     ਬਦਲ done = 0;
     ਜਦਤੱਕ done == 0 {
-        ਰੱਖ magic = bits(48);
+        ਰੱਖ magic: ਕੁਦਰਤੀ੬੪ = bits(48);
         ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -3; }
         ਜੇ magic == 25779555029136 {
             // 0x177245385090 end-of-stream magic.
-            ਰੱਖ want = bits(32);
+            ਰੱਖ want: ਕੁਦਰਤੀ੬੪ = bits(32);
             ਜੇ bz_state[4] != 0 || want != combined {
                 bz_state[1] = 0;
                 ਵਾਪਸ -4;

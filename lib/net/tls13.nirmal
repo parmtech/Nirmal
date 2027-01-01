@@ -412,7 +412,7 @@
         ਰੱਖ limb = bitpos / 26;
         ਰੱਖ shift = bitpos % 26;
         ਰੱਖ h_v: ਕੁਦਰਤੀ੬੪ = poly_h_get(limb);
-        ਬਦਲ v = h_v >> ਜਾਂਚਬਦਲੀ(shift);
+        ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = h_v >> ਜਾਂਚਬਦਲੀ(shift);
         ਜੇ limb + 1 < 5 && shift > 0 {
             ਰੱਖ h_next: ਕੁਦਰਤੀ੬੪ = poly_h_get(limb + 1);
             v = v | (h_next << ਜਾਂਚਬਦਲੀ(26 - shift));
