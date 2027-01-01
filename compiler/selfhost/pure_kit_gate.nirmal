@@ -2,7 +2,7 @@
 // Pure-kit gate definition, validated in Nirmal (NIR-TOOL-03).
 //
 // First conversion slice of compiler/selfhost/pure-kit-ci.sh:
-// the gate *definition* (exact 66 library tests, 21 extra
+// the gate *definition* (exact 66 library tests, 22 extra
 // sample/mobile/kernel tests, 67 differential corpus files,
 // 4 kit tools, forbidden toolchain words, rebuild scripts and
 // the pinned seed manifest shape) lives in
@@ -13,7 +13,7 @@
 // Nirmal has no directory listing, no exec with captured
 // output / controlled environment / timeout, and at most
 // four exec arguments. No count may drift silently: changing
-// 66/21/67/4 requires changing this file, the manifest and
+// 66/22/67/4 requires changing this file, the manifest and
 // the shell gate together in review.
 //
 // Exit codes: 0 ok, 2 usage, 3 unreadable/empty input,
@@ -312,7 +312,7 @@
     }
     ਜੇ headers != 5 { ਵਾਪਸ 4; }
     ਜੇ library != 66 { ਵਾਪਸ 5; }
-    ਜੇ extra != 21 || corpus != 67 { ਵਾਪਸ 6; }
+    ਜੇ extra != 22 || corpus != 67 { ਵਾਪਸ 6; }
     ਜੇ tools != 4 || forbidden != 8 { ਵਾਪਸ 6; }
     ਜੇ scripts != 4 || seedpath != 1 { ਵਾਪਸ 6; }
     ਵਾਪਸ ਬੀਜਜਾਂਚ(seed);
@@ -353,6 +353,6 @@
     ਜੇ result != 0 { ਵਾਪਸ result; }
     result = ਸਕ੍ਰਿਪਟਜਾਂਚ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/native-tool-ir.sh"));
     ਜੇ result != 0 { ਵਾਪਸ result; }
-    ਲਿਖੋ("PASS pure-kit gate manifest: library 66/66, extra 21, corpus 67, tools 4, seed pinned, rebuild scripts clean\n");
+    ਲਿਖੋ("PASS pure-kit gate manifest: library 66/66, extra 22, corpus 67, tools 4, seed pinned, rebuild scripts clean\n");
     ਵਾਪਸ 0;
 }
