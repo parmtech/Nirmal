@@ -312,62 +312,8 @@
     ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -10; }
     ਵਾਪਸ 0;
 }
-ਕੰਮ decode_block(max_out: ਪੂਰਨ੩੨, bcrc: ਕੁਦਰਤੀ੬੪,
-    orig: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਬਦਲ nused = 0;
+ਕੰਮ decode_symbols(nused: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 16 {
-        ਰੱਖ group_used = bits32(1);
-        ਜੇ group_used != 0 {
-            ਬਦਲ j = 0;
-            ਜਦਤੱਕ j < 16 {
-                ਜੇ bits32(1) != 0 {
-                    bz_used[nused] = i * 16 + j;
-                    nused = nused + 1;
-                }
-                j = j + 1;
-            }
-        }
-        i = i + 1;
-    }
-    ਜੇ bz_state[4] != 0 || nused == 0 {
-        bz_state[1] = 0;
-        ਵਾਪਸ -7;
-    }
-    bz_state[6] = nused + 2;
-    bz_state[7] = bits32(3);
-    ਰੱਖ nsel = bits32(15);
-    ਜੇ bz_state[7] < 2 || bz_state[7] > 6
-        || nsel < 1 || nsel > 1024 {
-        bz_state[1] = 0;
-        ਵਾਪਸ -8;
-    }
-    // Selectors, move-to-front decoded.
-    i = 0;
-    ਜਦਤੱਕ i < 6 { bz_mtf[i] = i; i = i + 1; }
-    i = 0;
-    ਜਦਤੱਕ i < nsel {
-        ਬਦਲ k = 0;
-        ਜਦਤੱਕ bits32(1) != 0 {
-            k = k + 1;
-            ਜੇ k >= bz_state[7] {
-                bz_state[1] = 0;
-                ਵਾਪਸ -9;
-            }
-        }
-        ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -9; }
-        ਰੱਖ v = bz_mtf[k];
-        ਬਦਲ j = k;
-        ਜਦਤੱਕ j > 0 {
-            bz_mtf[j] = bz_mtf[j - 1];
-            j = j - 1;
-        }
-        bz_mtf[0] = v;
-        bz_sel[i] = v;
-        i = i + 1;
-    }
-    ਰੱਖ lengths_status = read_lengths();
-    ਜੇ lengths_status != 0 { ਵਾਪਸ lengths_status; }
     // Symbol loop: RUNA/RUNB runs + MTF literals.
     i = 0;
     ਜਦਤੱਕ i < nused { bz_yy[i] = bz_used[i]; i = i + 1; }
@@ -444,6 +390,66 @@
             j = j + 1;
         }
     }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ decode_block(max_out: ਪੂਰਨ੩੨, bcrc: ਕੁਦਰਤੀ੬੪,
+    orig: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ nused = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਰੱਖ group_used = bits32(1);
+        ਜੇ group_used != 0 {
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < 16 {
+                ਜੇ bits32(1) != 0 {
+                    bz_used[nused] = i * 16 + j;
+                    nused = nused + 1;
+                }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    ਜੇ bz_state[4] != 0 || nused == 0 {
+        bz_state[1] = 0;
+        ਵਾਪਸ -7;
+    }
+    bz_state[6] = nused + 2;
+    bz_state[7] = bits32(3);
+    ਰੱਖ nsel = bits32(15);
+    ਜੇ bz_state[7] < 2 || bz_state[7] > 6
+        || nsel < 1 || nsel > 1024 {
+        bz_state[1] = 0;
+        ਵਾਪਸ -8;
+    }
+    // Selectors, move-to-front decoded.
+    i = 0;
+    ਜਦਤੱਕ i < 6 { bz_mtf[i] = i; i = i + 1; }
+    i = 0;
+    ਜਦਤੱਕ i < nsel {
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ bits32(1) != 0 {
+            k = k + 1;
+            ਜੇ k >= bz_state[7] {
+                bz_state[1] = 0;
+                ਵਾਪਸ -9;
+            }
+        }
+        ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -9; }
+        ਰੱਖ v = bz_mtf[k];
+        ਬਦਲ j = k;
+        ਜਦਤੱਕ j > 0 {
+            bz_mtf[j] = bz_mtf[j - 1];
+            j = j - 1;
+        }
+        bz_mtf[0] = v;
+        bz_sel[i] = v;
+        i = i + 1;
+    }
+    ਰੱਖ lengths_status = read_lengths();
+    ਜੇ lengths_status != 0 { ਵਾਪਸ lengths_status; }
+    ਰੱਖ symbols_status = decode_symbols(nused);
+    ਜੇ symbols_status != 0 { ਵਾਪਸ symbols_status; }
     ਰੱਖ out_start = bz_state[1];
     ਰੱਖ expand_status = expand_block(orig, max_out);
     ਜੇ expand_status != 0 { ਵਾਪਸ expand_status; }
