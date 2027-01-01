@@ -6,7 +6,6 @@ console_images() {
     local -a disk=() app_io=("$out/app-io.o")
     local -a loader_objects=("$out/loader-$opt.o")
     local -a apps=()
-    loader_objects+=("$out/loader-memory-$opt.o")
     kernel_payload "$opt" kernel/shell.nirmal "$out/words-$opt.o" --single-core --export ਸਮਝੋ=op
     kernel_payload "$opt" kernel/calc.nirmal "$out/sum-$opt.o" --entry ਮੁੱਖ
     kernel_payload "$opt" kernel/greet.nirmal "$out/greeting-$opt.o" --entry ਮੁੱਖ
@@ -32,8 +31,9 @@ console_images() {
     for unit in shell calc greet; do
         base="$out/$unit-$opt"
         readelf -hlsW "$base.elf64" > "$base.txt"
-        "$out/loader-$opt-test" "$base.elf64" | tee -a "$out/status.log"
     done
+    # loader C oracle retired: loader_test.nirmal golden;
+    # QEMU console boots load these real guest ELFs.
     apps=(--embed-shell "$out/shell-$opt.elf64" --embed-calc "$out/calc-$opt.elf64"
           --embed-greet "$out/greet-$opt.elf64")
     # files.c behind the files_store twin (hosted
