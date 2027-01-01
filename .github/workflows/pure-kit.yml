@@ -238,11 +238,11 @@ jobs:
           echo "::notice title=arm64 stage::run ok"
           grep -Fx 'ARM64_ACTIVITY_OK' results/arm64.out
           echo "::notice title=arm64 stage::grep ok"
-          tail -n 1 results/arm64.out | xxd -r -p > results/libnirmal_hello.so
+          tail -n 1 results/arm64.out | xxd -r -p > results/libnirmal_shell.so
           python3 -B - <<'PY'
           try:
               import struct
-              data = open("results/libnirmal_hello.so", "rb").read()
+              data = open("results/libnirmal_shell.so", "rb").read()
               assert data[:4] == b"\x7fELF" and struct.unpack_from("<H", data, 18)[0] == 183
               phoff = struct.unpack_from("<Q", data, 32)[0]
               phnum = struct.unpack_from("<H", data, 56)[0]
@@ -262,21 +262,22 @@ jobs:
               def dynstr(off):
                   end = data.index(b"\0", strtab + off)
                   return data[strtab + off:end].decode()
-              assert [dynstr(o) for o in tags[1]] == ["libandroid.so", "liblog.so"], tags.get(1)
+              assert [dynstr(o) for o in tags[1]] == ["libandroid.so", "liblog.so", "libnirmal_mobile.so"], tags.get(1)
+              assert dynstr(tags[14][0]) == "libnirmal_shell.so", tags.get(14)
               assert tags[3][0] == 32856, tags.get(3)
-              assert tags[20][0] == 7 and tags[2][0] == 288
+              assert tags[20][0] == 7 and tags[2][0] == 960
               jmprel = tags[23][0]
               symtab = tags[6][0]
               names = []
-              for i in range(12):
+              for i in range(40):
                   r_off, r_info, _add = struct.unpack_from("<QQq", data, jmprel + i * 24)
                   assert r_off == 32856 + i * 8, r_off
                   assert r_info & 0xFFFFFFFF == 1026, r_info
                   sym = r_info >> 32
                   st_name = struct.unpack_from("<I", data, symtab + sym * 24)[0]
                   names.append(dynstr(st_name))
-              assert names == ["ANativeWindow_lock", "ANativeWindow_unlockAndPost", "ANativeWindow_setBuffersGeometry", "__android_log_print", "AInputQueue_attachLooper", "AInputQueue_detachLooper", "ALooper_prepare", "AInputQueue_getEvent", "AInputQueue_preDispatchEvent", "AInputQueue_finishEvent", "AInputEvent_getType", "AMotionEvent_getAction"], names
-              print("arm64 .so: DT_NEEDED libandroid.so+liblog.so, 12 PLTGOT/JMPREL jump slots exact")
+              assert names == ["ANativeWindow_lock", "ANativeWindow_unlockAndPost", "ANativeWindow_setBuffersGeometry", "__android_log_print", "AInputQueue_attachLooper", "AInputQueue_detachLooper", "ALooper_prepare", "AInputQueue_getEvent", "AInputQueue_preDispatchEvent", "AInputQueue_finishEvent", "AInputEvent_getType", "AMotionEvent_getAction", "ANativeWindow_getWidth", "ANativeWindow_getHeight", "AMotionEvent_getX", "AMotionEvent_getY", "AKeyEvent_getKeyCode", "AKeyEvent_getAction", "ANativeActivity_finish", "nirmal_shell_on_create", "nirmal_shell_lifecycle_to", "nirmal_shell_window_created", "nirmal_shell_window_destroyed", "nirmal_shell_input_created", "nirmal_shell_input_destroyed", "nirmal_shell_frame_valid", "nirmal_shell_frame_posted", "nirmal_shell_motion", "nirmal_shell_key", "nirmal_shell_cleanup_count", "nirmal_hello_taps", "nirmal_hello_bars", "nirmal_hello_color_rgba", "nirmal_mobile_event_count", "nirmal_mobile_lifecycle_state", "nirmal_mobile_queue_capacity", "nirmal_mobile_bounds_valid", "nirmal_hello_rejected_taps", "nirmal_mobile_dropped_count", "nirmal_shell_redraw_needed"], names
+              print("arm64 payload shell .so: DT_NEEDED libandroid+liblog+libnirmal_mobile, SONAME libnirmal_shell.so, 40 PLTGOT/JMPREL jump slots exact")
           except Exception as exc:
               print(f"::notice title=arm64 ELF parse fail::{exc!r} tags={tags if 'tags' in dir() else None}")
               raise
@@ -428,11 +429,10 @@ jobs:
             timeout 30 qemu-aarch64 "$out/$t" || rc=$?
             test "$rc" = 42
           done
-          ndk="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
-          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --target=aarch64-linux-android26 \
-            -std=c11 -Wall -Wextra -Werror -O2 -fPIC -shared -Wl,-z,defs \
-            -Wl,-z,max-page-size=16384 mobile/android/payload/payload_shell.c \
-            -o "$out/libnirmal_shell.so" -L"$out" -lnirmal_mobile -landroid -llog
+          # Payload shell is the Nirmal-built arm64_activity
+          # .so from the ARM64 step above (payload_shell.c
+          # caller retired; no NDK clang shell).
+          cp results/libnirmal_shell.so "$out/libnirmal_shell.so"
           python3 -B - "$out" <<'PYAPK'
           from pathlib import Path
           import sys

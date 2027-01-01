@@ -4160,6 +4160,761 @@
     }
     ਵਾਪਸ ਝੂਠ;
 }
+// ---- Lexical metrics (C4 cont.) ----
+// Parity with npud_wikidata_batch.lexical_metrics on
+// a staging DB (reader bounds: image 2097152, rows
+// 4096 total) + complete baseline + corpus TSV.
+// Output compact sorted-key JSON, parsed-equal gate.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_state: [ਪੂਰਨ੩੨; 32];
+// 0 ext keys 1 ext pool 2 gloss langs 3 lang pool
+// 4 form ids 5 fid pool 6 scripts 7 script pool
+// 8 baseline distinct 9 overlap 10 entries
+// 11 without senses 12 held count
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_counts: [ਪੂਰਨ੩੨; 16];
+// 0 rows 1 raw tok 2 raw base 3 raw src 4 raw only
+// 5 corr tok 6 corr base 7 corr src 8 corr only
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_key_start: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_key_len: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_pool: [ਪੂਰਨ੩੨; 131072];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_lang_start: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_lang_len: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_lang_count: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_lang_pool: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_fid_start: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_fid_len: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_fid_pool: [ਪੂਰਨ੩੨; 131072];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_scr_start: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_scr_len: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_scr_count: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_scr_pool: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_held: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ met_order: [ਪੂਰਨ੩੨; 4096];
+
+ਕੰਮ met_pool_eq(kind: ਪੂਰਨ੩੨, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(t, row, col) != len {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ b = 0;
+        ਜੇ kind == 0 { b = met_pool[start + i]; }
+        ਜੇ kind == 1 { b = met_scr_pool[start + i]; }
+        ਜੇ b != ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(t, row, col, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ met_add_ext_key(forms: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    ਰੱਖ len = ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(forms, row, 3);
+    ਜੇ len < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < met_state[0] {
+        ਜੇ met_pool_eq(0, met_key_start[k],
+                met_key_len[k], forms, row, 3) {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        k = k + 1;
+    }
+    ਜੇ met_state[0] >= 4096
+        || met_state[1] + len > 131072 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    met_key_start[met_state[0]] = met_state[1];
+    met_key_len[met_state[0]] = len;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        met_pool[met_state[1] + i] =
+            ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(forms, row, 3, i);
+        i = i + 1;
+    }
+    met_state[1] = met_state[1] + len;
+    met_state[0] = met_state[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ met_add_script(forms: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    ਰੱਖ len = ਐਸਕਿਊਲਪੜ੍ਹੋ::col_len(forms, row, 4);
+    ਜੇ len < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < met_state[6] {
+        ਜੇ met_pool_eq(1, met_scr_start[k],
+                met_scr_len[k], forms, row, 4) {
+            met_scr_count[k] = met_scr_count[k] + 1;
+            ਵਾਪਸ ਸੱਚ;
+        }
+        k = k + 1;
+    }
+    ਜੇ met_state[6] >= 64
+        || met_state[7] + len > 4096 { ਵਾਪਸ ਝੂਠ; }
+    met_scr_start[met_state[6]] = met_state[7];
+    met_scr_len[met_state[6]] = len;
+    met_scr_count[met_state[6]] = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        met_scr_pool[met_state[7] + i] =
+            ਐਸਕਿਊਲਪੜ੍ਹੋ::col_byte(forms, row, 4, i);
+        i = i + 1;
+    }
+    met_state[7] = met_state[7] + len;
+    met_state[6] = met_state[6] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// tags_json array of strings; collect wikidata:Ln-Fn.
+ਕੰਮ met_add_form_ids(forms: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    ਰੱਖ text = reader_col_text(forms, row, 6);
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(text);
+    ਜੇ root < 0 || ਜੇਸਨਡੋਮ::node_type(root) != 5 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ node = ਜੇਸਨਡੋਮ::child(root);
+    ਜਦਤੱਕ node >= 0 {
+        ਜੇ ਜੇਸਨਡੋਮ::node_type(node) != 4 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਰੱਖ start = ਜੇਸਨਡੋਮ::str_start(node);
+        ਰੱਖ len = ਜੇਸਨਡੋਮ::str_len(node);
+        // prefix wikidata:L then digits -F digits
+        ਬਦਲ ok = 1;
+        ਰੱਖ prefix = "wikidata:L";
+        ਜੇ len < 14 { ok = 0; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ ok == 1 && i < 10 {
+            ਜੇ ਜੇਸਨਡੋਮ::pool_byte(start + i)
+                != ਬਾਈਟ(prefix, i) { ok = 0; }
+            i = i + 1;
+        }
+        ਬਦਲ p = 10;
+        ਜੇ ok == 1 {
+            ਜੇ ਜੇਸਨਡੋਮ::pool_byte(start + p) < 49
+                || ਜੇਸਨਡੋਮ::pool_byte(start + p) > 57 {
+                ok = 0;
+            }
+            ਜਦਤੱਕ p < len
+                && ਜੇਸਨਡੋਮ::pool_byte(start + p) >= 48
+                && ਜੇਸਨਡੋਮ::pool_byte(start + p) <= 57 {
+                p = p + 1;
+            }
+            ਜੇ p + 2 >= len
+                || ਜੇਸਨਡੋਮ::pool_byte(start + p) != 45
+                || ਜੇਸਨਡੋਮ::pool_byte(start + p + 1)
+                    != 70 {
+                ok = 0;
+            }
+            ਜੇ ok == 1 {
+                p = p + 2;
+                ਜੇ ਜੇਸਨਡੋਮ::pool_byte(start + p) < 49
+                    || ਜੇਸਨਡੋਮ::pool_byte(start + p)
+                        > 57 {
+                    ok = 0;
+                }
+                ਜਦਤੱਕ p < len
+                    && ਜੇਸਨਡੋਮ::pool_byte(start + p)
+                        >= 48
+                    && ਜੇਸਨਡੋਮ::pool_byte(start + p)
+                        <= 57 {
+                    p = p + 1;
+                }
+                ਜੇ p != len { ok = 0; }
+            }
+        }
+        ਜੇ ok == 1 {
+            ਬਦਲ seen = 0;
+            ਬਦਲ k = 0;
+            ਜਦਤੱਕ k < met_state[4] {
+                ਜੇ met_fid_len[k] == len {
+                    ਬਦਲ same = 1;
+                    ਬਦਲ j = 0;
+                    ਜਦਤੱਕ j < len {
+                        ਜੇ met_fid_pool[
+                                met_fid_start[k] + j]
+                            != ਜੇਸਨਡੋਮ::pool_byte(
+                                start + j) {
+                            same = 0;
+                        }
+                        j = j + 1;
+                    }
+                    ਜੇ same == 1 { seen = 1; }
+                }
+                k = k + 1;
+            }
+            ਜੇ seen == 0 {
+                ਜੇ met_state[4] >= 4096
+                    || met_state[5] + len > 131072 {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                met_fid_start[met_state[4]] =
+                    met_state[5];
+                met_fid_len[met_state[4]] = len;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < len {
+                    met_fid_pool[met_state[5] + j] =
+                        ਜੇਸਨਡੋਮ::pool_byte(start + j);
+                    j = j + 1;
+                }
+                met_state[5] = met_state[5] + len;
+                met_state[4] = met_state[4] + 1;
+            }
+        }
+        node = ਜੇਸਨਡੋਮ::next(node);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ met_add_gloss_langs(senses: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    ਰੱਖ text = reader_col_text(senses, row, 4);
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(text);
+    ਜੇ root < 0 || ਜੇਸਨਡੋਮ::node_type(root) != 5 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    // Distinct languages within this sense record.
+    ਬਦਲ node = ਜੇਸਨਡੋਮ::child(root);
+    ਜਦਤੱਕ node >= 0 {
+        ਰੱਖ lang = ਜੇਸਨਡੋਮ::get(node, "language_code");
+        ਜੇ lang < 0
+            || ਜੇਸਨਡੋਮ::node_type(lang) != 4 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਰੱਖ start = ਜੇਸਨਡੋਮ::str_start(lang);
+        ਰੱਖ len = ਜੇਸਨਡੋਮ::str_len(lang);
+        ਬਦਲ dup = 0;
+        ਬਦਲ prev = ਜੇਸਨਡੋਮ::child(root);
+        ਜਦਤੱਕ prev >= 0 && prev != node {
+            ਰੱਖ pl = ਜੇਸਨਡੋਮ::get(prev,
+                "language_code");
+            ਜੇ ਜੇਸਨਡੋਮ::str_len(pl) == len {
+                ਬਦਲ same = 1;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < len {
+                    ਜੇ ਜੇਸਨਡੋਮ::pool_byte(
+                            ਜੇਸਨਡੋਮ::str_start(pl) + j)
+                        != ਜੇਸਨਡੋਮ::pool_byte(
+                            start + j) {
+                        same = 0;
+                    }
+                    j = j + 1;
+                }
+                ਜੇ same == 1 { dup = 1; }
+            }
+            prev = ਜੇਸਨਡੋਮ::next(prev);
+        }
+        ਜੇ dup == 0 {
+            ਬਦਲ seen = 0;
+            ਬਦਲ k = 0;
+            ਜਦਤੱਕ k < met_state[2] {
+                ਜੇ met_lang_len[k] == len {
+                    ਬਦਲ same = 1;
+                    ਬਦਲ j = 0;
+                    ਜਦਤੱਕ j < len {
+                        ਜੇ met_lang_pool[
+                                met_lang_start[k] + j]
+                            != ਜੇਸਨਡੋਮ::pool_byte(
+                                start + j) {
+                            same = 0;
+                        }
+                        j = j + 1;
+                    }
+                    ਜੇ same == 1 {
+                        met_lang_count[k] =
+                            met_lang_count[k] + 1;
+                        seen = 1;
+                    }
+                }
+                k = k + 1;
+            }
+            ਜੇ seen == 0 {
+                ਜੇ met_state[2] >= 256
+                    || met_state[3] + len > 16384 {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                met_lang_start[met_state[2]] =
+                    met_state[3];
+                met_lang_len[met_state[2]] = len;
+                met_lang_count[met_state[2]] = 1;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < len {
+                    met_lang_pool[met_state[3] + j] =
+                        ਜੇਸਨਡੋਮ::pool_byte(start + j);
+                    j = j + 1;
+                }
+                met_state[3] = met_state[3] + len;
+                met_state[2] = met_state[2] + 1;
+            }
+        }
+        node = ਜੇਸਨਡੋਮ::next(node);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ met_baseline_contains(nlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < met_state[8] {
+        ਰੱਖ f = form_order[i];
+        ਜੇ form_norm_len[f] == nlen {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < nlen {
+                ਜੇ form_norm_pool[form_norm_start[f] + j]
+                    != ਨਾਰਮਬਫਰ[j] { same = ਝੂਠ; }
+                j = j + 1;
+            }
+            ਜੇ same { ਵਾਪਸ ਸੱਚ; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ met_ext_contains_norm(nlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < met_state[0] {
+        ਜੇ met_key_len[k] == nlen {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < nlen {
+                ਜੇ met_pool[met_key_start[k] + j]
+                    != ਨਾਰਮਬਫਰ[j] { same = ਝੂਠ; }
+                j = j + 1;
+            }
+            ਜੇ same { ਵਾਪਸ ਸੱਚ; }
+        }
+        k = k + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ met_corpus_field(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨, field: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = start;
+    ਰੱਖ end = start + len;
+    ਜਦਤੱਕ i < end {
+        ਰੱਖ ok = decode(corpus, i);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ space = is_space(ਗਿਣਤੀ[2]);
+        ਜੇ space { i = i + ਗਿਣਤੀ[3]; }
+        ਜੇ !space {
+            ਰੱਖ tstart = i;
+            ਬਦਲ stopped = 0;
+            ਜਦਤੱਕ i < end && stopped == 0 {
+                ਰੱਖ ok2 = decode(corpus, i);
+                ਜੇ !ok2 { ਵਾਪਸ ਝੂਠ; }
+                ਰੱਖ space2 = is_space(ਗਿਣਤੀ[2]);
+                ਜੇ space2 { stopped = 1; }
+                ਜੇ !space2 { i = i + ਗਿਣਤੀ[3]; }
+            }
+            // Strip leading/trailing punctuation.
+            ਬਦਲ lead = tstart;
+            ਬਦਲ scanning = 1;
+            ਜਦਤੱਕ lead < i && scanning == 1 {
+                ਰੱਖ ok3 = decode(corpus, lead);
+                ਜੇ !ok3 { ਵਾਪਸ ਝੂਠ; }
+                ਜੇ is_punct(ਗਿਣਤੀ[2]) {
+                    lead = lead + ਗਿਣਤੀ[3];
+                } ਨਹੀਂਤਾਂ { scanning = 0; }
+            }
+            ਬਦਲ last_end = lead;
+            ਬਦਲ scan = lead;
+            ਜਦਤੱਕ scan < i {
+                ਰੱਖ ok4 = decode(corpus, scan);
+                ਜੇ !ok4 { ਵਾਪਸ ਝੂਠ; }
+                ਜੇ !is_punct(ਗਿਣਤੀ[2]) {
+                    last_end = scan + ਗਿਣਤੀ[3];
+                }
+                scan = scan + ਗਿਣਤੀ[3];
+            }
+            ਜੇ last_end > lead {
+                ਰੱਖ nlen = normalize(corpus, lead,
+                    last_end - lead);
+                ਜੇ nlen < 0 { ਵਾਪਸ ਝੂਠ; }
+                ਰੱਖ base_at = 1 + field * 4;
+                met_counts[base_at] =
+                    met_counts[base_at] + 1;
+                ਰੱਖ in_base = met_baseline_contains(nlen);
+                ਰੱਖ in_ext = met_ext_contains_norm(nlen);
+                ਜੇ in_base {
+                    met_counts[base_at + 1] =
+                        met_counts[base_at + 1] + 1;
+                }
+                ਜੇ in_ext {
+                    met_counts[base_at + 2] =
+                        met_counts[base_at + 2] + 1;
+                    ਜੇ !in_base {
+                        met_counts[base_at + 3] =
+                            met_counts[base_at + 3] + 1;
+                    }
+                }
+            }
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ met_cmp_pool(kind: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨,
+        b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ astart = 0;
+    ਬਦਲ alen = 0;
+    ਬਦਲ bstart = 0;
+    ਬਦਲ blen = 0;
+    ਜੇ kind == 0 {
+        astart = met_lang_start[a];
+        alen = met_lang_len[a];
+        bstart = met_lang_start[b];
+        blen = met_lang_len[b];
+    }
+    ਜੇ kind == 1 {
+        astart = met_scr_start[a];
+        alen = met_scr_len[a];
+        bstart = met_scr_start[b];
+        blen = met_scr_len[b];
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < alen && i < blen {
+        ਬਦਲ ba = 0;
+        ਬਦਲ bb = 0;
+        ਜੇ kind == 0 {
+            ba = met_lang_pool[astart + i];
+            bb = met_lang_pool[bstart + i];
+        }
+        ਜੇ kind == 1 {
+            ba = met_scr_pool[astart + i];
+            bb = met_scr_pool[bstart + i];
+        }
+        ਜੇ ba != bb { ਵਾਪਸ ba - bb; }
+        i = i + 1;
+    }
+    ਵਾਪਸ alen - blen;
+}
+ਕੰਮ met_sort(kind: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        met_order[i] = i;
+        i = i + 1;
+    }
+    i = 1;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ cur = met_order[i];
+        ਬਦਲ j = i - 1;
+        ਬਦਲ moving = 1;
+        ਜਦਤੱਕ j >= 0 && moving == 1 {
+            ਜੇ met_cmp_pool(kind, met_order[j], cur)
+                > 0 {
+                met_order[j + 1] = met_order[j];
+                j = j - 1;
+            } ਨਹੀਂਤਾਂ { moving = 0; }
+        }
+        met_order[j + 1] = cur;
+        i = i + 1;
+    }
+}
+ਕੰਮ met_emit_pool_json(kind: ਪੂਰਨ੩੨, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) {
+    emit_text("\"");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ b = 0;
+        ਜੇ kind == 0 { b = met_lang_pool[start + i]; }
+        ਜੇ kind == 1 { b = met_scr_pool[start + i]; }
+        ਜੇ kind == 2 { b = met_pool[start + i]; }
+        ਜੇ b == 34 { emit_text("\\\""); }
+        ਜੇ b == 92 { emit_text("\\\\"); }
+        ਜੇ b < 32 {
+            emit_text("\\u00");
+            ਰੱਖ hex = "0123456789abcdef";
+            emit_text(ਟੁਕੜਾ(hex, b / 16, 1));
+            emit_text(ਟੁਕੜਾ(hex, b % 16, 1));
+        }
+        ਜੇ b >= 32 && b != 34 && b != 92 {
+            emit_byte_value(b);
+        }
+        i = i + 1;
+    }
+    emit_text("\"");
+}
+ਕੰਮ complete_metrics(seed: ਲਿਖਤ, expansion: ਲਿਖਤ,
+        review: ਲਿਖਤ, db_path: ਲਿਖਤ,
+        corpus: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ z = 0;
+    ਜਦਤੱਕ z < 32 {
+        met_state[z] = 0;
+        z = z + 1;
+    }
+    z = 0;
+    ਜਦਤੱਕ z < 16 {
+        met_counts[z] = 0;
+        z = z + 1;
+    }
+    ਜੇ !prepare_forms(seed, expansion, review) {
+        ਵਾਪਸ 1;
+    }
+    db_state[1] = 3;
+    sort_forms();
+    // Distinct baseline representatives into
+    // form_order[0..met_state[8]).
+    ਬਦਲ distinct = 0;
+    ਬਦਲ fi = 0;
+    ਜਦਤੱਕ fi < db_state[0] {
+        ਰੱਖ f = form_order[fi];
+        ਬਦਲ dup = 0;
+        ਜੇ distinct > 0 {
+            ਰੱਖ prev = form_order[distinct - 1];
+            ਜੇ form_norm_len[prev] == form_norm_len[f] {
+                ਬਦਲ same = 1;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < form_norm_len[f] {
+                    ਜੇ form_norm_pool[
+                            form_norm_start[prev] + j]
+                        != form_norm_pool[
+                            form_norm_start[f] + j] {
+                        same = 0;
+                    }
+                    j = j + 1;
+                }
+                ਜੇ same == 1 { dup = 1; }
+            }
+        }
+        ਜੇ dup == 0 {
+            form_order[distinct] = f;
+            distinct = distinct + 1;
+        }
+        fi = fi + 1;
+    }
+    met_state[8] = distinct;
+    ਰੱਖ image = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(db_path);
+    ਜੇ ਲੰਬਾਈ(image) < 4096 { ਵਾਪਸ 1; }
+    ਰੱਖ tables = ਐਸਕਿਊਲਪੜ੍ਹੋ::load(image);
+    ਜੇ tables < 0 { ਵਾਪਸ 1; }
+    ਰੱਖ entries = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table("entries");
+    ਰੱਖ senses = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table("senses");
+    ਰੱਖ forms = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table("forms");
+    ਜੇ entries < 0 || senses < 0 || forms < 0 {
+        ਵਾਪਸ 1;
+    }
+    met_state[10] = ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(entries);
+    ਬਦਲ fr = 0;
+    ਜਦਤੱਕ fr < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(forms) {
+        ਜੇ !met_add_ext_key(forms, fr) { ਵਾਪਸ 1; }
+        ਜੇ !met_add_script(forms, fr) { ਵਾਪਸ 1; }
+        ਜੇ !met_add_form_ids(forms, fr) { ਵਾਪਸ 1; }
+        fr = fr + 1;
+    }
+    ਬਦਲ sr = 0;
+    ਜਦਤੱਕ sr < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(senses) {
+        ਜੇ !met_add_gloss_langs(senses, sr) {
+            ਵਾਪਸ 1;
+        }
+        sr = sr + 1;
+    }
+    // Entries without senses + every entry has a form.
+    ਬਦਲ er = 0;
+    ਬਦਲ with_form = 0;
+    ਜਦਤੱਕ er < met_state[10] {
+        ਬਦਲ has_sense = 0;
+        sr = 0;
+        ਜਦਤੱਕ sr < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(senses) {
+            ਜੇ reader_col_same(entries, er, 0,
+                    senses, sr, 1) { has_sense = 1; }
+            sr = sr + 1;
+        }
+        ਜੇ has_sense == 0 {
+            met_state[11] = met_state[11] + 1;
+        }
+        ਬਦਲ has_form = 0;
+        fr = 0;
+        ਜਦਤੱਕ fr < ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(forms) {
+            ਜੇ reader_col_same(entries, er, 0,
+                    forms, fr, 0) { has_form = 1; }
+            fr = fr + 1;
+        }
+        ਜੇ has_form == 1 { with_form = with_form + 1; }
+        er = er + 1;
+    }
+    ਜੇ with_form != met_state[10] { ਵਾਪਸ 1; }
+    // Baseline overlap of external distinct keys.
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < met_state[0] {
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < met_key_len[k] {
+            ਨਾਰਮਬਫਰ[j] = met_pool[met_key_start[k] + j];
+            j = j + 1;
+        }
+        ਜੇ met_baseline_contains(met_key_len[k]) {
+            met_state[9] = met_state[9] + 1;
+        }
+        k = k + 1;
+    }
+    // Held review keys present in external keys.
+    ਬਦਲ rr = 0;
+    ਜਦਤੱਕ rr < ext_state[1] {
+        ਜੇ field_eq(review, rev_start[rr * 5 + 1],
+                rev_len[rr * 5 + 1], "needs_review") {
+            ਰੱਖ nlen = normalize(review,
+                rev_start[rr * 5], rev_len[rr * 5]);
+            ਜੇ nlen < 0 { ਵਾਪਸ 1; }
+            ਜੇ met_ext_contains_norm(nlen) {
+                ਜੇ met_state[12] >= 128 { ਵਾਪਸ 1; }
+                // Store normalized bytes in met_pool
+                // tail via a fresh ext-key-like slot:
+                // reuse met_fid pool is wrong; append
+                // to met_pool and record start in
+                // met_held, len in met_order.
+                ਜੇ met_state[1] + nlen > 131072 {
+                    ਵਾਪਸ 1;
+                }
+                met_held[met_state[12]] = met_state[1];
+                met_order[met_state[12]] = nlen;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < nlen {
+                    met_pool[met_state[1] + j] =
+                        ਨਾਰਮਬਫਰ[j];
+                    j = j + 1;
+                }
+                met_state[1] = met_state[1] + nlen;
+                met_state[12] = met_state[12] + 1;
+            }
+        }
+        rr = rr + 1;
+    }
+    // Sort held keys by bytes (insertion, <=128).
+    ਬਦਲ hi = 1;
+    ਜਦਤੱਕ hi < met_state[12] {
+        ਰੱਖ cur_start = met_held[hi];
+        ਰੱਖ cur_len = met_order[hi];
+        ਬਦਲ hj = hi - 1;
+        ਬਦਲ moving = 1;
+        ਜਦਤੱਕ hj >= 0 && moving == 1 {
+            ਬਦਲ cmp = 0;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < met_order[hj] && j < cur_len
+                && cmp == 0 {
+                ਰੱਖ ba = met_pool[met_held[hj] + j];
+                ਰੱਖ bb = met_pool[cur_start + j];
+                ਜੇ ba != bb { cmp = ba - bb; }
+                j = j + 1;
+            }
+            ਜੇ cmp == 0 {
+                cmp = met_order[hj] - cur_len;
+            }
+            ਜੇ cmp > 0 {
+                met_held[hj + 1] = met_held[hj];
+                met_order[hj + 1] = met_order[hj];
+                hj = hj - 1;
+            } ਨਹੀਂਤਾਂ { moving = 0; }
+        }
+        met_held[hj + 1] = cur_start;
+        met_order[hj + 1] = cur_len;
+        hi = hi + 1;
+    }
+    // Corpus token occurrences (batch.py semantics).
+    ਬਦਲ pos = 0;
+    ਜਦਤੱਕ pos < ਲੰਬਾਈ(corpus) {
+        ਬਦਲ line_end = pos;
+        ਜਦਤੱਕ line_end < ਲੰਬਾਈ(corpus)
+            && ਬਾਈਟ(corpus, line_end) != 10 {
+            line_end = line_end + 1;
+        }
+        ਬਦਲ line_len = line_end - pos;
+        ਜੇ line_len > 0
+            && ਬਾਈਟ(corpus, pos + line_len - 1) == 13 {
+            line_len = line_len - 1;
+        }
+        ਜੇ line_len > 0 && ਬਾਈਟ(corpus, pos) != 35 {
+            ਰੱਖ cols = split_tabs(corpus, pos, line_len);
+            ਜੇ field_eq(corpus, col_start[0],
+                    col_len[0], "number") {
+                // header
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ cols != 16 { ਵਾਪਸ 1; }
+                ਜੇ !field_eq(corpus, col_start[14],
+                        col_len[14], "false") {
+                    ਵਾਪਸ 1;
+                }
+                met_counts[0] = met_counts[0] + 1;
+                ਰੱਖ raw_start = col_start[1];
+                ਰੱਖ raw_len = col_len[1];
+                ਰੱਖ corr_start = col_start[2];
+                ਰੱਖ corr_len = col_len[2];
+                ਜੇ !met_corpus_field(corpus, raw_start,
+                        raw_len, 0) { ਵਾਪਸ 1; }
+                ਜੇ !met_corpus_field(corpus, corr_start,
+                        corr_len, 1) { ਵਾਪਸ 1; }
+            }
+        }
+        pos = line_end + 1;
+    }
+    // Emit compact sorted-key JSON.
+    emit_text("{\"baseline_overlap_keys\":");
+    num(met_state[9]);
+    emit_text(",\"corpus_token_occurrences\":{");
+    emit_text("\"corrected_baseline_matches\":");
+    num(met_counts[6]);
+    ਜੇ met_counts[7] > 0 {
+        emit_text(",\"corrected_source_matches\":");
+        num(met_counts[7]);
+    }
+    ਜੇ met_counts[8] > 0 {
+        emit_text(",\"corrected_source_only_matches\":");
+        num(met_counts[8]);
+    }
+    emit_text(",\"corrected_tokens\":");
+    num(met_counts[5]);
+    emit_text(",\"raw_baseline_matches\":");
+    num(met_counts[2]);
+    ਜੇ met_counts[3] > 0 {
+        emit_text(",\"raw_source_matches\":");
+        num(met_counts[3]);
+    }
+    ਜੇ met_counts[4] > 0 {
+        emit_text(",\"raw_source_only_matches\":");
+        num(met_counts[4]);
+    }
+    emit_text(",\"raw_tokens\":");
+    num(met_counts[1]);
+    emit_text(",\"rows\":");
+    num(met_counts[0]);
+    emit_text("},\"distinct_external_lookup_keys\":");
+    num(met_state[0]);
+    emit_text(",\"entries_without_sense_records\":");
+    num(met_state[11]);
+    emit_text(",\"external_only_keys\":");
+    num(met_state[0] - met_state[9]);
+    emit_text(",\"held_form_evidence_keys\":[");
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < met_state[12] {
+        ਜੇ h > 0 { emit_text(","); }
+        met_emit_pool_json(2, met_held[h],
+            met_order[h]);
+        h = h + 1;
+    }
+    emit_text("],\"indexed_form_records_by_script\":{");
+    met_sort(1, met_state[6]);
+    ਬਦਲ si = 0;
+    ਜਦਤੱਕ si < met_state[6] {
+        ਜੇ si > 0 { emit_text(","); }
+        ਰੱਖ idx = met_order[si];
+        met_emit_pool_json(1, met_scr_start[idx],
+            met_scr_len[idx]);
+        emit_text(":");
+        num(met_scr_count[idx]);
+        si = si + 1;
+    }
+    emit_text("},\"sense_records_by_gloss_language\":{");
+    met_sort(0, met_state[2]);
+    ਬਦਲ li = 0;
+    ਜਦਤੱਕ li < met_state[2] {
+        ਜੇ li > 0 { emit_text(","); }
+        ਰੱਖ idx2 = met_order[li];
+        met_emit_pool_json(0, met_lang_start[idx2],
+            met_lang_len[idx2]);
+        emit_text(":");
+        num(met_lang_count[idx2]);
+        li = li + 1;
+    }
+    emit_text("},\"unique_source_form_ids\":");
+    num(met_state[4]);
+    emit_text("}\n");
+    ਵਾਪਸ 0;
+}
 ਕੰਮ complete_sqlite_lookup(db_path: ਲਿਖਤ,
         query: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਰੱਖ image = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(db_path);
@@ -4312,6 +5067,7 @@
         ਜੇ maybe2 == "complete-summary" ||
             maybe2 == "complete-lookup" ||
             maybe2 == "complete-build-sqlite" ||
+            maybe2 == "complete-metrics" ||
             maybe2 == "complete-export" {
             ext_mode = 2;
             command = maybe2;
@@ -4343,8 +5099,11 @@
             ਦਲੀਲਗਿਣਤੀ() != 11 { ਵਾਪਸ 2; }
         ਜੇ command == "complete-build-sqlite" &&
             ਦਲੀਲਗਿਣਤੀ() != 11 { ਵਾਪਸ 2; }
+        ਜੇ command == "complete-metrics" &&
+            ਦਲੀਲਗਿਣਤੀ() != 12 { ਵਾਪਸ 2; }
         ਜੇ command != "complete-lookup" &&
             command != "complete-build-sqlite" &&
+            command != "complete-metrics" &&
             ਦਲੀਲਗਿਣਤੀ() != 10 { ਵਾਪਸ 2; }
     }
     ਰੱਖ seed = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1));
@@ -4467,6 +5226,12 @@
     ਜੇ command == "complete-build-sqlite" {
         ਵਾਪਸ complete_build_sqlite(seed, gloss,
             expansion, review, completion, ਦਲੀਲ(10));
+    }
+    ਜੇ command == "complete-metrics" {
+        ਰੱਖ corpus = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(11));
+        ਜੇ ਲੰਬਾਈ(corpus) == 0 { ਵਾਪਸ 1; }
+        ਵਾਪਸ complete_metrics(seed, expansion,
+            review, ਦਲੀਲ(10), corpus);
     }
     ਜੇ command == "complete-export" {
         ext_state[5] = 1;

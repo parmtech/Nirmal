@@ -204,3 +204,17 @@ ledger: `dictionary/NIRMAL_CONVERSION.md`. `apk_pack.py`
 still stays: binary-file CLI awaits hosted binary IO;
 signing remains SDK apksigner + owner keystore, exact
 boundary, never done or hidden here.
+
+## Update (PR #574 cont.): Nirmal payload shell, C shell deleted
+
+`arm64_activity.nirmal` emits `libnirmal_shell.so` with
+payload parity (11 callbacks, lifecycle/window/input/frame/
+motion/key forwarding to `libnirmal_mobile.so`, Back finish,
+tap colour/bars, `NirmalPayload` logcat; 40 PLT imports,
+DT_NEEDED libandroid.so + liblog.so + libnirmal_mobile.so,
+SONAME `libnirmal_shell.so`). `android-emulator.yml`,
+`pure-kit.yml` and `payload/build_payload_apk.sh` build the
+shell from Nirmal; `payload/payload_shell.c` is deleted.
+`apk_pack.py` + test stay as verify oracle/CLI. Emulator
+evidence is the manual workflow run on this head; real-phone
+proof remains the owner gate, not claimed.

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// ARM64 NativeActivity encoder/.so acceptance: encoder
+// ARM64 payload-shell encoder/.so acceptance: encoder
 // goldens are the canonical AArch64 encodings, the
-// built .so is ET_DYN/e_machine=183 with
-// ANativeActivity_onCreate at the text page, DT_NEEDED
-// libandroid.so and ANativeWindow_lock/unlockAndPost
-// imports (string scan here, ELF dynamic/JMPREL parse
-// in CI from the emitted hex). No device/emulator
-// claim. Exit 42 only if exact.
+// built libnirmal_shell.so is ET_DYN/e_machine=183
+// with ANativeActivity_onCreate at the text page,
+// DT_NEEDED libandroid/liblog/libnirmal_mobile and
+// payload forwarding imports (string scan here, ELF
+// dynamic/JMPREL parse in CI from the emitted hex).
+// Exit 42 only if exact.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਆਰਮਸਰਗਰਮੀ;
 
@@ -74,9 +74,17 @@
     // little-endian 80 02 00 b4.
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16386) != 0 { ਵਾਪਸ 22; }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16387) != 180 { ਵਾਪਸ 23; }
-    // Second word sub sp,sp,#16: ff 43 00 d1.
+    // Second word sub sp,sp,#32: ff 83 00 d1.
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16388) != 255 { ਵਾਪਸ 24; }
-    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16391) != 209 { ਵਾਪਸ 25; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16389) != 131 { ਵਾਪਸ 25; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16391) != 209 { ਵਾਪਸ 26; }
+    // fcvtzs w23,s0 = 1e380017.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_fcvtzs_w_s(23, 0) != 507510807 {
+        ਵਾਪਸ 27;
+    }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_fcvtzs_w_s(32, 0) != 0 {
+        ਵਾਪਸ 28;
+    }
     ਜੇ !contains(n, "libandroid.so") { ਵਾਪਸ 34; }
     ਜੇ !contains(n, "ANativeWindow_lock") { ਵਾਪਸ 35; }
     ਜੇ !contains(n, "ANativeWindow_unlockAndPost") {
@@ -101,10 +109,10 @@
     ਜੇ !contains(n, "ANativeWindow_setBuffersGeometry") {
         ਵਾਪਸ 44;
     }
-    ਜੇ !contains(n, "NirmalHello") { ਵਾਪਸ 45; }
+    ਜੇ !contains(n, "NirmalPayload") { ਵਾਪਸ 45; }
     ਜੇ !contains(n, "window resized") { ਵਾਪਸ 46; }
     ਜੇ !contains(n, "redraw needed") { ਵਾਪਸ 47; }
-    // Callback stores in onCreate (text page + 5..25
+    // Callback stores in onCreate (text page + 14..34
     // words, str x2,[x1,#slot*8] low byte = slot*8):
     // slots 0,1,3,4,5,7,10,11,12,8,9 =
     // start,resume,pause,stop,destroy,windowCreated,
@@ -123,7 +131,7 @@
         ਜੇ slot_i == 8 { want = 96; }
         ਜੇ slot_i == 9 { want = 64; }
         ਜੇ slot_i == 10 { want = 72; }
-        ਰੱਖ store_at = 16384 + (5 + slot_i * 2) * 4;
+        ਰੱਖ store_at = 16384 + (14 + slot_i * 2) * 4;
         ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(store_at) != 34 {
             ਵਾਪਸ 48;
         }
@@ -133,6 +141,34 @@
             ਵਾਪਸ 49;
         }
         slot_i = slot_i + 1;
+    }
+    ਜੇ !contains(n, "libnirmal_mobile.so") {
+        ਵਾਪਸ 50;
+    }
+    ਜੇ !contains(n, "libnirmal_shell.so") {
+        ਵਾਪਸ 51;
+    }
+    ਜੇ !contains(n, "nirmal_shell_on_create") {
+        ਵਾਪਸ 52;
+    }
+    ਜੇ !contains(n, "nirmal_shell_motion") {
+        ਵਾਪਸ 53;
+    }
+    ਜੇ !contains(n, "nirmal_shell_key") { ਵਾਪਸ 54; }
+    ਜੇ !contains(n, "nirmal_hello_color_rgba") {
+        ਵਾਪਸ 55;
+    }
+    ਜੇ !contains(n, "ANativeActivity_finish") {
+        ਵਾਪਸ 56;
+    }
+    ਜੇ !contains(n, "AMotionEvent_getX") {
+        ਵਾਪਸ 57;
+    }
+    ਜੇ !contains(n, "AKeyEvent_getKeyCode") {
+        ਵਾਪਸ 58;
+    }
+    ਜੇ !contains(n, "nirmal_shell_frame_valid") {
+        ਵਾਪਸ 59;
     }
     ਲਿਖੋ("ARM64_ACTIVITY_OK\n");
     // Emit .so hex for the CI ELF dynamic parse.

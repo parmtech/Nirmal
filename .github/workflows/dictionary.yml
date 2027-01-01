@@ -341,6 +341,131 @@ jobs:
           assert any("sqlite_autoindex_big_1" in str(row) for row in plan), plan
           print("nirmal sqlite image: sqlite3 integrity ok, exact rows, overflow+autoindex ok")
           PY
+      - name: Batch/catalog/dump bounded + lexical metrics differential
+        run: |
+          set -euo pipefail
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest"; }
+          if [ ! -x kit/nirmal-self ]; then
+            mkdir -p seed
+            curl --proto '=https' --proto-redir '=https' -fsSL "$(get asset_url)" -o seed/kit.tar.gz
+            echo "$(get asset_sha256)  seed/kit.tar.gz" | sha256sum -c -
+            tar -xzf seed/kit.tar.gz -C seed
+            sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/kit"
+          fi
+          N="$PWD/kit/nirmal-self"
+          mkdir -p results
+          "$N" build dictionary/npud_wikidata_offline.nirmal dictionary/json_dom.nirmal dictionary/npud_wikidata_project.nirmal dictionary/text_norm.nirmal lib/io/binary_io.nirmal dictionary/sha1_stream.nirmal dictionary/sha256_stream.nirmal lib/net/https_client.nirmal lib/net/net.nirmal lib/net/dns_resolve.nirmal lib/net/dns_parse.nirmal lib/net/tls_handshake.nirmal lib/net/tls13.nirmal lib/net/x25519.nirmal lib/net/cert_verify.nirmal lib/compress/bzip2.nirmal --single-core -o results/wd-nirmal
+          "$N" build dictionary/npud.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal lib/storage/sqlite.nirmal lib/storage/sqlite_reader.nirmal dictionary/json_dom.nirmal dictionary/json_compact.nirmal --single-core -o results/npud-nirmal
+          python3 -B - <<'PY'
+          import bz2, copy, hashlib, json, subprocess, sys, tempfile
+          from pathlib import Path
+          sys.path.insert(0, "dictionary")
+          import npud_import as imp
+          import npud_wikidata_batch as batch
+          import npud_wikidata_catalog as catalog
+          from test_npud_wikidata import entity, package
+
+          WD = "results/wd-nirmal"; NPUD = "results/npud-nirmal"
+          out = Path("results"); out.mkdir(exist_ok=True)
+          def run(cmd, ok=True):
+              r = subprocess.run(cmd, capture_output=True, text=True)
+              assert (r.returncode == 0) == ok, (cmd, r.returncode, r.stdout, r.stderr)
+              return r
+
+          def clone(lid, rev, lang="Q58635"):
+              e = copy.deepcopy(entity()); e["id"] = lid; e["lastrevid"] = rev
+              e["language"] = lang
+              e["forms"][0]["id"] = lid + "-F1"; e["senses"][0]["id"] = lid + "-S1"
+              e["senses"][1]["id"] = lid + "-S2"
+              return e
+
+          # Batch: 2 accepted + 1 quarantined, int64 revisions.
+          ents = [clone("L8370", 2300000001), clone("L2", 2300000002),
+                  clone("L3", 2300000003, "Q1860")]
+          raw = json.dumps({"entities": {e["id"]: e for e in ents}}).encode()
+          (out / "batch-fixture.json").write_bytes(raw)
+          ids = ["L8370", "L2", "L3"]
+          decoded = batch.decode_batch(raw, ids)
+          acc, rej = batch.partition(decoded)
+          assert (len(acc), len(rej)) == (2, 1), (acc, rej)
+          r = run([WD, "decode-batch", "results/batch-fixture.json", *ids])
+          got = json.loads(r.stdout)
+          assert got == {"ids": ids, "lastrevids": [2300000001, 2300000002, 2300000003],
+                         "accepted": 2, "rejected": 1, "response_bytes": len(raw)}, got
+          run([WD, "decode-batch", "results/batch-fixture.json", "L8370", "L999"], ok=False)
+          print("batch differential ok", got)
+
+          # Catalog: full 10001 streaming + duplicate rejection.
+          bindings = [{"lexeme": {"type": "uri",
+                       "value": f"http://www.wikidata.org/entity/L{i}"}}
+                      for i in range(10001, 0, -1)]
+          craw = json.dumps({"head": {"vars": ["lexeme"]},
+                             "results": {"bindings": bindings}}).encode()
+          (out / "catalog10001.json").write_bytes(craw)
+          py_ids, capped = catalog.parse_catalog(craw)
+          assert len(py_ids) == 10001 and capped
+          r = run([WD, "catalog", "results/catalog10001.json"])
+          lines = r.stdout.splitlines()
+          assert lines[0] == "catalog=10001 capped=true" and lines[1:] == py_ids, lines[:2]
+          dup = json.dumps({"results": {"bindings": bindings[:1] * 2}}).encode()
+          (out / "catalog-dup.json").write_bytes(dup)
+          run([WD, "catalog", "results/catalog-dup.json"], ok=False)
+          print("catalog differential ok 10001 capped bytes", len(craw))
+
+          # Dump: bounded bz2 scan + verify.
+          good = clone("L8370", 101)
+          bad = clone("L2", 102); bad["lemmas"] = {}
+          other = clone("L3", 103, "Q1860")
+          dump = ("[\n" + ",\n".join(json.dumps(e, ensure_ascii=False)
+                  for e in (good, bad, other)) + "\n]\n").encode()
+          comp = bz2.compress(dump)
+          (out / "dump-fixture.json.bz2").write_bytes(comp)
+          sha1 = hashlib.sha1(comp).hexdigest()
+          r = run([WD, "dump-bz2", "results/dump-fixture.json.bz2"])
+          expect = (f"scanned=3 target=2 accepted=1 quarantined=1 "
+                    f"compressed_bytes={len(comp)} sha1={sha1}")
+          assert r.stdout.strip() == expect, (r.stdout, expect)
+          r = run([WD, "dump-verify", "results/dump-fixture.json.bz2",
+                   str(len(comp)), sha1])
+          assert r.stdout.strip() == f"dump_verify=ok bytes={len(comp)} sha1={sha1}"
+          run([WD, "dump-verify", "results/dump-fixture.json.bz2",
+               str(len(comp)), "0" * 40], ok=False)
+          (out / "dump-trunc.bz2").write_bytes(comp[:len(comp) // 2])
+          run([WD, "dump-bz2", "results/dump-trunc.bz2"], ok=False)
+          print("dump differential ok", expect)
+
+          # Lexical metrics parity on richer staging DB.
+          e = entity()
+          e["lemmas"] = {"pa": {"language": "pa", "value": "ਪਾਣੀ"}}
+          e["forms"] = [
+              {"id": "L999999-F1", "representations":
+               {"pa": {"language": "pa", "value": "bai"}},
+               "grammaticalFeatures": [], "claims": {}},
+              {"id": "L999999-F2", "representations":
+               {"pa": {"language": "pa", "value": "ਪਾਣੀ"}},
+               "grammaticalFeatures": [], "claims": {}}]
+          e["senses"] = [{"id": "L999999-S1", "glosses": {
+              "en": {"language": "en", "value": "water"},
+              "pa": {"language": "pa", "value": "ਪਾਣੀ"}}}]
+          root = Path(tempfile.mkdtemp(prefix="npud-metrics-"))
+          spec = package(root, e)
+          db = root / "stage.sqlite3"
+          if db.exists(): db.unlink()
+          imp.build(db, [spec])
+          py_metrics = batch.lexical_metrics(db)
+          args = [NPUD, "dictionary/seed.tsv", "dictionary/seed_pa_glosses.tsv",
+                  "dictionary/sources.json", "dictionary/expansion.tsv",
+                  "dictionary/form_review.tsv", "dictionary/expansion_sources.json",
+                  "dictionary/seed_pa_gloss_completion.tsv",
+                  "dictionary/completion_sources.json", "complete-metrics",
+                  str(db), "compiler/tests/fixtures/dialect-forms-2752.tsv"]
+          r = run(args)
+          got = json.loads(r.stdout)
+          assert got == py_metrics, (got, py_metrics)
+          print("metrics differential ok", json.dumps(got, sort_keys=True)[:300])
+          print("BATCH_CATALOG_DUMP_METRICS_OK")
+          PY
       - name: Preserve dictionary and lexical gap evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

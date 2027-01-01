@@ -103,13 +103,11 @@ are an unavoidable boundary, not laziness.
    per-module differential parity, then delete C+header together.
    `kernel/fuzz_validators.c` is test support.
 3. **Android ABI boundary:** `mobile/android/native_activity.c`,
-   `mobile/android/payload/payload_shell.c`,
-   `mobile/android/sample/{hello_native.c,hello_core.h}`. This is
-   the Android NDK/JNI `ANativeActivity` C ABI; there is no AArch64
-   Nirmal backend in production yet (`compiler/native/aarch64.nirmal`
-   + test exist). Conversion blocked on AArch64 backend + NDK ABI
-   shim emitted from Nirmal; deleting now breaks the only Android
-   payload path.
+   `mobile/android/sample/{hello_native.c,hello_core.h}` remain.
+   The payload shell converted: `arm64_activity.nirmal` emits
+   `libnirmal_shell.so` forwarding to `libnirmal_mobile.so`
+   (PR #574 cont.), callers retired, `payload_shell.c` deleted.
+   Sample/native-activity C paths still await their gates.
 4. **Dreamer experiment:** `compiler/dreamer/linux-host.c` +
    `linux-primitives.ll.in`. Experiment, not production path;
    retire-or-port is an owner decision (PR #488 deletes it).

@@ -7,9 +7,10 @@
 #      mobile/mobile.nirmal source (nirmal_frontend.py ->
 #      aarch64_codegen.py) into libnirmal_mobile.so — no C mirror
 #      of the app logic anywhere in this build
-#   2. NDK clang aarch64-linux-android26 builds libnirmal_shell.so
-#      (NativeActivity glue/rendering only), linked against the
-#      payload .so (DT_NEEDED libnirmal_mobile.so) + libandroid/liblog
+#   2. Nirmal arm64_activity builds libnirmal_shell.so
+#      (NativeActivity glue/rendering only, forwards to the
+#      payload .so; DT_NEEDED libnirmal_mobile.so +
+#      libandroid/liblog). Needs NIRMAL_SELF (nirmal-self).
 #   3. aapt2 link text AndroidManifest.xml -> unsigned APK
 #   4. add both lib/arm64-v8a/*.so stored (uncompressed)
 #   5. zipalign 16384 (16 KiB pages; -p alone only 4 KiB-aligns
@@ -24,7 +25,7 @@
 #
 # Required env:
 #   ANDROID_SDK_ROOT  SDK with build-tools/34.0.0 + platforms/android-34
-#   ANDROID_NDK_ROOT  NDK (r26d used for the recorded proof)
+#   NIRMAL_SELF       path to nirmal-self driver
 # Optional: OUT (default /tmp/nirmal-android-payload), API (default 26)
 set -eu
 cd "$(dirname "$0")"
@@ -32,10 +33,9 @@ REPO=$(cd ../../.. && pwd)
 OUT=${OUT:-/tmp/nirmal-android-payload}
 API=${API:-26}
 : "${ANDROID_SDK_ROOT:?set ANDROID_SDK_ROOT (SDK with build-tools 34.0.0)}"
-: "${ANDROID_NDK_ROOT:?set ANDROID_NDK_ROOT (NDK r26d or compatible)}"
+: "${NIRMAL_SELF:?set NIRMAL_SELF (path to nirmal-self)}"
 BT="$ANDROID_SDK_ROOT/build-tools/34.0.0"
 ANDROID_JAR="$ANDROID_SDK_ROOT/platforms/android-34/android.jar"
-NDK_BIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
 mkdir -p "$OUT/lib/arm64-v8a"
 
 echo "== 1. compile real mobile sources -> libnirmal_mobile.so (AArch64)"
@@ -51,12 +51,23 @@ if command -v readelf >/dev/null 2>&1; then
         | grep -c 'nirmal_mobile_' || true
 fi
 
-echo "== 2. NDK shell glue aarch64-linux-android$API (links payload)"
-"$NDK_BIN/clang" --target="aarch64-linux-android$API" \
-    -std=c11 -Wall -Wextra -Werror -O2 -fPIC -shared \
-    -Wl,-soname,libnirmal_shell.so -Wl,-z,max-page-size=16384 \
-    payload_shell.c -o "$OUT/lib/arm64-v8a/libnirmal_shell.so" \
-    -L"$OUT/lib/arm64-v8a" -lnirmal_mobile -landroid -llog
+echo "== 2. Nirmal payload shell (arm64_activity, links payload)"
+"$NIRMAL_SELF" build "$REPO/mobile/android/arm64_activity_test.nirmal" \
+    "$REPO/mobile/android/arm64_activity.nirmal" \
+    "$REPO/compiler/native/aarch64_so.nirmal" \
+    --single-core -o "$OUT/arm64-activity-test"
+rc=0
+"$OUT/arm64-activity-test" > "$OUT/arm64.out" || rc=$?
+test "$rc" = 42
+python3 -B - "$OUT" <<'PYEOF'
+from pathlib import Path
+import sys
+out = Path(sys.argv[1])
+lines = (out / "arm64.out").read_text().splitlines()
+assert lines[0] == "ARM64_ACTIVITY_OK", lines[:1]
+(out / "lib/arm64-v8a/libnirmal_shell.so").write_bytes(
+    bytes.fromhex(lines[-1]))
+PYEOF
 if command -v readelf >/dev/null 2>&1; then
     readelf -Ws --dyn-syms "$OUT/lib/arm64-v8a/libnirmal_shell.so" \
         | grep ANativeActivity_onCreate

@@ -778,7 +778,7 @@
         ਜੇ ਜੇਸਨਡੋਮ::node_type(revision) != 3 {
             ਵਾਪਸ -6;
         }
-        ਰੱਖ rev = ਜੇਸਨਡੋਮ::int_value(source, revision);
+        ਰੱਖ rev = ਜੇਸਨਡੋਮ::int64_value(source, revision);
         ਜੇ rev <= 0 { ਵਾਪਸ -6; }
     }
     wd_state[3] = wd_state[0];

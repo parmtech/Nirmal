@@ -24,7 +24,7 @@ jobs:
           echo "$(get asset_sha256)  seed/kit.tar.gz" | sha256sum -c -
           tar -xzf seed/kit.tar.gz -C seed
           sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/kit"
-          kit/nirmal-self build dictionary/npud_wikidata_offline.nirmal dictionary/json_dom.nirmal dictionary/npud_wikidata_project.nirmal dictionary/text_norm.nirmal lib/io/binary_io.nirmal dictionary/sha1_stream.nirmal dictionary/sha256_stream.nirmal lib/net/https_client.nirmal lib/net/net.nirmal lib/net/dns_resolve.nirmal lib/net/dns_parse.nirmal lib/net/tls_handshake.nirmal lib/net/tls13.nirmal lib/net/x25519.nirmal lib/net/cert_verify.nirmal --single-core -o results/wd-nirmal
+          kit/nirmal-self build dictionary/npud_wikidata_offline.nirmal dictionary/json_dom.nirmal dictionary/npud_wikidata_project.nirmal dictionary/text_norm.nirmal lib/io/binary_io.nirmal dictionary/sha1_stream.nirmal dictionary/sha256_stream.nirmal lib/net/https_client.nirmal lib/net/net.nirmal lib/net/dns_resolve.nirmal lib/net/dns_parse.nirmal lib/net/tls_handshake.nirmal lib/net/tls13.nirmal lib/net/x25519.nirmal lib/net/cert_verify.nirmal lib/compress/bzip2.nirmal --single-core -o results/wd-nirmal
           openssl x509 -in /etc/ssl/certs/ISRG_Root_X1.pem -outform DER -out results/isrg-x1.der
           resolver=$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf)
           echo "resolver=$resolver"
@@ -36,6 +36,21 @@ jobs:
             test "$rc" = 0
             sleep 1
           done
+          # Bounded live batch (6 pilot IDs, one wbgetentities
+          # call) + bounded live catalog (SPARQL, limit 1001;
+          # full 10001 catalog is fixture-proven in
+          # dictionary.yml). Receipts verified below.
+          rc=0
+          results/wd-nirmal fetch-batch results/isrg-x1.der "$(date +%s)" "$resolver" results/batch.json L8370 L45436 L680110 L740318 L750580 L907713 > results/batch.receipt.json || rc=$?
+          echo "::notice title=nirmal fetch-batch::rc=$rc $(cat results/batch.receipt.json)"
+          test "$rc" = 0
+          results/wd-nirmal decode-batch results/batch.json L8370 L45436 L680110 L740318 L750580 L907713 > results/batch.decode.json
+          rc=0
+          results/wd-nirmal fetch-catalog results/isrg-x1.der "$(date +%s)" "$resolver" results/catalog.json 1001 > results/catalog.receipt.json || rc=$?
+          echo "::notice title=nirmal fetch-catalog::rc=$rc $(cat results/catalog.receipt.json)"
+          test "$rc" = 0
+          results/wd-nirmal catalog results/catalog.json > results/catalog.ids.txt
+          head -n 3 results/catalog.ids.txt
           ls -l results/
           python3 - <<'PY'
           import hashlib, json, traceback, sys
@@ -50,6 +65,31 @@ jobs:
                   assert receipt["response_bytes"] == len(raw), (receipt, len(raw), hashlib.sha256(raw).hexdigest(), raw[:80], raw[-80:])
                   assert receipt["response_sha256"] == hashlib.sha256(raw).hexdigest(), (receipt, hashlib.sha256(raw).hexdigest())
                   print("nirmal live fetch ok", lid, receipt["lastrevid"], len(raw))
+              batch_raw = Path("results/batch.json").read_bytes()
+              batch = json.loads(Path("results/batch.receipt.json").read_text())
+              decode = json.loads(Path("results/batch.decode.json").read_text())
+              pilots = ["L8370","L45436","L680110","L740318","L750580","L907713"]
+              assert batch["ids"] == pilots, batch
+              assert batch["accepted"] + batch["rejected"] == 6, batch
+              assert batch["response_bytes"] == len(batch_raw), batch
+              assert batch["response_sha256"] == hashlib.sha256(batch_raw).hexdigest(), batch
+              assert decode["ids"] == pilots and decode["lastrevids"] == batch["lastrevids"], decode
+              entities = json.loads(batch_raw)["entities"]
+              assert batch["lastrevids"] == [entities[l]["lastrevid"] for l in pilots], batch
+              print("nirmal live fetch-batch ok", batch["accepted"], batch["rejected"], len(batch_raw))
+              print('::notice title=nirmal fetch-batch verified::' + json.dumps(batch, sort_keys=True))
+              cat_raw = Path("results/catalog.json").read_bytes()
+              cat = json.loads(Path("results/catalog.receipt.json").read_text())
+              assert cat["limit"] == 1001 and 0 < cat["catalog"] <= 1001, cat
+              assert cat["capped"] is False, cat
+              assert cat["response_bytes"] == len(cat_raw), cat
+              assert cat["response_sha256"] == hashlib.sha256(cat_raw).hexdigest(), cat
+              lines = Path("results/catalog.ids.txt").read_text().splitlines()
+              assert lines[0] == f"catalog={cat['catalog']} capped=false", lines[:1]
+              assert len(lines) == cat["catalog"] + 1, len(lines)
+              assert lines[1:] == sorted(lines[1:], key=lambda x: int(x[1:])), "catalog not sorted"
+              print("nirmal live fetch-catalog ok", cat["catalog"], len(cat_raw))
+              print('::notice title=nirmal fetch-catalog verified::' + json.dumps(cat, sort_keys=True))
           except Exception:
               traceback.print_exc()
               print('::error title=nirmal verify::' + traceback.format_exc().replace(chr(10),' | '))

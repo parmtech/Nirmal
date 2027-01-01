@@ -15,6 +15,7 @@
 ਵਰਤ ਸ਼ਾ੧;
 ਵਰਤ ਸ਼ਾ੨੫੬;
 ਵਰਤ ਐਚਟੀਟੀਪੀਐਸ;
+ਵਰਤ ਬੀਜ਼ਿਪ;
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_ids: [ਪੂਰਨ੩੨; 10001];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_state: [ਪੂਰਨ੩੨; 16];
@@ -155,6 +156,122 @@
     }
     ਵਾਪਸ n;
 }
+// ---- Bounded batch/catalog/dump acquire (C4 cont.) ----
+// Bounds: batch 20 ids, catalog 10001 ids, HTTPS body
+// 1048576, dump-bz2 compressed 8388608 / line 262144,
+// dump-verify file 16777216. Full 498 MB dump needs
+// chunked file IO (not claimed here).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_req: [ਪੂਰਨ੩੨; 20];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_rev_len: [ਪੂਰਨ੩੨; 20];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_rev_digits: [ਪੂਰਨ੩੨; 400];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_state2: [ਪੂਰਨ੩੨; 32];
+// wo_state2: 0 accepted 1 rejected 2 attempts
+// 3 body_len 4 status 5 scanned 6 target 7 quar
+// 8 opened 9 closed 10 previous 11 comma 12 line_len
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_line: [ਪੂਰਨ੩੨; 262144];
+
+ਕੰਮ find_sub(raw: ਲਿਖਤ, start: ਪੂਰਨ੩੨,
+        end: ਪੂਰਨ੩੨, needle: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i + ਲੰਬਾਈ(needle) <= end {
+        ਬਦਲ ok = 1;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < ਲੰਬਾਈ(needle) {
+            ਜੇ ਬਾਈਟ(raw, i + j) != ਬਾਈਟ(needle, j) {
+                ok = 0;
+            }
+            j = j + 1;
+        }
+        ਜੇ ok == 1 { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ skip_ws_raw(raw: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ p = i;
+    ਜਦਤੱਕ p < ਲੰਬਾਈ(raw) && (ਬਾਈਟ(raw, p) == 32
+        || ਬਾਈਟ(raw, p) == 9 || ਬਾਈਟ(raw, p) == 10
+        || ਬਾਈਟ(raw, p) == 13) {
+        p = p + 1;
+    }
+    ਵਾਪਸ p;
+}
+// Streaming SPARQL catalog scan (DOM node bound cannot
+// hold 10001 rows). Each lexeme object must carry
+// type uri + entity URI value; duplicates rejected by
+// caller after sort. Returns count or -1.
+ਕੰਮ scan_catalog(raw: ਲਿਖਤ, cap: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ bind_at = find_sub(raw, 0, ਲੰਬਾਈ(raw),
+            "\"bindings\"");
+    ਜੇ bind_at < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ pos = bind_at + 10;
+    ਜਦਤੱਕ ਸੱਚ {
+        ਰੱਖ at = find_sub(raw, pos, ਲੰਬਾਈ(raw),
+            "\"lexeme\"");
+        ਜੇ at < 0 {
+            ਜੇ n == 0 { ਵਾਪਸ -1; }
+            ਵਾਪਸ n;
+        }
+        ਬਦਲ p = skip_ws_raw(raw, at + 8);
+        ਜੇ p >= ਲੰਬਾਈ(raw) || ਬਾਈਟ(raw, p) != 58 {
+            ਵਾਪਸ -1;
+        }
+        p = skip_ws_raw(raw, p + 1);
+        ਜੇ p >= ਲੰਬਾਈ(raw) || ਬਾਈਟ(raw, p) != 123 {
+            ਵਾਪਸ -1;
+        }
+        ਰੱਖ close = find_sub(raw, p, ਲੰਬਾਈ(raw), "}");
+        ਜੇ close < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ t = find_sub(raw, p, close, "\"type\"");
+        ਜੇ t < 0 { ਵਾਪਸ -1; }
+        ਜੇ find_sub(raw, t, close, "\"uri\"") < 0 {
+            ਵਾਪਸ -1;
+        }
+        ਰੱਖ v = find_sub(raw, p, close, "\"value\"");
+        ਜੇ v < 0 { ਵਾਪਸ -1; }
+        ਬਦਲ q = skip_ws_raw(raw, v + 7);
+        ਜੇ q >= close || ਬਾਈਟ(raw, q) != 58 {
+            ਵਾਪਸ -1;
+        }
+        q = skip_ws_raw(raw, q + 1);
+        ਜੇ q >= close || ਬਾਈਟ(raw, q) != 34 {
+            ਵਾਪਸ -1;
+        }
+        ਬਦਲ e = q + 1;
+        ਜਦਤੱਕ e < close && ਬਾਈਟ(raw, e) != 34 {
+            e = e + 1;
+        }
+        ਜੇ e >= close { ਵਾਪਸ -1; }
+        // URI must end /entity/L<n>, n>=1 no leading 0.
+        ਬਦਲ slash = -1;
+        ਬਦਲ i = q + 1;
+        ਜਦਤੱਕ i < e {
+            ਜੇ ਬਾਈਟ(raw, i) == 47 { slash = i; }
+            i = i + 1;
+        }
+        ਜੇ slash < 8 { ਵਾਪਸ -1; }
+        ਰੱਖ ent = find_sub(raw, q + 1, e, "/entity/");
+        ਜੇ ent != slash - 7 { ਵਾਪਸ -1; }
+        ਜੇ slash + 2 >= e { ਵਾਪਸ -1; }
+        ਜੇ ਬਾਈਟ(raw, slash + 1) != 76 { ਵਾਪਸ -1; }
+        ਜੇ ਬਾਈਟ(raw, slash + 2) < 49
+            || ਬਾਈਟ(raw, slash + 2) > 57 { ਵਾਪਸ -1; }
+        ਬਦਲ value = 0;
+        i = slash + 2;
+        ਜਦਤੱਕ i < e {
+            ਰੱਖ d = ਬਾਈਟ(raw, i);
+            ਜੇ d < 48 || d > 57 { ਵਾਪਸ -1; }
+            value = value * 10 + (d - 48);
+            i = i + 1;
+        }
+        ਜੇ n >= cap { ਵਾਪਸ -1; }
+        wo_ids[n] = value;
+        n = n + 1;
+        pos = close + 1;
+    }
+    ਵਾਪਸ -1;
+}
 ਕੰਮ pilot_id(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ i == 0 { ਵਾਪਸ 8370; }
     ਜੇ i == 1 { ਵਾਪਸ 45436; }
@@ -167,7 +284,7 @@
         -> ਪੂਰਨ੩੨ {
     ਜੇ limit < 6 || limit > 200 { ਵਾਪਸ 2; }
     ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
-    ਰੱਖ found = collect_bindings(raw);
+    ਰੱਖ found = scan_catalog(raw, 201);
     ਜੇ found <= 0 || found > 201 { ਵਾਪਸ 1; }
     sort_ids(found);
     // dedupe in place
@@ -230,7 +347,7 @@
 }
 ਕੰਮ cmd_catalog(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
-    ਰੱਖ n = collect_bindings(raw);
+    ਰੱਖ n = scan_catalog(raw, 10001);
     ਜੇ n <= 0 { ਵਾਪਸ 1; }
     sort_ids(n);
     ਬਦਲ i = 1;
@@ -634,6 +751,604 @@
     ਲਿਖੋ("\"}\n");
     ਵਾਪਸ 0;
 }
+ਕੰਮ lid_value(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(s) < 2 || ਬਾਈਟ(s, 0) != 76 { ਵਾਪਸ -1; }
+    ਜੇ ਬਾਈਟ(s, 1) < 49 || ਬਾਈਟ(s, 1) > 57 {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ v = 0;
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ d = ਬਾਈਟ(s, i);
+        ਜੇ d < 48 || d > 57 { ਵਾਪਸ -1; }
+        v = v * 10 + (d - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ store_rev(idx: ਪੂਰਨ੩੨, rev: ਪੂਰਨ੬੪) {
+    ਬਦਲ x = rev;
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ x > 0 {
+        wo_digits[n] = ਜਾਂਚਬਦਲੀ(x % 10);
+        n = n + 1;
+        x = x / 10;
+    }
+    wo_rev_len[idx] = n;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        wo_rev_digits[idx * 20 + i] =
+            wo_digits[n - 1 - i] + 48;
+        i = i + 1;
+    }
+}
+// Decode+partition one wbgetentities body against
+// wo_req[0..count). Sets wo_state2 accepted/rejected.
+ਕੰਮ decode_batch_raw(raw: ਲਿਖਤ, count: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    wo_state2[0] = 0;
+    wo_state2[1] = 0;
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(raw);
+    ਜੇ root < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜੇਸਨਡੋਮ::get(root, "error") >= 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ entities = ਜੇਸਨਡੋਮ::get(root, "entities");
+    ਜੇ entities < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜੇਸਨਡੋਮ::child_count(entities) != count {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+        ਜੇ !stage_text_bytes("L") { ਵਾਪਸ ਝੂਠ; }
+        // stage decimal id
+        ਬਦਲ v = wo_req[i];
+        ਬਦਲ n = 0;
+        ਜਦਤੱਕ v > 0 {
+            wo_digits[n] = v % 10;
+            n = n + 1;
+            v = v / 10;
+        }
+        ਬਦਲ j = n - 1;
+        ਜਦਤੱਕ j >= 0 {
+            ਰੱਖ ok = ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(
+                wo_digits[j] + 48);
+            ਜੇ ok < 0 { ਵਾਪਸ ਝੂਠ; }
+            j = j - 1;
+        }
+        ਰੱਖ lid = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+        ਰੱਖ entity = ਜੇਸਨਡੋਮ::get(entities, lid);
+        ਜੇ entity < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ id_node = ਜੇਸਨਡੋਮ::get(entity, "id");
+        ਜੇ !str_eq_pool(id_node, lid) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਜੇਸਨਡੋਮ::get(entity, "missing") >= 0 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਰੱਖ rev_node = ਜੇਸਨਡੋਮ::get(entity,
+            "lastrevid");
+        ਜੇ rev_node < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ rev = ਜੇਸਨਡੋਮ::int64_value(raw, rev_node);
+        ਜੇ rev <= 0 { ਵਾਪਸ ਝੂਠ; }
+        store_rev(i, rev);
+        ਰੱਖ rc = ਵਿੱਕੀਡਾਟਾ::project(entity, raw, 1);
+        ਜੇ rc == 0 {
+            wo_state2[0] = wo_state2[0] + 1;
+        } ਨਹੀਂਤਾਂ {
+            wo_state2[1] = wo_state2[1] + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ print_batch_receipt(count: ਪੂਰਨ੩੨,
+        body_len: ਪੂਰਨ੩੨) {
+    ਲਿਖੋ("{\"ids\": [");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਜੇ i > 0 { ਲਿਖੋ(", "); }
+        ਲਿਖੋ("\"");
+        print_lid(wo_req[i]);
+        ਲਿਖੋ("\"");
+        i = i + 1;
+    }
+    ਲਿਖੋ("], \"lastrevids\": [");
+    i = 0;
+    ਜਦਤੱਕ i < count {
+        ਜੇ i > 0 { ਲਿਖੋ(", "); }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < wo_rev_len[i] {
+            ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+            ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(
+                wo_rev_digits[i * 20 + j]);
+            ਲਿਖੋ(ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ());
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    ਲਿਖੋ("], \"accepted\": ");
+    print_int(wo_state2[0]);
+    ਲਿਖੋ(", \"rejected\": ");
+    print_int(wo_state2[1]);
+    ਲਿਖੋ(", \"response_bytes\": ");
+    print_int(body_len);
+    ਲਿਖੋ("}\n");
+}
+ਕੰਮ cmd_decode_batch(path: ਲਿਖਤ, first: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਰੱਖ count = ਦਲੀਲਗਿਣਤੀ() - first;
+    ਜੇ count < 1 || count > 20 { ਵਾਪਸ 2; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਰੱਖ v = lid_value(ਦਲੀਲ(first + i));
+        ਜੇ v <= 0 { ਵਾਪਸ 2; }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < i {
+            ਜੇ wo_req[j] == v { ਵਾਪਸ 2; }
+            j = j + 1;
+        }
+        wo_req[i] = v;
+        i = i + 1;
+    }
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(path) == 0 { ਵਾਪਸ 1; }
+    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
+    ਜੇ ਲੰਬਾਈ(raw) == 0 || ਲੰਬਾਈ(raw) > 1048576 {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !decode_batch_raw(raw, count) { ਵਾਪਸ 1; }
+    print_batch_receipt(count, ਲੰਬਾਈ(raw));
+    ਵਾਪਸ 0;
+}
+// Generic bounded live GET with maxlag-style retry.
+// kind 0 batch (wo_req/count), 1 catalog (cap in
+// wo_state2[13]). On success body stays in HTTPS
+// buffer; wo_state2[2..5) attempts/body/status.
+ਕੰਮ fetch_live(host: ਲਿਖਤ, path: ਲਿਖਤ,
+        anchor: ਲਿਖਤ, unix_time: ਪੂਰਨ੬੪,
+        kind: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ attempt = 0;
+    ਬਦਲ fetched = 0;
+    ਜਦਤੱਕ attempt < 12 && fetched == 0 {
+        ਰੱਖ status = ਐਚਟੀਟੀਪੀਐਸ::get(host, path,
+            anchor, unix_time, wo_state[8],
+            wo_state[9], wo_state[10], wo_state[11]);
+        wo_state2[4] = status;
+        wo_state2[3] = 0;
+        ਜੇ status > 0 {
+            wo_state2[3] = ਐਚਟੀਟੀਪੀਐਸ::body_len();
+        }
+        ਜੇ status == 200 && wo_state2[3] > 0 {
+            ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+            ਬਦਲ i = 0;
+            ਬਦਲ stage_ok = 1;
+            ਜਦਤੱਕ i < wo_state2[3] {
+                ਰੱਖ b = ਐਚਟੀਟੀਪੀਐਸ::body_byte(i);
+                ਜੇ b < 0 { stage_ok = 0; }
+                ਜੇ stage_ok == 1 {
+                    ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b) < 0 {
+                        stage_ok = 0;
+                    }
+                }
+                i = i + 1;
+            }
+            ਜੇ stage_ok == 1 {
+                ਰੱਖ raw = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+                ਜੇ kind == 0 {
+                    ਜੇ decode_batch_raw(raw, count) {
+                        fetched = 1;
+                    }
+                }
+                ਜੇ kind == 1 {
+                    ਰੱਖ n = scan_catalog(raw,
+                        wo_state2[13]);
+                    ਜੇ n > 0 {
+                        wo_state2[14] = n;
+                        fetched = 1;
+                    }
+                }
+            }
+        }
+        attempt = attempt + 1;
+        ਜੇ fetched == 0 && attempt < 12 {
+            ਰੱਖ slept = ਸੌਂਵੋ(8000);
+            ਜੇ slept < 0 { ਵਾਪਸ ਝੂਠ; }
+        }
+    }
+    wo_state2[2] = attempt;
+    ਵਾਪਸ fetched == 1;
+}
+ਕੰਮ write_body_out(out_path: ਲਿਖਤ) -> ਤਰਕ {
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < wo_state2[3] {
+        ਰੱਖ b = ਐਚਟੀਟੀਪੀਐਸ::body_byte(i);
+        ਜੇ b < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(b) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ ਝੂਠ; }
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    i = 0;
+    ਜਦਤੱਕ i < wo_state2[3] {
+        ਰੱਖ b2 = ਐਚਟੀਟੀਪੀਐਸ::body_byte(i);
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b2) < 0 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਬਾਈਨਰੀ::ਲਿਖੋਬਾਈਨਰੀ(out_path) < 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ print_sha256_hex() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਲਿਖੋ(ਸ਼ਾ੨੫੬::ਸ਼ਾਹੈਕਸਅੰਕ(i * 2));
+        ਲਿਖੋ(ਸ਼ਾ੨੫੬::ਸ਼ਾਹੈਕਸਅੰਕ(i * 2 + 1));
+        i = i + 1;
+    }
+}
+ਕੰਮ fetch_args_ok(anchor_path: ਲਿਖਤ,
+        unix_text: ਲਿਖਤ, resolver: ਲਿਖਤ,
+        out_path: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ unix_time = parse_int64(unix_text);
+    ਜੇ unix_time <= 0 { ਵਾਪਸ -1; }
+    ਜੇ !parse_resolver(resolver) { ਵਾਪਸ -1; }
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(anchor_path) == 0 {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(out_path) != 0 {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ unix_time;
+}
+ਕੰਮ cmd_fetch_batch(anchor_path: ਲਿਖਤ,
+        unix_text: ਲਿਖਤ, resolver: ਲਿਖਤ,
+        out_path: ਲਿਖਤ, first: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ count = ਦਲੀਲਗਿਣਤੀ() - first;
+    ਜੇ count < 1 || count > 20 { ਵਾਪਸ 2; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਰੱਖ v = lid_value(ਦਲੀਲ(first + i));
+        ਜੇ v <= 0 { ਵਾਪਸ 2; }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < i {
+            ਜੇ wo_req[j] == v { ਵਾਪਸ 2; }
+            j = j + 1;
+        }
+        wo_req[i] = v;
+        i = i + 1;
+    }
+    ਰੱਖ unix_time = fetch_args_ok(anchor_path,
+        unix_text, resolver, out_path);
+    ਜੇ unix_time <= 0 { ਵਾਪਸ 1; }
+    ਰੱਖ anchor = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(anchor_path);
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਜੇ !stage_text_bytes(
+        "/w/api.php?action=wbgetentities&ids=") {
+        ਵਾਪਸ 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < count {
+        ਜੇ i > 0 {
+            ਜੇ !stage_text_bytes("%7C") { ਵਾਪਸ 1; }
+        }
+        ਜੇ !stage_text_bytes(ਦਲੀਲ(first + i)) {
+            ਵਾਪਸ 1;
+        }
+        i = i + 1;
+    }
+    ਜੇ !stage_text_bytes("&format=json&maxlag=5") {
+        ਵਾਪਸ 1;
+    }
+    ਰੱਖ path = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+    ਜੇ !fetch_live("www.wikidata.org", path, anchor,
+            unix_time, 0, count) {
+        ਲਿਖੋ("{\"error\": \"fetch_failed\", \"status\": ");
+        print_int(wo_state2[4]);
+        ਲਿਖੋ(", \"attempts\": ");
+        print_int(wo_state2[2]);
+        ਲਿਖੋ("}\n");
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !write_body_out(out_path) { ਵਾਪਸ 1; }
+    ਲਿਖੋ("{\"ids\": [");
+    i = 0;
+    ਜਦਤੱਕ i < count {
+        ਜੇ i > 0 { ਲਿਖੋ(", "); }
+        ਲਿਖੋ("\"");
+        print_lid(wo_req[i]);
+        ਲਿਖੋ("\"");
+        i = i + 1;
+    }
+    ਲਿਖੋ("], \"lastrevids\": [");
+    i = 0;
+    ਜਦਤੱਕ i < count {
+        ਜੇ i > 0 { ਲਿਖੋ(", "); }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < wo_rev_len[i] {
+            ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+            ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(
+                wo_rev_digits[i * 20 + j]);
+            ਲਿਖੋ(ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ());
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    ਲਿਖੋ("], \"accepted\": ");
+    print_int(wo_state2[0]);
+    ਲਿਖੋ(", \"rejected\": ");
+    print_int(wo_state2[1]);
+    ਲਿਖੋ(", \"response_bytes\": ");
+    print_int(wo_state2[3]);
+    ਲਿਖੋ(", \"response_sha256\": \"");
+    print_sha256_hex();
+    ਲਿਖੋ("\"}\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ cmd_fetch_catalog(anchor_path: ਲਿਖਤ,
+        unix_text: ਲਿਖਤ, resolver: ਲਿਖਤ,
+        out_path: ਲਿਖਤ, limit_text: ਲਿਖਤ)
+        -> ਪੂਰਨ੩੨ {
+    ਰੱਖ limit = parse_int(limit_text);
+    ਜੇ limit < 1 || limit > 10001 { ਵਾਪਸ 2; }
+    ਰੱਖ unix_time = fetch_args_ok(anchor_path,
+        unix_text, resolver, out_path);
+    ਜੇ unix_time <= 0 { ਵਾਪਸ 1; }
+    ਰੱਖ anchor = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(anchor_path);
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਜੇ !stage_text_bytes("/sparql?query=PREFIX%20dct%3A%20%3Chttp%3A%2F%2Fpurl.org%2Fdc%2Fterms%2F%3E%0APREFIX%20wd%3A%20%3Chttp%3A%2F%2Fwww.wikidata.org%2Fentity%2F%3E%0ASELECT%20DISTINCT%20%3Flexeme%20WHERE%20%7B%20%3Flexeme%20dct%3Alanguage%20wd%3AQ58635%20.%20%7D%0AORDER%20BY%20%3Flexeme%20LIMIT%20") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !stage_text_bytes(limit_text) { ਵਾਪਸ 1; }
+    ਜੇ !stage_text_bytes("&format=json") { ਵਾਪਸ 1; }
+    ਰੱਖ path = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+    wo_state2[13] = limit;
+    ਜੇ !fetch_live("query.wikidata.org", path, anchor,
+            unix_time, 1, 0) {
+        ਲਿਖੋ("{\"error\": \"fetch_failed\", \"status\": ");
+        print_int(wo_state2[4]);
+        ਲਿਖੋ(", \"attempts\": ");
+        print_int(wo_state2[2]);
+        ਲਿਖੋ(", \"body_len\": ");
+        print_int(wo_state2[3]);
+        ਲਿਖੋ("}\n");
+        ਵਾਪਸ 1;
+    }
+    // Duplicate check on sorted ids.
+    sort_ids(wo_state2[14]);
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < wo_state2[14] {
+        ਜੇ wo_ids[i] == wo_ids[i - 1] { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ !write_body_out(out_path) { ਵਾਪਸ 1; }
+    ਲਿਖੋ("{\"catalog\": ");
+    print_int(wo_state2[14]);
+    ਲਿਖੋ(", \"capped\": ");
+    ਜੇ wo_state2[14] == 10001 { ਲਿਖੋ("true"); }
+    ਜੇ wo_state2[14] != 10001 { ਲਿਖੋ("false"); }
+    ਲਿਖੋ(", \"limit\": ");
+    print_int(limit);
+    ਲਿਖੋ(", \"response_bytes\": ");
+    print_int(wo_state2[3]);
+    ਲਿਖੋ(", \"response_sha256\": \"");
+    print_sha256_hex();
+    ਲਿਖੋ("\"}\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ sha1_of_raw(raw: ਲਿਖਤ) -> ਤਰਕ {
+    ਸ਼ਾ੧::reset();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(raw) {
+        ਜੇ !ਸ਼ਾ੧::update_byte(ਬਾਈਟ(raw, i)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸ਼ਾ੧::finish();
+}
+ਕੰਮ cmd_dump_verify(path: ਲਿਖਤ, size_text: ਲਿਖਤ,
+        sha1_text: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ want = parse_int(size_text);
+    ਜੇ want <= 0 || want > 16777216 { ਵਾਪਸ 2; }
+    ਜੇ ਲੰਬਾਈ(sha1_text) != 40 { ਵਾਪਸ 2; }
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(path) == 0 { ਵਾਪਸ 1; }
+    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
+    ਜੇ ਲੰਬਾਈ(raw) != want { ਵਾਪਸ 1; }
+    ਜੇ !sha1_of_raw(raw) { ਵਾਪਸ 1; }
+    ਬਦਲ d = 0;
+    ਜਦਤੱਕ d < 40 {
+        ਰੱਖ h = ਸ਼ਾ੧::hex_digit(d);
+        ਜੇ ਲੰਬਾਈ(h) != 1
+            || ਬਾਈਟ(h, 0) != ਬਾਈਟ(sha1_text, d) {
+            ਵਾਪਸ 1;
+        }
+        d = d + 1;
+    }
+    ਲਿਖੋ("dump_verify=ok bytes=");
+    print_int(ਲੰਬਾਈ(raw));
+    ਲਿਖੋ(" sha1=");
+    ਲਿਖੋ(sha1_text);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 0;
+}
+// One decompressed dump line (trimmed slice of raw).
+// Counters in wo_state2[5..12). Returns false on error.
+ਕੰਮ dump_line(raw: ਲਿਖਤ, la0: ਪੂਰਨ੩੨,
+        lb0: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ la = la0;
+    ਬਦਲ lb = lb0;
+    ਜਦਤੱਕ la < lb && (ਬਾਈਟ(raw, la) == 32
+        || ਬਾਈਟ(raw, la) == 9
+        || ਬਾਈਟ(raw, la) == 13) {
+        la = la + 1;
+    }
+    ਜਦਤੱਕ lb > la && (ਬਾਈਟ(raw, lb - 1) == 32
+        || ਬਾਈਟ(raw, lb - 1) == 9
+        || ਬਾਈਟ(raw, lb - 1) == 13) {
+        lb = lb - 1;
+    }
+    ਜੇ lb <= la { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ wo_state2[8] == 0 {
+        ਜੇ lb - la != 1 || ਬਾਈਟ(raw, la) != 91 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        wo_state2[8] = 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ wo_state2[9] == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ lb - la == 1 && ਬਾਈਟ(raw, la) == 93 {
+        ਜੇ wo_state2[10] == 1
+            && wo_state2[11] == 1 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        wo_state2[9] = 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ wo_state2[10] == 1 && wo_state2[11] == 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ outcome = dump_entity(raw, la, lb);
+    ਜੇ outcome < 0 { ਵਾਪਸ ਝੂਠ; }
+    wo_state2[11] = wo_state[0];
+    wo_state2[5] = wo_state2[5] + 1;
+    ਜੇ outcome == 1 {
+        wo_state2[6] = wo_state2[6] + 1;
+        wo_state2[0] = wo_state2[0] + 1;
+    }
+    ਜੇ outcome == 2 {
+        wo_state2[6] = wo_state2[6] + 1;
+        wo_state2[7] = wo_state2[7] + 1;
+    }
+    wo_state2[10] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ bz2_drain() -> ਪੂਰਨ੩੨ {
+    // 1 done, 0 need more, -1 error
+    ਬਦਲ guard = 0;
+    ਜਦਤੱਕ guard < 64 {
+        guard = guard + 1;
+        ਬਦਲ n = ਬੀਜ਼ਿਪ::stream_next();
+        ਜੇ n == -1 { ਵਾਪਸ 1; }
+        ਜੇ n == 0 { ਵਾਪਸ 0; }
+        ਜੇ n == -2 {
+            // empty block drained, call again
+            n = 0;
+        }
+        ਜੇ n < 0 { ਵਾਪਸ -1; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < n {
+            ਰੱਖ b = ਬੀਜ਼ਿਪ::output_byte(i);
+            ਜੇ b < 0 { ਵਾਪਸ -1; }
+            ਜੇ b == 10 {
+                ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < wo_state2[12] {
+                    ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(
+                            wo_line[j]) < 0 {
+                        ਵਾਪਸ -1;
+                    }
+                    j = j + 1;
+                }
+                ਰੱਖ line = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+                ਜੇ !dump_line(line, 0, ਲੰਬਾਈ(line)) {
+                    ਵਾਪਸ -1;
+                }
+                wo_state2[12] = 0;
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ wo_state2[12] >= 262144 {
+                    ਵਾਪਸ -1;
+                }
+                wo_line[wo_state2[12]] = b;
+                wo_state2[12] = wo_state2[12] + 1;
+            }
+            i = i + 1;
+        }
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ cmd_dump_bz2(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(path) == 0 { ਵਾਪਸ 1; }
+    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
+    ਜੇ ਲੰਬਾਈ(raw) == 0 || ਲੰਬਾਈ(raw) > 8388608 {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !sha1_of_raw(raw) { ਵਾਪਸ 1; }
+    ਬਦਲ d = 0;
+    ਜਦਤੱਕ d < 8 {
+        wo_state2[d] = 0;
+        d = d + 1;
+    }
+    wo_state2[8] = 0;
+    wo_state2[9] = 0;
+    wo_state2[10] = 0;
+    wo_state2[11] = 0;
+    wo_state2[12] = 0;
+    ਬੀਜ਼ਿਪ::stream_begin();
+    ਬਦਲ i = 0;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(raw) && done == 0 {
+        ਜੇ !ਬੀਜ਼ਿਪ::stream_feed(ਬਾਈਟ(raw, i)) {
+            ਵਾਪਸ 1;
+        }
+        i = i + 1;
+        ਜੇ ਬੀਜ਼ਿਪ::stream_buffered() >= 700000 {
+            ਰੱਖ r = bz2_drain();
+            ਜੇ r < 0 { ਵਾਪਸ 1; }
+            ਜੇ r == 1 { done = 1; }
+        }
+    }
+    ਜੇ done == 0 {
+        ਬੀਜ਼ਿਪ::stream_eof();
+        ਬਦਲ guard = 0;
+        ਜਦਤੱਕ done == 0 && guard < 10000 {
+            guard = guard + 1;
+            ਰੱਖ r2 = bz2_drain();
+            ਜੇ r2 < 0 { ਵਾਪਸ 1; }
+            ਜੇ r2 == 1 { done = 1; }
+            ਜੇ r2 == 0 && guard > 2 { ਵਾਪਸ 1; }
+        }
+        ਜੇ done == 0 { ਵਾਪਸ 1; }
+    }
+    ਜੇ wo_state2[12] > 0 {
+        ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < wo_state2[12] {
+            ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(wo_line[j]) < 0 {
+                ਵਾਪਸ 1;
+            }
+            j = j + 1;
+        }
+        ਰੱਖ line = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+        ਜੇ !dump_line(line, 0, ਲੰਬਾਈ(line)) {
+            ਵਾਪਸ 1;
+        }
+        wo_state2[12] = 0;
+    }
+    ਜੇ wo_state2[8] == 0 || wo_state2[9] == 0 {
+        ਵਾਪਸ 1;
+    }
+    ਲਿਖੋ("scanned=");
+    print_int(wo_state2[5]);
+    ਲਿਖੋ(" target=");
+    print_int(wo_state2[6]);
+    ਲਿਖੋ(" accepted=");
+    print_int(wo_state2[0]);
+    ਲਿਖੋ(" quarantined=");
+    print_int(wo_state2[7]);
+    ਲਿਖੋ(" compressed_bytes=");
+    print_int(ਲੰਬਾਈ(raw));
+    ਲਿਖੋ(" sha1=");
+    d = 0;
+    ਜਦਤੱਕ d < 40 {
+        ਲਿਖੋ(ਸ਼ਾ੧::hex_digit(d));
+        d = d + 1;
+    }
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 0;
+}
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
     ਰੱਖ cmd = ਦਲੀਲ(1);
@@ -651,6 +1366,29 @@
         ਜੇ ਦਲੀਲਗਿਣਤੀ() < 7 { ਵਾਪਸ 2; }
         ਵਾਪਸ cmd_fetch_entity(ਦਲੀਲ(2), ਦਲੀਲ(3),
             ਦਲੀਲ(4), ਦਲੀਲ(5), ਦਲੀਲ(6));
+    }
+    ਜੇ cmd == "decode-batch" {
+        ਜੇ ਦਲੀਲਗਿਣਤੀ() < 4 { ਵਾਪਸ 2; }
+        ਵਾਪਸ cmd_decode_batch(ਦਲੀਲ(2), 3);
+    }
+    ਜੇ cmd == "fetch-batch" {
+        ਜੇ ਦਲੀਲਗਿਣਤੀ() < 7 { ਵਾਪਸ 2; }
+        ਵਾਪਸ cmd_fetch_batch(ਦਲੀਲ(2), ਦਲੀਲ(3),
+            ਦਲੀਲ(4), ਦਲੀਲ(5), 6);
+    }
+    ਜੇ cmd == "fetch-catalog" {
+        ਜੇ ਦਲੀਲਗਿਣਤੀ() != 7 { ਵਾਪਸ 2; }
+        ਵਾਪਸ cmd_fetch_catalog(ਦਲੀਲ(2), ਦਲੀਲ(3),
+            ਦਲੀਲ(4), ਦਲੀਲ(5), ਦਲੀਲ(6));
+    }
+    ਜੇ cmd == "dump-verify" {
+        ਜੇ ਦਲੀਲਗਿਣਤੀ() != 5 { ਵਾਪਸ 2; }
+        ਵਾਪਸ cmd_dump_verify(ਦਲੀਲ(2), ਦਲੀਲ(3),
+            ਦਲੀਲ(4));
+    }
+    ਜੇ cmd == "dump-bz2" {
+        ਜੇ ਦਲੀਲਗਿਣਤੀ() != 3 { ਵਾਪਸ 2; }
+        ਵਾਪਸ cmd_dump_bz2(ਦਲੀਲ(2));
     }
     ਜੇ cmd == "discover" {
         ਬਦਲ limit = 200;

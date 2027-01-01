@@ -186,3 +186,30 @@ logic (audit/expansion/complete/import/wikidata
 x4 + tests), apk_pack binary-file CLI (hosted IO is
 UTF-8 text), Android C/shell behaviour above.
 Overall INCOMPLETE.
+
+## Update (PR #574 cont.): batch/catalog/dump/metrics + payload shell
+
+- Bounded Nirmal routes now exist and are differential-gated
+  in `dictionary.yml`: `decode-batch`/`fetch-batch` (1-20 IDs,
+  exact-set, int64 revisions, accepted/rejected partition),
+  streaming `catalog`/`discover` (full 10,001-ID fixture,
+  779,030 B) + live `fetch-catalog` (SPARQL, limit 1-10001;
+  pilot live proof bounded at 1001), bounded `dump-bz2`
+  (compressed <=8 MiB, line <=256 KiB) + `dump-verify`
+  (<=16 MiB). Full 498,895,044 B dump extraction is NOT
+  claimed: hosted binary read cap 256 MiB, chunked file IO
+  still owed. Dictionary Python 16 stay: `dictionary.yml`
+  oracle + pilot import caller remain, delete gate not passed.
+- `npud complete-metrics` lexical metrics parity vs Python
+  `lexical_metrics` on bounded staging DBs (differential in
+  `dictionary.yml`). Editorial executable 0, production not
+  approved, owner boli verification untouched.
+- Android payload shell parity: `arm64_activity.nirmal` now
+  emits `libnirmal_shell.so` forwarding lifecycle/window/
+  input/frame/motion/key/Back to `libnirmal_mobile.so`
+  (40 imports, DT_NEEDED libandroid+liblog+libnirmal_mobile).
+  Callers retired in `android-emulator.yml`, `pure-kit.yml`
+  and `payload/build_payload_apk.sh`; `payload_shell.c`
+  deleted (1/27). Foreign remaining 26 (dictionary 16 +
+  Android 10). Real-phone proof still owed; emulator proof
+  is the manual workflow run on this head.
