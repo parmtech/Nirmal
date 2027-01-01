@@ -167,6 +167,7 @@
     // RLE expansion straight into the output buffer.
     ਰੱਖ n = bz_state[5];
     ਰੱਖ out_start = bz_state[1];
+    ਬਦਲ i = 0;
     ਜੇ n > 0 {
         ਜੇ orig < 0 || orig >= n {
             bz_state[1] = 0;
