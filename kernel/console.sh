@@ -19,6 +19,7 @@ console_images() {
     "$native_kit/nirmal-native" --write-guest-console > "$out/app-io-shim.o"
     "$native_kit/nirmal-native" --write-guest-start > "$out/calc-entry.o"
     app_io+=("$out/app-io-shim.o")
+    local probe_results=""
     printf 'ਮੋਡੀਊਲ ਪਰਖਚਾਲਕ;\nਜਨਤਕ ਕੰਮ shell_main() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }\n' > "$out/probe1.nirmal"
     printf 'ਮੋਡੀਊਲ ਪਰਖਚਾਲਕ;\nਬਾਹਰੀ ਕੰਮ console_lines() -> *ਬਦਲ ਕੁਦਰਤੀ੮;\nਜਨਤਕ ਕੰਮ shell_main() -> ਪੂਰਨ੩੨ { ਰੱਖ p = console_lines(); ਵਾਪਸ 0; }\n' > "$out/probe2.nirmal"
     printf 'ਮੋਡੀਊਲ ਪਰਖਚਾਲਕ;\nਕੰਮ ਰੱਖਬਾਈਟ(base: *ਬਦਲ ਕੁਦਰਤੀ੮, off: ਪੂਰਨ੩੨, b: ਕੁਦਰਤੀ੮) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q = base + off; *q = b; } }\nਜਨਤਕ ਕੰਮ shell_main() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }\n' > "$out/probe3.nirmal"
@@ -29,7 +30,7 @@ console_images() {
         "$native_kit/nirmal-native" "$out/probe.ll" --emit-object --emitter-runtime > "$out/probe.o" 2>/dev/null || probe_native=$?
         probe_results="$probe_results $probe:$probe_status/$probe_native"
     done
-    local shell_status=0 probe_results=""
+    local shell_status=0
     "$native_kit/nirmal-emitter" kernel/shell_core.nirmal \
         kernel/shell.nirmal \
         --driver-strict --single-core --driver-library \
