@@ -40,6 +40,12 @@ console_images() {
     "$native_kit/nirmal-native" "$out/adapter.ll" \
         --emit-object > "$out/adapter-nirmal.o" 2>>"$out/status.log" || native_status=$?
     echo "shell adapter native status $native_status" | tee -a "$out/status.log"
+    for mode in "--emitter-runtime" "--driver-library" "--kernel-entry" ""; do
+        mode_status=0
+        # shellcheck disable=SC2086
+        "$native_kit/nirmal-native" "$out/adapter.ll" --emit-object $mode > "$out/probe.o" 2>/dev/null || mode_status=$?
+        echo "shell adapter native mode [$mode] status $mode_status" | tee -a "$out/status.log"
+    done
     [[ "$native_status" == 0 ]]
     nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
     cat "$out/adapter.symbols" | tee -a "$out/status.log"
