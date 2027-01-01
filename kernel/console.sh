@@ -24,9 +24,7 @@ console_images() {
         kernel/shell_core.nirmal kernel/shell.nirmal \
         --driver-strict --single-core --driver-library \
         --extern-symbol console_request=console_request \
-        --extern-symbol console_address=console_address \
         --extern-symbol console_lines=console_lines \
-        --extern-symbol console_input_error=console_input_error \
         > "$out/adapter.ll" 2>>"$out/status.log" || shell_status=$?
     echo "shell adapter emitter status $shell_status" | tee -a "$out/status.log"
     tail -n 5 "$out/adapter.ll" | tee -a "$out/status.log"
