@@ -211,7 +211,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
-          bash kernel/smoke.sh --native-boot "$PWD/results/gen2" "$PWD/results/kernel-native"
+          status=0
+          bash kernel/smoke.sh --native-boot "$PWD/results/gen2" "$PWD/results/kernel-native" || status=$?
+          if test "$status" != 0; then
+            echo "::error::QEMU smoke failed status=$status $(tail -n 5 results/kernel-native/status.log 2>/dev/null | tr '\n' ' ')"
+            exit "$status"
+          fi
       - name: Verify Nirmal ARM64 static ELF images and run on qemu-aarch64
         run: |
           set -euo pipefail
