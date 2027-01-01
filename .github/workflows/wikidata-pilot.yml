@@ -135,49 +135,19 @@ jobs:
           results/wd-nirmal catalog results/catalog.json > results/catalog.ids.txt
           head -n 3 results/catalog.ids.txt
           ls -l results/
-          python3 - <<'PY'
-          import hashlib, json, traceback, sys
-          from pathlib import Path
-          try:
-              for lid in ("L8370","L45436","L680110","L740318","L750580","L907713"):
-                  raw = Path(f"results/{lid}.json").read_bytes()
-                  receipt = json.loads(Path(f"results/{lid}.receipt.json").read_text())
-                  entity = json.loads(raw)["entities"][lid]
-                  assert receipt["id"] == lid == entity["id"], (receipt, entity.get("id"), len(raw), raw[:120])
-                  assert receipt["lastrevid"] == entity["lastrevid"], (receipt, entity.get("lastrevid"))
-                  assert receipt["response_bytes"] == len(raw), (receipt, len(raw), hashlib.sha256(raw).hexdigest(), raw[:80], raw[-80:])
-                  assert receipt["response_sha256"] == hashlib.sha256(raw).hexdigest(), (receipt, hashlib.sha256(raw).hexdigest())
-                  print("nirmal live fetch ok", lid, receipt["lastrevid"], len(raw))
-              batch_raw = Path("results/batch.json").read_bytes()
-              batch = json.loads(Path("results/batch.receipt.json").read_text())
-              decode = json.loads(Path("results/batch.decode.json").read_text())
-              pilots = ["L8370","L45436","L680110","L740318","L750580","L907713"]
-              assert batch["ids"] == pilots, batch
-              assert batch["accepted"] + batch["rejected"] == 6, batch
-              assert batch["response_bytes"] == len(batch_raw), batch
-              assert batch["response_sha256"] == hashlib.sha256(batch_raw).hexdigest(), batch
-              assert decode["ids"] == pilots and decode["lastrevids"] == batch["lastrevids"], decode
-              entities = json.loads(batch_raw)["entities"]
-              assert batch["lastrevids"] == [entities[l]["lastrevid"] for l in pilots], batch
-              print("nirmal live fetch-batch ok", batch["accepted"], batch["rejected"], len(batch_raw))
-              print('::notice title=nirmal fetch-batch verified::' + json.dumps(batch, sort_keys=True))
-              cat_raw = Path("results/catalog.json").read_bytes()
-              cat = json.loads(Path("results/catalog.receipt.json").read_text())
-              assert cat["limit"] == 10001 and 1001 < cat["catalog"] <= 10001, cat
-              assert cat["capped"] is (cat["catalog"] == 10001), cat
-              assert cat["response_bytes"] == len(cat_raw), cat
-              assert cat["response_sha256"] == hashlib.sha256(cat_raw).hexdigest(), cat
-              lines = Path("results/catalog.ids.txt").read_text().splitlines()
-              assert lines[0] == f"catalog={cat['catalog']} capped={str(cat['capped']).lower()}", lines[:1]
-              assert len(lines) == cat["catalog"] + 1, len(lines)
-              assert lines[1:] == sorted(lines[1:], key=lambda x: int(x[1:])), "catalog not sorted"
-              print("nirmal live fetch-catalog ok", cat["catalog"], len(cat_raw))
-              print('::notice title=nirmal fetch-catalog verified::' + json.dumps(cat, sort_keys=True))
-          except Exception:
-              traceback.print_exc()
-              print('::error title=nirmal verify::' + traceback.format_exc().replace(chr(10),' | '))
-              sys.exit(1)
-          PY
+          kit/nirmal-self build dictionary/checks/receipt.nirmal dictionary/json_dom.nirmal --single-core -o results/receipt-check
+          verify_receipt() {
+            local raw="results/$2.json" receipt="results/$2.receipt.json" bytes digest
+            bytes=$(wc -c < "$raw")
+            digest=$(sha256sum "$raw" | cut -d' ' -f1)
+            results/receipt-check "$1" "$receipt" "$bytes" "$digest" "$raw" "$3"
+            echo "::notice title=Nirmal verified $2::$(cat "$receipt")"
+          }
+          for lid in L8370 L45436 L680110 L740318 L750580 L907713; do
+            verify_receipt entity "$lid" "$lid"
+          done
+          verify_receipt batch batch results/batch.decode.json
+          verify_receipt catalog catalog results/catalog.ids.txt
       - name: Retain only successful CC0 structured source pilot evidence
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:

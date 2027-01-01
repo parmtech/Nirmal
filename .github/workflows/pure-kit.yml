@@ -248,7 +248,7 @@ jobs:
           cmp results/sample.apk results/repeat.apk
           if "$N" android-tool results/missing -o results/absent; then exit 1; fi
           test ! -e results/absent
-      - name: Verify parametric Nirmal APK builder against Python parity
+      - name: Verify parametric Nirmal APK builder with independent archive tools
         run: |
           set -euo pipefail
           N="$PWD/results/gen2/nirmal-self"
@@ -256,34 +256,23 @@ jobs:
           rc=0
           results/android-deflate-test || rc=$?
           test "$rc" = 42
-          # Python zlib inflates the Nirmal compressor output.
+          # System gzip inflates the Nirmal compressor output.
           results/android-deflate-test hex | xxd -r -p > results/deflate.bin
-          python3 -B - <<'PYEOF'
-          import zlib
-          data = open("results/deflate.bin", "rb").read()
-          want = b"The quick brown fox jumps over the lazy dog. " * 40
-          assert zlib.decompress(data, wbits=-15) == want
-          print(f"nirmal deflate {len(want)} -> {len(data)} bytes, zlib inflate OK")
-          PYEOF
+          # Fixed gzip header and pinned CRC32 / ISIZE for the 1,800-byte fixture.
+          "$N" build mobile/android/artifact_check.nirmal lib/io/binary_io.nirmal --single-core -o results/artifact-check
+          { echo 1f8b08000000000000ff | xxd -r -p; cat results/deflate.bin; echo e6c3956408070000 | xxd -r -p; } > results/fixture.gz
+          gzip -dc results/fixture.gz > results/inflated.txt
+          results/artifact-check inflate results/inflated.txt
           "$N" build mobile/android_build_test.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/android-build-test
           rc=0
           results/android-build-test || rc=$?
           test "$rc" = 42
           results/android-build-test apk | xxd -r -p > results/nirmal-built.apk
           echo "1722c290dc7b7454e120197184bc1a211b4d6caf7f1a1a639a0dd3e2f7954afc  results/nirmal-built.apk" | sha256sum -c -
-          python3 -B - <<'PYEOF'
-          import hashlib, zipfile
-          with zipfile.ZipFile("results/nirmal-built.apk") as zf:
-              info = zf.getinfo("AndroidManifest.xml")
-              assert info.compress_type == zipfile.ZIP_DEFLATED, info
-              assert info.compress_size < info.file_size, info
-              manifest = zf.read("AndroidManifest.xml")
-          # Golden manifest bytes (1524 B) pinned by sha256;
-          # apk_pack.py oracle caller retired.
-          assert len(manifest) == 1524, len(manifest)
-          assert hashlib.sha256(manifest).hexdigest() == \
-              "8411711e0da75ba6683e8b14a27b1aacd500af3a05d80f98b661cd963f957a54"
-          PYEOF
+          unzip -t results/nirmal-built.apk
+          unzip -p results/nirmal-built.apk AndroidManifest.xml > results/manifest.axml
+          results/artifact-check manifest results/manifest.axml results/nirmal-built.apk
+          echo "8411711e0da75ba6683e8b14a27b1aacd500af3a05d80f98b661cd963f957a54  results/manifest.axml" | sha256sum -c -
           # Nirmal verify_apk parity: valid passes, mutated
           # CRC/attr/pool/date fail (Python mutation tests in
           # mutation cases are covered in the Nirmal test).
@@ -359,49 +348,13 @@ jobs:
           grep -Fx 'ARM64_ACTIVITY_OK' results/arm64.out
           echo "::notice title=arm64 stage::grep ok"
           tail -n 1 results/arm64.out | xxd -r -p > results/libnirmal_shell.so
-          python3 -B - <<'PY'
-          try:
-              import struct
-              data = open("results/libnirmal_shell.so", "rb").read()
-              assert data[:4] == b"\x7fELF" and struct.unpack_from("<H", data, 18)[0] == 183
-              phoff = struct.unpack_from("<Q", data, 32)[0]
-              phnum = struct.unpack_from("<H", data, 56)[0]
-              dyn = None
-              for i in range(phnum):
-                  p_type, _flags, p_off, _va, _pa, p_filesz = struct.unpack_from("<IIQQQQ", data, phoff + i * 56)
-                  if p_type == 2:
-                      dyn = (p_off, p_filesz)
-              assert dyn, "no PT_DYNAMIC"
-              tags = {}
-              for off in range(dyn[0], dyn[0] + dyn[1], 16):
-                  tag, val = struct.unpack_from("<qQ", data, off)
-                  tags.setdefault(tag, []).append(val)
-                  if tag == 0:
-                      break
-              strtab = tags[5][0]
-              def dynstr(off):
-                  end = data.index(b"\0", strtab + off)
-                  return data[strtab + off:end].decode()
-              assert [dynstr(o) for o in tags[1]] == ["libandroid.so", "liblog.so", "libnirmal_mobile.so"], tags.get(1)
-              assert dynstr(tags[14][0]) == "libnirmal_shell.so", tags.get(14)
-              assert tags[3][0] == 32856, tags.get(3)
-              assert tags[20][0] == 7 and tags[2][0] == 960
-              jmprel = tags[23][0]
-              symtab = tags[6][0]
-              names = []
-              for i in range(40):
-                  r_off, r_info, _add = struct.unpack_from("<QQq", data, jmprel + i * 24)
-                  assert r_off == 32856 + i * 8, r_off
-                  assert r_info & 0xFFFFFFFF == 1026, r_info
-                  sym = r_info >> 32
-                  st_name = struct.unpack_from("<I", data, symtab + sym * 24)[0]
-                  names.append(dynstr(st_name))
-              assert names == ["ANativeWindow_lock", "ANativeWindow_unlockAndPost", "ANativeWindow_setBuffersGeometry", "__android_log_print", "AInputQueue_attachLooper", "AInputQueue_detachLooper", "ALooper_prepare", "AInputQueue_getEvent", "AInputQueue_preDispatchEvent", "AInputQueue_finishEvent", "AInputEvent_getType", "AMotionEvent_getAction", "ANativeWindow_getWidth", "ANativeWindow_getHeight", "AMotionEvent_getX", "AMotionEvent_getY", "AKeyEvent_getKeyCode", "AKeyEvent_getAction", "ANativeActivity_finish", "nirmal_shell_on_create", "nirmal_shell_lifecycle_to", "nirmal_shell_window_created", "nirmal_shell_window_destroyed", "nirmal_shell_input_created", "nirmal_shell_input_destroyed", "nirmal_shell_frame_valid", "nirmal_shell_frame_posted", "nirmal_shell_motion", "nirmal_shell_key", "nirmal_shell_cleanup_count", "nirmal_hello_taps", "nirmal_hello_bars", "nirmal_hello_color_rgba", "nirmal_mobile_event_count", "nirmal_mobile_lifecycle_state", "nirmal_mobile_queue_capacity", "nirmal_mobile_bounds_valid", "nirmal_hello_rejected_taps", "nirmal_mobile_dropped_count", "nirmal_shell_redraw_needed"], names
-              print("arm64 payload shell .so: DT_NEEDED libandroid+liblog+libnirmal_mobile, SONAME libnirmal_shell.so, 40 PLTGOT/JMPREL jump slots exact")
-          except Exception as exc:
-              print(f"::notice title=arm64 ELF parse fail::{exc!r} tags={tags if 'tags' in dir() else None}")
-              raise
-          PY
+          readelf -d -r -W results/libnirmal_shell.so > results/shell-elf.txt
+          grep -F 'libnirmal_mobile.so' results/shell-elf.txt
+          results/artifact-check elf results/libnirmal_shell.so
+          head -c 63 results/libnirmal_shell.so > results/truncated.so
+          rc=0
+          results/artifact-check elf results/truncated.so || rc=$?
+          test "$rc" = 3
       - name: Verify Android build_driver gate (shell scripts deleted, cont. 3)
         run: |
           set -euo pipefail
