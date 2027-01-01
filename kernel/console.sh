@@ -32,7 +32,7 @@ console_images() {
     shell_status=0
     "$native_kit/nirmal-emitter" kernel/shell_adapter.nirmal \
         kernel/shell_core_extern.nirmal \
-        --driver-strict --single-core --export shell_main=shell_main \
+        --driver-strict --single-core --driver-library \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_request=console_request \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_lines=console_lines \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਸਾਫ਼=pub8553359m563257 \
@@ -63,9 +63,6 @@ console_images() {
     "$native_kit/nirmal-native" "$out/adapter.ll" \
         --emit-object --emitter-runtime > "$out/adapter-nirmal.o" 2>>"$out/status.log" || native_status=$?
     echo "shell adapter native status $native_status" | tee -a "$out/status.log"
-    wc -c "$out/adapter.ll" | tee -a "$out/status.log"
-    grep -c '^define' "$out/adapter.ll" | tee -a "$out/status.log"
-    grep -E 'declare' "$out/adapter.ll" | tee -a "$out/status.log"
     [[ "$native_status" == 0 ]]
     nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
     cat "$out/adapter.symbols" | tee -a "$out/status.log"
