@@ -377,6 +377,15 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_fold_single: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ patch_jump_no_spill: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_fold_value: [ਪੂਰਨ੬੪; 1];
+// LEA synthesis for plain mul by 2/3/5/9 sets no flags, so it is
+// only legal where no overflow trap reads them: the plain binary
+// path sets this, checked/nsw paths clear it and keep IMUL.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ mul_lea_ok: [ਤਰਕ; 1];
+// Signed checked/nsw mul by a constant may fold into imul imm: its
+// OF is exactly the signed-overflow test. Unsigned checked mul may
+// not (overflow reads the MUL high half), so callers set this only
+// for the signed forms before emit_binary_pair.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ mul_imm_ok: [ਤਰਕ; 1];
 // Deferred integer slot traffic (optimizer slice B). A scalar i32/i64
 // result whose value is still in EAX/RAX need not be stored to its
 // slot until something would clobber EAX: eax_pending_offset names
@@ -399,6 +408,15 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_pending_single: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_preserve: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ alias_reg: [ਪੂਰਨ੩੨; 18432];
+// Gep displacement folding: a proof-indented add of a constant to
+// a promoted-local register, single-use into a proven gep, emits
+// no instruction; the gep LEA carries base register + displacement
+// instead. Keyed by result slot with a per-function generation so
+// a stale record can never fire in another function.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gep_disp_base: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gep_disp_value: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gep_disp_gen: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ gep_disp_epoch: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ alias_wide: [ਤਰਕ; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ alias_single: [ਤਰਕ; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ alias_live: [ਪੂਰਨ੩੨; 64];
@@ -438,24 +456,30 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ load_source: [ਪੂਰਨ੩੨; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_branch_labels: [ਪੂਰਨ੩੨; 64];
 // If-conversion (branchless cmove): a two-arm diamond whose arms are
-// short straight-line integer computations storing to the same i32/i64
-// local (or one arm empty, keeping the local's current value) is
-// emitted without a data-dependent branch. The condition is captured
-// with SETCC into R8D (consuming any fused compare flags exactly as
-// the branch would), both arms are computed speculatively -- every
-// arm instruction is trap-free by construction, except explicit
-// guard branches to the shared trap label, whose boolean is recorded
-// here and ANDed with the arm selection after both arms run, so the
-// trap fires exactly when the selected arm's guard would have -- the
-// true value is kept in R9 and CMOVNE selects it over the false
-// value in EAX/RAX before the single store to the target local.
-// Arm temporaries must be dead at the join (whole-function use count
-// equals their occurrences inside the diamond), so no slot merge is
-// needed. Anything outside the bounded grammar keeps the branch.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_target: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_wide: [ਤਰਕ; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_value_at: [ਪੂਰਨ੩੨; 2];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_value_length: [ਪੂਰਨ੩੨; 2];
+// short straight-line integer computations storing to the same one
+// or two i32/i64 locals (an arm may omit a target, keeping that
+// local's current value) is emitted without a data-dependent branch.
+// The condition is captured with SETCC into R8D (consuming any fused
+// compare flags exactly as the branch would), both arms are computed
+// speculatively -- every arm instruction is trap-free by construction,
+// except explicit guard branches to the shared trap label, whose
+// boolean is recorded here and ANDed with the arm selection after
+// both arms run, so the trap fires exactly when the selected arm's
+// guard would have -- the true values are kept in R9 and RSI (neither
+// is written by any arm-grammar lowering, which uses EAX/ECX/EDX and
+// the R10/R11 SSA pool) and CMOVNE selects each over the false value
+// in EAX/RAX before the stores to the target locals. A store inside
+// an arm is only a recorded value: no later arm instruction may load
+// that target, or speculation would read the pre-diamond value where
+// the branched form reads the stored one. Arm temporaries must be
+// dead at the join (whole-function use count equals their occurrences
+// inside the diamond), so no slot merge is needed. Anything outside
+// the bounded grammar keeps the branch.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_target: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_wide: [ਤਰਕ; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_target_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_value_at: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_value_length: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_guard_at: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_guard_length: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_guard_true: [ਤਰਕ; 4];
@@ -578,6 +602,9 @@
     // Branch handlers clear pending_compare_bare themselves right
     // before emitting their fused jump (see emit_branch_condition).
     ਜੇ pending_compare_bare[0] {
+        // Materializing writes EAX, so a deferred result pending
+        // there spills first even inside an EAX-preserving sequence.
+        ਜੇ eax_pending_offset[0] >= 0 { spill_eax_pending(); }
         pending_compare_bare[0] = ਝੂਠ;
         ਰੱਖ bare_slot = pending_compare_slot[0];
         ਰੱਖ bare_code = pending_compare_code[0];
@@ -753,6 +780,20 @@
         emit(2393225, 3); // 89 84 24: mov [rsp+disp32],eax
         emit(ਜਾਂਚਬਦਲੀ(offset), 4);
     }
+}
+
+// Store EDX to a frame slot without touching EAX or the flags, so a
+// deferred result pending in EAX survives a flag materialization.
+ਕੰਮ store_edx_at(offset: ਪੂਰਨ੩੨) {
+    eax_preserve[0] = ਸੱਚ;
+    ਜੇ offset < 128 {
+        emit(2380937, 3); // 89 54 24: mov [rsp+disp8],edx
+        emit(ਜਾਂਚਬਦਲੀ(offset), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(2397321, 3); // 89 94 24: mov [rsp+disp32],edx
+        emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+    }
+    eax_preserve[0] = ਝੂਠ;
 }
 
 ਕੰਮ load_eax(id: ਪੂਰਨ੩੨) {
@@ -950,6 +991,7 @@
 
 // mov ecx,reg for a promoted-local register (0=RBX, 1..4=R12..R15).
 ਕੰਮ emit_ecx_from_reg(reg: ਪੂਰਨ੩੨, wide: ਤਰਕ) {
+    eax_preserve[0] = ਸੱਚ;
     ਜੇ reg == 0 {
         ਜੇ wide { emit(72, 1); } // REX.W
         emit(55689, 2); // mov ecx,ebx
@@ -961,6 +1003,7 @@
         ਰੱਖ modrm: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(225 + (reg - 1) * 8);
         emit(modrm, 1);
     }
+    eax_preserve[0] = ਝੂਠ;
 }
 
 // Load a pair's left operand into ECX. A register alias moves
@@ -1467,7 +1510,13 @@
         ਜੇ eax_pending_offset[0] >= 0 &&
             eax_pending_offset[0] == slot_offset[id] &&
             eax_pending_wide[0] == wide {
-            ਜੇ eax_pending_single[0] { eax_pending_offset[0] = -1; }
+            // Drop the deferred store only when this load is the
+            // value's last use: either the producer proved it, or
+            // this operand temp itself is single-use (a checked
+            // pair's value extract sharing the pair slot offset).
+            ਜੇ eax_pending_single[0] || temp_single_use(operand) {
+                eax_pending_offset[0] = -1;
+            }
             ਵਾਪਸ ਸੱਚ;
         }
         // Register alias of a promoted local: one register move
@@ -2499,13 +2548,22 @@
 // The flags are exactly those of the register-register form, so the
 // checked-arithmetic SETO and the nsw JO trap keep their meaning.
 ਕੰਮ emit_ecx_immediate(operation: ਲਿਖਤ, value: ਪੂਰਨ੬੪, wide: ਤਰਕ) -> ਤਰਕ {
+    // Every form writes only ECX/RCX, so a deferred result pending
+    // in EAX survives (its consumer may be a later instruction).
+    eax_preserve[0] = ਸੱਚ;
+    ਰੱਖ done = emit_ecx_immediate_inner(operation, value, wide);
+    eax_preserve[0] = ਝੂਠ;
+    ਵਾਪਸ done;
+}
+
+ਕੰਮ emit_ecx_immediate_inner(operation: ਲਿਖਤ, value: ਪੂਰਨ੬੪, wide: ਤਰਕ) -> ਤਰਕ {
     ਜੇ wide { emit(72, 1); } // REX.W
     ਜੇ operation == "mul" {
         // LEA synthesis for 2/3/5/9: one instruction, shorter than
-        // IMUL imm and no multiplier latency. Only plain mul folds
-        // to an immediate (checked/nsw mul never reaches here), so
-        // LEA setting no flags is unobservable.
-        ਜੇ value == 2 || value == 3 || value == 5 || value == 9 {
+        // IMUL imm and no multiplier latency. LEA sets no flags, so
+        // it fires only for plain mul (mul_lea_ok); checked/nsw mul
+        // keeps IMUL so the overflow trap reads real flags.
+        ਜੇ mul_lea_ok[0] && (value == 2 || value == 3 || value == 5 || value == 9) {
             ਜੇ wide { emit(72, 1); } // REX.W
             emit(141, 1); // lea ecx,[rcx+rcx*scale]
             ਬਦਲ sib: ਪੂਰਨ੬੪ = 9;
@@ -2661,14 +2719,15 @@
     // overflow test reads the high half of MUL; that caller passes
     // fold=false with operation mul, so mul only folds when fold
     // is on.
-    ਜੇ (fold || operation != "mul") && operand_const(right, wide) &&
+    ਜੇ (fold || operation != "mul" || mul_imm_ok[0]) &&
+        operand_const(right, wide) &&
         const_value[0] >= -2147483648 && const_value[0] <= 2147483647 {
         folded = ਸੱਚ;
         ਰੱਖ got = const_value[0];
         value = got;
     } ਨਹੀਂਤਾਂ ਜੇ (operation == "add" || operation == "and" ||
                   operation == "or" || operation == "xor" ||
-                  (fold && operation == "mul")) &&
+                  ((fold || mul_imm_ok[0]) && operation == "mul")) &&
         operand_const(left, wide) &&
         const_value[0] >= -2147483648 && const_value[0] <= 2147483647 {
         folded = ਸੱਚ;
@@ -2708,6 +2767,40 @@
         ਵਾਪਸ emit_integer(second, wide);
     }
     cmp_direct_reg[0] = ਝੂਠ;
+    // A compare whose left operand is already in EAX (deferred
+    // result or forwarding cache) compares EAX directly: no mov
+    // to ECX and no mov back. EAX still holds the left operand.
+    ਜੇ operation == "cmp" && ਲੰਬਾਈ(variable) >= 3 &&
+        ਬਾਈਟ(variable, 0) == 37 && ਬਾਈਟ(variable, 1) == 116 {
+        ਰੱਖ vid = slot_id(variable, 116);
+        ਬਦਲ vkind = 3;
+        ਜੇ wide { vkind = 8; }
+        ਜੇ vid >= 0 && slot_kind[vid] == vkind &&
+            ((eax_pending_offset[0] >= 0 &&
+              eax_pending_offset[0] == slot_offset[vid] &&
+              eax_pending_wide[0] == wide) ||
+             (eax_cache_offset[0] == slot_offset[vid] &&
+              eax_cache_wide[0] == wide)) {
+            ਜੇ eax_pending_offset[0] >= 0 &&
+                eax_pending_offset[0] == slot_offset[vid] &&
+                eax_pending_single[0] {
+                eax_pending_offset[0] = -1;
+            }
+            eax_preserve[0] = ਸੱਚ;
+            ਜੇ value >= -128 && value <= 127 {
+                ਜੇ wide { emit(16286536, 3); } // cmp rax,imm8
+                ਨਹੀਂਤਾਂ { emit(63619, 2); } // cmp eax,imm8
+                emit(value, 1);
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ wide { emit(15688, 2); } // cmp rax,imm32
+                ਨਹੀਂਤਾਂ { emit(61, 1); } // cmp eax,imm32
+                emit(value, 4);
+            }
+            eax_preserve[0] = ਝੂਠ;
+            imm_applied[0] = ਸੱਚ;
+            ਵਾਪਸ ਸੱਚ;
+        }
+    }
     // A compare of a register-promoted local against a constant
     // compares the callee-saved register directly: no mov to ECX
     // and no mov back to EAX. The flags are identical; EAX is
@@ -2721,6 +2814,7 @@
         ਜੇ vid >= 0 && slot_kind[vid] == vkind &&
             alias_reg[vid] > 0 && alias_wide[vid] == wide {
             ਰੱਖ reg = alias_reg[vid] - 1;
+            eax_preserve[0] = ਸੱਚ;
             ਜੇ reg == 0 {
                 ਜੇ wide { emit(72, 1); } // REX.W
             } ਨਹੀਂਤਾਂ {
@@ -2739,6 +2833,7 @@
                 emit(modrm, 1);
                 emit(value, 4);
             }
+            eax_preserve[0] = ਝੂਠ;
             ਜੇ alias_single[vid] { drop_alias(vid); }
             cmp_direct_reg[0] = ਸੱਚ;
             imm_applied[0] = ਸੱਚ;
@@ -2858,9 +2953,14 @@
 
 ਕੰਮ emit_trap_jump(opcode: ਪੂਰਨ੬੪) -> ਤਰਕ {
     ਜੇ guard_count[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
+    // The taken edge traps and reads nothing; the fallthrough keeps
+    // EAX, so a deferred result pending in EAX survives the jump
+    // without its spill store (the checked-arithmetic JO shape).
+    eax_preserve[0] = ਸੱਚ;
     emit(opcode, 2);
     guard_sites[guard_count[0]] = code_length[0];
     emit(0, 4);
+    eax_preserve[0] = ਝੂਠ;
     guard_count[0] = guard_count[0] + 1;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -4110,8 +4210,11 @@
 }
 
 ਕੰਮ emit_binary_opcode(opcode: ਪੂਰਨ੬੪) {
+    // op ecx,eax reads EAX and writes only ECX.
+    eax_preserve[0] = ਸੱਚ;
     ਜੇ opcode > 65535 { emit(opcode, 3); }
     ਨਹੀਂਤਾਂ { emit(opcode, 2); }
+    eax_preserve[0] = ਝੂਠ;
 }
 
 ਕੰਮ emit_checked_arithmetic(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨, wide: ਤਰਕ,
@@ -4153,9 +4256,15 @@
         checked_sb_reg[0] = -1;
         ਰੱਖ right = ਟੁਕੜਾ(operands, comma + 5,
                            ਲੰਬਾਈ(operands) - comma - 5);
-        ਜੇ !emit_integer(right, wide) || !reserve_slot(result, kind) {
-            ਵਾਪਸ ਝੂਠ;
-        }
+        // A constant right operand folds into the register op
+        // itself (add/sub reg,imm): same flags for the overflow
+        // branch, one instruction instead of mov+add.
+        ਰੱਖ const_right = operand_const(right, wide);
+        ਰੱਖ const_value_saved = const_value[0];
+        ਜੇ const_right && (const_value_saved < -2147483648 ||
+                const_value_saved > 2147483647) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !const_right && !emit_integer(right, wide) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
         slots_used[0] = slots_used[0] + 1;
         ਜੇ sb_left >= 0 { drop_alias(sb_left); }
         spill_aliases_of_reg(sb_reg);
@@ -4166,19 +4275,41 @@
             ਜੇ wide { rex = rex + 8; }
             emit(rex, 1);
         }
-        ਜੇ operation == "add" { emit(1, 1); } // add reg,eax
-        ਨਹੀਂਤਾਂ { emit(41, 1); } // sub reg,eax
-        ਬਦਲ rm: ਪੂਰਨ੬੪ = 195; // ebx
-        ਜੇ sb_reg > 0 { rm = 195 + ਜਾਂਚਬਦਲੀ(sb_reg); }
-        emit(rm, 1);
+        ਜੇ const_right {
+            ਬਦਲ digit: ਪੂਰਨ੬੪ = 0;
+            ਜੇ operation == "sub" { digit = 5; }
+            ਬਦਲ rm_imm: ਪੂਰਨ੬੪ = 3;
+            ਜੇ sb_reg > 0 { rm_imm = 3 + ਜਾਂਚਬਦਲੀ(sb_reg); }
+            ਜੇ const_value_saved >= -128 && const_value_saved <= 127 {
+                emit(131, 1); // add/sub r/m,imm8
+                emit(192 + digit * 8 + rm_imm, 1);
+                emit(const_value_saved, 1);
+            } ਨਹੀਂਤਾਂ {
+                emit(129, 1); // add/sub r/m,imm32
+                emit(192 + digit * 8 + rm_imm, 1);
+                emit(const_value_saved, 4);
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ operation == "add" { emit(1, 1); } // add reg,eax
+            ਨਹੀਂਤਾਂ { emit(41, 1); } // sub reg,eax
+            ਬਦਲ rm: ਪੂਰਨ੬੪ = 195; // ebx
+            ਜੇ sb_reg > 0 { rm = 195 + ਜਾਂਚਬਦਲੀ(sb_reg); }
+            emit(rm, 1);
+        }
         pending_cc[0] = 1; // cc4 0 (overflow) + 1
         pending_slot[0] = result;
         skip_store_temp[0] = sb_extract + 1;
         ਵਾਪਸ ਸੱਚ;
     }
     checked_sb_reg[0] = -1;
+    mul_lea_ok[0] = ਝੂਠ;
+    mul_imm_ok[0] = !unsigned;
+    // fold=false: two constant operands must not compile-time
+    // fold here, or the SETO/SETB/JO below reads stale flags
+    // and a constant overflow (2147483647 + 1) never traps.
+    // Immediate folding still applies and sets real flags.
     ਜੇ !emit_binary_pair(operands, start, 5, wide, operation,
-            !unsigned || operation != "mul") ||
+            ਝੂਠ) ||
         !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
 
     // Store the wrapped value and the i1 overflow flag in adjacent
@@ -4198,7 +4329,8 @@
         ਜੇ wide { emit(72, 1); }
         emit(53893, 2); // test edx,edx / test rdx,rdx
         ਜੇ !(fuse_armed[0] && result == fuse_id[0]) {
-            emit(12621071, 3); // setne al
+            emit(12752143, 3); // setne dl
+            emit(13809167, 3); // movzx edx,dl
         }
     } ਨਹੀਂਤਾਂ {
         ਜੇ !imm_applied[0] {
@@ -4208,8 +4340,13 @@
         // A fused overflow branch reads OF/CF directly (pending_cc
         // below); materializing it in AL first would be dead work.
         ਜੇ !(fuse_armed[0] && result == fuse_id[0]) {
-            ਜੇ unsigned { emit(12620303, 3); } // setb al
-            ਨਹੀਂਤਾਂ { emit(12619791, 3); } // seto al
+            // Materialize into EDX, not EAX: a deferred result
+            // pending in EAX from before this operation survives.
+            eax_preserve[0] = ਸੱਚ;
+            ਜੇ unsigned { emit(12751375, 3); } // setb dl
+            ਨਹੀਂਤਾਂ { emit(12750863, 3); } // seto dl
+            emit(13809167, 3); // movzx edx,dl
+            eax_preserve[0] = ਝੂਠ;
         }
     }
     ਜੇ fuse_armed[0] && result == fuse_id[0] {
@@ -4219,11 +4356,11 @@
         pending_cc[0] = 1; // cc4 0 (overflow) + 1
         pending_slot[0] = result;
     } ਨਹੀਂਤਾਂ {
-        emit(12629519, 3); // movzx eax,al
-        store_eax_at(slot_offset[result] + flag_offset);
+        store_edx_at(slot_offset[result] + flag_offset);
     }
     ਜੇ wide { emit(72, 1); }
     emit(51337, 2); // mov eax,ecx
+    result_single_hint[0] = ਝੂਠ;
     defer_result_store(result, wide);
     ਵਾਪਸ ਸੱਚ;
 }
@@ -4868,9 +5005,15 @@
         // no move through EAX is needed.
         ਬਦਲ index_reg = -1;
         ਬਦਲ index_id = -1;
+        ਬਦਲ index_disp = 0;
         ਜੇ proven && width != 16 && begins(index, "%t") {
             index_id = slot_id(index, 116);
             ਜੇ index_id >= 0 && slot_kind[index_id] == 3 &&
+                gep_disp_gen[index_id] == gep_disp_epoch[0] &&
+                gep_disp_base[index_id] > 0 {
+                index_reg = gep_disp_base[index_id] - 1;
+                index_disp = gep_disp_value[index_id] * width;
+            } ਨਹੀਂਤਾਂ ਜੇ index_id >= 0 && slot_kind[index_id] == 3 &&
                 alias_reg[index_id] > 0 && !alias_wide[index_id] {
                 index_reg = alias_reg[index_id] - 1;
             }
@@ -4888,8 +5031,9 @@
             ਬਦਲ rex: ਪੂਰਨ੬੪ = 72; // REX.W
             ਜੇ index_reg > 0 { rex = rex + 2; } // REX.X for R12-R15
             emit(rex, 1);
-            emit(141, 1); // lea rax,[rdx+index*scale]
-            emit(4, 1);
+            emit(141, 1); // lea rax,[rdx+index*scale(+disp32)]
+            ਜੇ index_disp != 0 { emit(132, 1); }
+            ਨਹੀਂਤਾਂ { emit(4, 1); }
             ਬਦਲ scale: ਪੂਰਨ੬੪ = 0;
             ਜੇ width == 4 { scale = 128; }
             ਨਹੀਂਤਾਂ ਜੇ width == 8 { scale = 192; }
@@ -4898,7 +5042,10 @@
                 sib_index = ਜਾਂਚਬਦਲੀ(index_reg + 3);
             }
             emit(scale + sib_index * 8 + 2, 1);
-            ਜੇ alias_single[index_id] { drop_alias(index_id); }
+            ਜੇ index_disp != 0 { emit(ਜਾਂਚਬਦਲੀ(index_disp), 4); }
+            ਜੇ alias_reg[index_id] > 0 && alias_single[index_id] {
+                drop_alias(index_id);
+            }
         } ਨਹੀਂਤਾਂ ਜੇ width == 16 {
             emit(81838408, 4); // shl rax,4
             emit(13631816, 3); // add rax,rdx
@@ -7245,6 +7392,12 @@
                             emit(196 + ਜਾਂਚਬਦਲੀ(areg - 1), 1);
                         }
                         emit(mask, 4);
+                        // The dividend load temp's only use was
+                        // this test; its alias must not spill at
+                        // the following branch.
+                        ਜੇ alias_single[dividend] {
+                            drop_alias(dividend);
+                        }
                         rem_fused = ਸੱਚ;
                     } ਨਹੀਂਤਾਂ {
                     ਜੇ eax_cache_offset[0] != slot_offset[dividend] ||
@@ -7450,7 +7603,46 @@
             try_storeback_add(name, rhs, ir, result) {
             ਵਾਪਸ ਸੱਚ;
         }
+        // Gep displacement folding (see gep_disp_base): a proven
+        // add of a small constant to a promoted-local register,
+        // single-use into the immediately following proven gep,
+        // needs no instruction at all.
+        ਜੇ signed_proof && proof_indent && operation == "add" &&
+            !wide && temp_single_use(name) && next_at >= 0 {
+            ਰੱਖ operands_at = type_at + 5;
+            ਰੱਖ comma_at = find_byte(rhs, operands_at, 44);
+            ਰੱਖ left_op = ਟੁਕੜਾ(rhs, operands_at,
+                                 comma_at - operands_at);
+            ਰੱਖ right_op = ਟੁਕੜਾ(rhs, comma_at + 1,
+                                  ਲੰਬਾਈ(rhs) - comma_at - 1);
+            ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
+            ਜੇ comma_at > operands_at && begins(left_op, "%t") &&
+                operand_const(right_op, ਝੂਠ) &&
+                const_value[0] >= 1 && const_value[0] <= 4096 &&
+                begins(next_line, "  %") &&
+                text_contains(next_line, "=getelementptr ") &&
+                ਬਾਈਟ(next_line, ਲੰਬਾਈ(next_line) - ਲੰਬਾਈ(name) - 1)
+                    == 32 &&
+                ਟੁਕੜਾ(next_line, ਲੰਬਾਈ(next_line) - ਲੰਬਾਈ(name),
+                       ਲੰਬਾਈ(name)) == name {
+                ਰੱਖ left_id = slot_id(left_op, 116);
+                ਜੇ left_id >= 0 && slot_kind[left_id] == 3 &&
+                    alias_reg[left_id] > 0 && !alias_wide[left_id] &&
+                    reserve_slot(result, 3) {
+                    gep_disp_base[result] = alias_reg[left_id];
+                    gep_disp_value[result] =
+                        ਜਾਂਚਬਦਲੀ(const_value[0]);
+                    gep_disp_gen[result] = gep_disp_epoch[0];
+                    // The load temp's only use was this add; its
+                    // alias must not spill at the loop edge.
+                    ਜੇ alias_single[left_id] { drop_alias(left_id); }
+                    ਵਾਪਸ ਸੱਚ;
+                }
+            }
+        }
         const_fold_single[0] = ਝੂਠ;
+        mul_lea_ok[0] = !signed_proof;
+        mul_imm_ok[0] = signed_proof;
         ਜੇ !wide && !signed_proof && temp_single_use(name) {
             const_fold_single[0] = ਸੱਚ;
         }
@@ -8511,17 +8703,23 @@
             ਵਾਪਸ ਝੂਠ;
         }
         patch_jump_no_spill[0] = ਸੱਚ;
+        // The taken edge traps and reads nothing; the fallthrough
+        // keeps EAX, so a deferred result pending there (the
+        // checked-arithmetic value) needs no spill store.
+        eax_preserve[0] = ਸੱਚ;
         ਜੇ branch_true_jump[0] == 256 {
             emit_patch_jump(256); // guard never traps
         } ਨਹੀਂਤਾਂ {
             ਜੇ guard_count[0] >= 1024 {
                 patch_jump_no_spill[0] = ਝੂਠ;
+                eax_preserve[0] = ਝੂਠ;
                 ਵਾਪਸ ਝੂਠ;
             }
             guard_sites[guard_count[0]] =
                 emit_patch_jump(branch_true_jump[0]);
             guard_count[0] = guard_count[0] + 1;
         }
+        eax_preserve[0] = ਝੂਠ;
         trap_label[0] = yes;
         has_trap_label[0] = ਸੱਚ;
         used_label[no] = ਸੱਚ;
@@ -8718,11 +8916,38 @@
 // aligned header. Measured A/B on the six fixtures: inner-32 plus
 // outer-16 beat both-16, both-32 and inner-64 (array regressed
 // under the wider alignments).
+// Pad with multi-byte NOPs (the recommended 0f 1f forms): an inner
+// loop's sled is executed on every outer iteration, so a sled of
+// single-byte NOPs costs real decode slots there (measured: a
+// 27-byte sled doubled the divmod-B outer loop). At most three
+// instructions cover any pad under 32 bytes.
+ਕੰਮ emit_nop_pad(count: ਪੂਰਨ੩੨) {
+    ਬਦਲ left = count;
+    ਜਦਤੱਕ left >= 11 {
+        emit(145268937221734, 8); // 66 66 66 0f 1f 84 00 00
+        emit(0, 3);
+        left = left - 11;
+    }
+    ਜੇ left == 10 {
+        emit(567456786022, 8); // 66 66 0f 1f 84 00 00 00
+        emit(0, 2);
+    } ਨਹੀਂਤਾਂ ਜੇ left == 9 {
+        emit(2216628070, 8); // 66 0f 1f 84 00 00 00 00
+        emit(0, 1);
+    } ਨਹੀਂਤਾਂ ਜੇ left == 8 { emit(8658703, 8); } // 0f 1f 84 00..
+    ਨਹੀਂਤਾਂ ਜੇ left == 7 { emit(8396559, 7); } // 0f 1f 80 00..
+    ਨਹੀਂਤਾਂ ਜੇ left == 6 { emit(1142886246, 6); } // 66 0f 1f 44 00 00
+    ਨਹੀਂਤਾਂ ਜੇ left == 5 { emit(4464399, 5); } // 0f 1f 44 00 00
+    ਨਹੀਂਤਾਂ ਜੇ left == 4 { emit(4202255, 4); } // 0f 1f 40 00
+    ਨਹੀਂਤਾਂ ਜੇ left == 3 { emit(7951, 3); } // 0f 1f 00
+    ਨਹੀਂਤਾਂ ਜੇ left == 2 { emit(36966, 2); } // 66 90
+    ਨਹੀਂਤਾਂ ਜੇ left == 1 { emit(144, 1); } // nop
+}
 ਕੰਮ emit_loop_align() {
-    ਜਦਤੱਕ code_length[0] & 15 != 0 { emit(144, 1); } // nop
+    emit_nop_pad((32 - (code_length[0] & 31)) & 31);
 }
 ਕੰਮ emit_inner_loop_align() {
-    ਜਦਤੱਕ code_length[0] & 31 != 0 { emit(144, 1); } // nop
+    emit_nop_pad((32 - (code_length[0] & 31)) & 31);
 }
 
 ਕੰਮ emit_loop_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -8770,6 +8995,7 @@
 ਕੰਮ reset_function_state() {
     clear_register_caches();
     local_name_epoch[0] = local_name_epoch[0] + 1;
+    gep_disp_epoch[0] = gep_disp_epoch[0] + 1;
     // The first 40 frame bytes save promoted callee-saved registers.
     slots_used[0] = 10;
     reg_count[0] = 0;
@@ -9387,6 +9613,58 @@
                           kind, def_base) { ਵਾਪਸ kind; }
         ਵਾਪਸ -1;
     }
+    // Checked signed arithmetic: speculatable as the plain wrapping
+    // operation plus a SETO guard boolean; the guard branch to the
+    // shared trap is recorded by the arm scan and made conditional
+    // on the selection, exactly like an icmp guard. The pair def is
+    // recorded with the value kind; its extracts are handled below.
+    ਜੇ begins(rhs, "call { i32,i1 } @llvm.s") ||
+            begins(rhs, "call { i64,i1 } @llvm.s") {
+        ਰੱਖ wide = begins(rhs, "call { i64,i1 } @llvm.s");
+        ਬਦਲ checked_kind = 3;
+        ਜੇ wide { checked_kind = 8; }
+        ਰੱਖ op_at = ਲੰਬਾਈ("call { i32,i1 } @llvm.s");
+        ਰੱਖ checked_op = ਟੁਕੜਾ(rhs, op_at, 3);
+        ਜੇ checked_op != "add" && checked_op != "sub" &&
+            checked_op != "mul" { ਵਾਪਸ -1; }
+        ਬਦਲ signature = ".with.overflow.i32(i32 ";
+        ਜੇ wide { signature = ".with.overflow.i64(i64 "; }
+        ਜੇ ਟੁਕੜਾ(rhs, op_at + 3, ਲੰਬਾਈ(signature)) != signature ||
+            ਬਾਈਟ(rhs, ਲੰਬਾਈ(rhs) - 1) != 41 { ਵਾਪਸ -1; }
+        ਰੱਖ start = op_at + 3 + ਲੰਬਾਈ(signature);
+        ਰੱਖ comma = find_byte(rhs, start, 44);
+        ਜੇ comma >= ਲੰਬਾਈ(rhs) ||
+            (ਟੁਕੜਾ(rhs, comma, 5) != ",i32 " &&
+             ਟੁਕੜਾ(rhs, comma, 5) != ",i64 ") { ਵਾਪਸ -1; }
+        ਜੇ wide && operand_const(ਟੁਕੜਾ(rhs, start, comma - start),
+                                 ਸੱਚ) &&
+            operand_const(ਟੁਕੜਾ(rhs, comma + 5,
+                                 ਲੰਬਾਈ(rhs) - comma - 6), ਸੱਚ) {
+            ਵਾਪਸ -1;
+        }
+        ਜੇ ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, start, comma - start),
+                          checked_kind, def_base) &&
+            ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, comma + 5,
+                                     ਲੰਬਾਈ(rhs) - comma - 6),
+                           checked_kind, def_base) {
+            ਵਾਪਸ checked_kind;
+        }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ begins(rhs, "extractvalue { i32,i1 } ") ||
+            begins(rhs, "extractvalue { i64,i1 } ") {
+        ਰੱਖ wide = begins(rhs, "extractvalue { i64,i1 } ");
+        ਬਦਲ extract_kind = 3;
+        ਜੇ wide { extract_kind = 8; }
+        ਰੱਖ start = ਲੰਬਾਈ("extractvalue { i32,i1 } ");
+        ਰੱਖ comma = find_byte(rhs, start, 44);
+        ਰੱਖ field = ਟੁਕੜਾ(rhs, comma, ਲੰਬਾਈ(rhs) - comma);
+        ਜੇ field != ",0" && field != ",1" { ਵਾਪਸ -1; }
+        ਜੇ !ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, start, comma - start),
+                           extract_kind, def_base) { ਵਾਪਸ -1; }
+        ਜੇ field == ",1" { ਵਾਪਸ 4; }
+        ਵਾਪਸ extract_kind;
+    }
     ਜੇ operation == "shl" || operation == "lshr" || operation == "ashr" {
         ਜੇ kind == 0 { ਵਾਪਸ -1; }
         ਰੱਖ comma = find_byte(rhs, space + 5, 44);
@@ -9406,22 +9684,28 @@
 
 // Scan one arm: speculatable definitions, optional guard branches to
 // the shared trap label (each immediately after its icmp, falling
-// through to the next line), then either a single final store to the
-// shared target local or nothing at all (empty arm). Records the
-// stored value's position, guards and definitions for emission.
+// through to the next line), and one or two stores to the shared
+// target locals (or nothing at all: empty arm). A store may sit
+// mid-arm only when no later definition loads that target, because
+// the recorded value is selected after both arms run. Records the
+// stored values' positions, guards and definitions for emission.
 ਕੰਮ scan_ifc_arm(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, join: ਪੂਰਨ੩੨,
                   arm: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਰੱਖ def_base = ifc_def_count[0];
     ਬਦਲ at = start;
     ਬਦਲ lines = 0;
     ਬਦਲ expected = -1;
-    ਬਦਲ stored = ਝੂਠ;
+    ਬਦਲ stored_count = 0;
+    ਬਦਲ stored_first = -1;
+    ਬਦਲ stored_second = -1;
     ਬਦਲ last_def_at = -1;
     ਬਦਲ last_def_length = 0;
     ਬਦਲ last_def_kind = 0;
     ਬਦਲ prev_def = -1;
-    ifc_value_at[arm] = -1;
-    ifc_value_length[arm] = 0;
+    ifc_value_at[arm * 2] = -1;
+    ifc_value_length[arm * 2] = 0;
+    ifc_value_at[arm * 2 + 1] = -1;
+    ifc_value_length[arm * 2 + 1] = 0;
     ਜਦਤੱਕ at < limit {
         ਰੱਖ end = find_byte(ir, at, 10);
         ਜੇ end >= limit { ਵਾਪਸ ਝੂਠ; }
@@ -9455,21 +9739,16 @@
             begins(line, "store i64 ") {
             ਰੱਖ wide = begins(line, "store i64 ");
             ਰੱਖ comma = find_byte(line, 10, 44);
-            ਜੇ stored || ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
-            // The store must be the last computation in the arm, so
-            // speculative evaluation cannot observe its own result.
-            ਰੱਖ next_end = find_byte(ir, end + 1, 10);
-            ਰੱਖ next = ਟੁਕੜਾ(ir, end + 1, next_end - end - 1);
-            ਜੇ next_end + 1 != limit || !begins(next, "br label ") ||
-                slot_id(ਟੁਕੜਾ(next, 9, ਲੰਬਾਈ(next) - 9), 76) != join {
-                ਵਾਪਸ ਝੂਠ;
-            }
+            ਜੇ stored_count >= 2 ||
+                ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
             ਰੱਖ dest = ਟੁਕੜਾ(line, comma + 5, ਲੰਬਾਈ(line) - comma - 5);
             ਜੇ !begins(dest, "%v") { ਵਾਪਸ ਝੂਠ; }
             ਰੱਖ id = slot_id(dest, 118);
             ਬਦਲ kind = 3;
             ਜੇ wide { kind = 8; }
-            ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ id < 0 || id == stored_first || id == stored_second {
+                ਵਾਪਸ ਝੂਠ;
+            }
             ਜੇ wide && slot_kind[id] != 6 && slot_kind[id] != 7 {
                 ਵਾਪਸ ਝੂਠ;
             }
@@ -9478,15 +9757,31 @@
             }
             ਜੇ !ifc_operand_ok(ir, ਟੁਕੜਾ(line, 10, comma - 10), kind,
                                def_base) { ਵਾਪਸ ਝੂਠ; }
-            ਜੇ ifc_target[0] < 0 {
-                ifc_target[0] = id;
-                ifc_wide[0] = wide;
-            } ਨਹੀਂਤਾਂ ਜੇ ifc_target[0] != id || ifc_wide[0] != wide {
-                ਵਾਪਸ ਝੂਠ;
+            // Map the store to its target slot: the first arm
+            // establishes the target order, the second arm's stores
+            // must name targets from that set.
+            ਬਦਲ target = -1;
+            ਬਦਲ slot = 0;
+            ਜਦਤੱਕ slot < ifc_target_count[0] {
+                ਜੇ ifc_target[slot] == id && ifc_wide[slot] == wide {
+                    target = slot;
+                }
+                slot = slot + 1;
             }
-            stored = ਸੱਚ;
-            ifc_value_at[arm] = at + 10;
-            ifc_value_length[arm] = comma - 10;
+            ਜੇ target < 0 {
+                // Either arm may establish a target; the other arm
+                // omitting it keeps the local's current value.
+                ਜੇ ifc_target_count[0] >= 2 { ਵਾਪਸ ਝੂਠ; }
+                target = ifc_target_count[0];
+                ifc_target[target] = id;
+                ifc_wide[target] = wide;
+                ifc_target_count[0] = target + 1;
+            }
+            ਜੇ stored_count == 0 { stored_first = id; }
+            ਨਹੀਂਤਾਂ { stored_second = id; }
+            stored_count = stored_count + 1;
+            ifc_value_at[arm * 2 + target] = at + 10;
+            ifc_value_length[arm * 2 + target] = comma - 10;
             last_def_at = -1;
         } ਨਹੀਂਤਾਂ ਜੇ begins(line, "br i1 ") {
             ਰੱਖ first = find_byte(line, 6, 44);
@@ -9537,9 +9832,21 @@
                 ਵਾਪਸ ਝੂਠ;
             }
             ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
-            ਰੱਖ kind = ifc_rhs_kind(ir, ਟੁਕੜਾ(line, equal + 1,
-                                              ਲੰਬਾਈ(line) - equal - 1),
-                                    def_base);
+            ਰੱਖ rhs_text = ਟੁਕੜਾ(line, equal + 1,
+                                  ਲੰਬਾਈ(line) - equal - 1);
+            // No load of a target already stored in this arm: the
+            // store is deferred to the selection, so such a load
+            // would read the pre-diamond value.
+            ਜੇ stored_count > 0 &&
+                (begins(rhs_text, "load i32,ptr %v") ||
+                 begins(rhs_text, "load i64,ptr %v")) {
+                ਰੱਖ loaded = slot_id(ਟੁਕੜਾ(rhs_text, 13,
+                                           ਲੰਬਾਈ(rhs_text) - 13), 118);
+                ਜੇ loaded == stored_first || loaded == stored_second {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+            }
+            ਰੱਖ kind = ifc_rhs_kind(ir, rhs_text, def_base);
             ਜੇ kind < 0 || ifc_def_count[0] >= 32 ||
                 ifc_def_count[0] - def_base >= 16 { ਵਾਪਸ ਝੂਠ; }
             ਰੱਖ id = slot_id(name, 116);
@@ -9564,13 +9871,96 @@
         at = end + 1;
     }
     ਜੇ expected >= 0 { ਵਾਪਸ ਝੂਠ; }
-    // An arm either stores once at its end or is completely empty.
-    ਵਾਪਸ stored || lines == 1;
+    // An arm either stores to one or two targets or is empty.
+    ਵਾਪਸ stored_count > 0 || lines == 1;
 }
 
-// Emit one scanned arm's definitions (labels, guard branches and the
-// final store are skipped) and leave its value in EAX/RAX. An empty
-// arm's value is the target local's current value.
+// Emit a checked signed add/sub/mul inside an if-converted arm as
+// the plain wrapping operation plus a SETO guard boolean in the
+// pair's flag slot. The arm scan recorded the guard branch; the
+// trap fires after both arms only when this arm is selected, so
+// speculation never traps. Extracts then alias the pair slots
+// exactly as in the branched form.
+ਕੰਮ emit_ifc_checked(line: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ equal = find_byte(line, 0, 61);
+    ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
+    ਰੱਖ rhs = ਟੁਕੜਾ(line, equal + 1, ਲੰਬਾਈ(line) - equal - 1);
+    ਰੱਖ wide = begins(rhs, "call { i64,i1 } @llvm.s");
+    ਰੱਖ op_at = ਲੰਬਾਈ("call { i32,i1 } @llvm.s");
+    ਰੱਖ operation = ਟੁਕੜਾ(rhs, op_at, 3);
+    ਬਦਲ signature = ".with.overflow.i32(i32 ";
+    ਬਦਲ kind = 5;
+    ਬਦਲ flag_offset = 4;
+    ਜੇ wide {
+        signature = ".with.overflow.i64(i64 ";
+        kind = 9;
+        flag_offset = 8;
+    }
+    ਰੱਖ start = op_at + 3 + ਲੰਬਾਈ(signature);
+    ਰੱਖ operands = ਟੁਕੜਾ(rhs, 0, ਲੰਬਾਈ(rhs) - 1);
+    ਰੱਖ comma = find_byte(operands, start, 44);
+    ਰੱਖ left = ਟੁਕੜਾ(operands, start, comma - start);
+    ਰੱਖ right = ਟੁਕੜਾ(operands, comma + 5,
+                       ਲੰਬਾਈ(operands) - comma - 5);
+    ਰੱਖ result = slot_id(name, 116);
+    ਜੇ result < 0 || slot_defined[result] { ਵਾਪਸ ਝੂਠ; }
+    materialize_pending();
+    // Two constants fold at compile time and would leave stale
+    // flags for SETO; compute the overflow bit here instead. The
+    // scan declines the wide both-constant form.
+    ਬਦਲ both_const = ਝੂਠ;
+    ਬਦਲ const_flag: ਪੂਰਨ੬੪ = 0;
+    ਜੇ !wide && operand_const(left, ਝੂਠ) {
+        ਰੱਖ left_value = const_value[0];
+        ਜੇ operand_const(right, ਝੂਠ) {
+            ਰੱਖ right_value = const_value[0];
+            ਬਦਲ exact: ਪੂਰਨ੬੪ = 0;
+            ਜੇ operation == "add" { exact = left_value + right_value; }
+            ਨਹੀਂਤਾਂ ਜੇ operation == "sub" {
+                exact = left_value - right_value;
+            } ਨਹੀਂਤਾਂ { exact = left_value * right_value; }
+            ਜੇ exact > 2147483647 || exact < -2147483648 {
+                const_flag = 1;
+            }
+            both_const = ਸੱਚ;
+        }
+    }
+    mul_lea_ok[0] = ਝੂਠ;
+    mul_imm_ok[0] = ਸੱਚ;
+    ਜੇ !emit_binary_pair(operands, start, 5, wide, operation, ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
+    slots_used[0] = slots_used[0] + 1;
+    ਜੇ both_const {
+        emit(184, 1); // mov eax,imm32 (the overflow bit)
+        emit(const_flag, 4);
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ !imm_applied[0] {
+            ਜੇ wide { emit(72, 1); }
+            emit_binary_opcode(binary_opcode(operation));
+        }
+        eax_preserve[0] = ਸੱਚ;
+        emit(12750863, 3); // seto dl
+        emit(13809167, 3); // movzx edx,dl
+        eax_preserve[0] = ਝੂਠ;
+        store_edx_at(slot_offset[result] + flag_offset);
+        ਜੇ wide { emit(72, 1); }
+        emit(51337, 2); // mov eax,ecx
+        result_single_hint[0] = ਸੱਚ;
+        defer_result_store(result, wide);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    store_eax_at(slot_offset[result] + flag_offset);
+    ਜੇ wide { emit(72, 1); }
+    emit(51337, 2); // mov eax,ecx
+    result_single_hint[0] = ਸੱਚ;
+    defer_result_store(result, wide);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Emit one scanned arm's definitions (labels, guard branches and
+// stores are skipped; the recorded values are loaded afterwards).
 ਕੰਮ emit_ifc_arm(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨,
                   arm: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ at = start;
@@ -9591,18 +9981,31 @@
                 }
                 i = i + 1;
             }
-            ਜੇ !instruction(line, ir) { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ eq_at = find_byte(line, 0, 61);
+            ਰੱਖ rhs_at = ਟੁਕੜਾ(line, eq_at + 1, ਲੰਬਾਈ(line) - eq_at - 1);
+            ਜੇ begins(rhs_at, "call { i32,i1 } @llvm.s") ||
+                    begins(rhs_at, "call { i64,i1 } @llvm.s") {
+                ਜੇ !emit_ifc_checked(line) { ਵਾਪਸ ਝੂਠ; }
+            } ਨਹੀਂਤਾਂ ਜੇ !instruction(line, ir) { ਵਾਪਸ ਝੂਠ; }
             ifc_skip_id[0] = -1;
             pending_compare_code[0] = 0;
             pending_compare_bare[0] = ਝੂਠ;
         }
         at = end + 1;
     }
-    ਜੇ ifc_value_at[arm] >= 0 {
-        ਵਾਪਸ emit_integer(ਟੁਕੜਾ(ir, ifc_value_at[arm],
-                                ifc_value_length[arm]), ifc_wide[0]);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Leave one arm's value for one target in EAX/RAX. An arm that omits
+// the target keeps the local's current value.
+ਕੰਮ emit_ifc_value(ir: ਲਿਖਤ, arm: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ slot = arm * 2 + target;
+    ਜੇ ifc_value_at[slot] >= 0 {
+        ਵਾਪਸ emit_integer(ਟੁਕੜਾ(ir, ifc_value_at[slot],
+                                ifc_value_length[slot]),
+                          ifc_wide[target]);
     }
-    load_local(ifc_target[0], ifc_wide[0]);
+    load_local(ifc_target[target], ifc_wide[target]);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -9632,20 +10035,28 @@
         }
     } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; }
     ifc_target[0] = -1;
+    ifc_target[1] = -1;
     ifc_wide[0] = ਝੂਠ;
+    ifc_wide[1] = ਝੂਠ;
+    ifc_target_count[0] = 0;
     ifc_guard_count[0] = 0;
     ifc_def_count[0] = 0;
     ifc_label_count[0] = 0;
     ifc_trap_label[0] = -1;
     ਜੇ !scan_ifc_arm(ir, rhs_at, otherwise, join, 0) { ਵਾਪਸ 0; }
     ਜੇ !scan_ifc_arm(ir, false_at, join_at, join, 1) { ਵਾਪਸ 0; }
-    ਜੇ ifc_target[0] < 0 { ਵਾਪਸ 0; }
-    // An empty arm keeps the target's current value, so it must be
-    // initialized before the diamond.
-    ਜੇ ifc_value_at[0] < 0 || ifc_value_at[1] < 0 {
-        ਬਦਲ init = 2;
-        ਜੇ ifc_wide[0] { init = 7; }
-        ਜੇ slot_kind[ifc_target[0]] != init { ਵਾਪਸ 0; }
+    ਜੇ ifc_target_count[0] == 0 { ਵਾਪਸ 0; }
+    // An arm omitting a target keeps its current value, so that
+    // target must be initialized before the diamond.
+    ਬਦਲ target = 0;
+    ਜਦਤੱਕ target < ifc_target_count[0] {
+        ਜੇ ifc_value_at[target] < 0 ||
+            ifc_value_at[2 + target] < 0 {
+            ਬਦਲ init = 2;
+            ਜੇ ifc_wide[target] { init = 7; }
+            ਜੇ slot_kind[ifc_target[target]] != init { ਵਾਪਸ 0; }
+        }
+        target = target + 1;
     }
     // Arm temporaries must be dead at the join: every occurrence in
     // the function is inside the diamond, so no merge is needed and
@@ -9676,8 +10087,16 @@
     emit(192, 1);
     emit(3233156933, 4); // movzx r8d,r8b
     ਜੇ !emit_ifc_arm(ir, rhs_at, otherwise, 0) { ਵਾਪਸ -1; }
+    // Capture the true values in R9 (target 0) and RSI (target 1);
+    // no arm-grammar lowering writes either register.
+    ਜੇ !emit_ifc_value(ir, 0, 0) { ਵਾਪਸ -1; }
     ਜੇ ifc_wide[0] { emit(12683593, 3); } // mov r9,rax
     ਨਹੀਂਤਾਂ { emit(12683585, 3); } // mov r9d,eax
+    ਜੇ ifc_target_count[0] > 1 {
+        ਜੇ !emit_ifc_value(ir, 0, 1) { ਵਾਪਸ -1; }
+        ਜੇ ifc_wide[1] { emit(13011272, 3); } // mov rsi,rax
+        ਨਹੀਂਤਾਂ { emit(50825, 2); } // mov esi,eax
+    }
     ਜੇ !emit_ifc_arm(ir, false_at, join_at, 1) { ਵਾਪਸ -1; }
     // Deferred guard traps: fire only when the guard's arm is the
     // selected one, before the store, exactly as the branched form.
@@ -9698,12 +10117,19 @@
         }
         guard = guard + 1;
     }
-    emit(12617029, 3); // test r8d,r8d
-    ਜੇ ifc_wide[0] { emit(3242528585, 4); } // cmovne rax,r9
-    ਨਹੀਂਤਾਂ { emit(3242528577, 4); } // cmovne eax,r9d
     // Arm temporaries are proven dead at the join (scan above), so
-    // a register alias of one needs no spill store before the
-    // target register is rewritten: drop it instead of push/pop.
+    // a register alias of one needs no spill store before a target
+    // register is rewritten: drop it instead of push/pop. The false
+    // values are loaded before any target store, so a false value
+    // that is the target's current value (omitted store) or an alias
+    // of a target register still reads the pre-diamond value; the
+    // second false value is parked in RDI across the first store.
+    ਜੇ ifc_target_count[0] > 1 {
+        ਜੇ !emit_ifc_value(ir, 1, 1) { ਵਾਪਸ -1; }
+        ਜੇ ifc_wide[1] { emit(13076808, 3); } // mov rdi,rax
+        ਨਹੀਂਤਾਂ { emit(51081, 2); } // mov edi,eax
+    }
+    ਜੇ !emit_ifc_value(ir, 1, 0) { ਵਾਪਸ -1; }
     ਬਦਲ dead = 0;
     ਜਦਤੱਕ dead < ifc_def_count[0] {
         ਰੱਖ dead_id = slot_id(ਟੁਕੜਾ(ir, ifc_def_at[dead],
@@ -9713,10 +10139,24 @@
         }
         dead = dead + 1;
     }
+    emit(12617029, 3); // test r8d,r8d
+    ਜੇ ifc_wide[0] { emit(3242528585, 4); } // cmovne rax,r9
+    ਨਹੀਂਤਾਂ { emit(3242528577, 4); } // cmovne eax,r9d
     store_local(ifc_target[0], ifc_wide[0]);
     ਬਦਲ init = 2;
     ਜੇ ifc_wide[0] { init = 7; }
     slot_kind[ifc_target[0]] = init;
+    ਜੇ ifc_target_count[0] > 1 {
+        ਜੇ ifc_wide[1] { emit(16288072, 3); } // mov rax,rdi
+        ਨਹੀਂਤਾਂ { emit(63625, 2); } // mov eax,edi
+        emit(12617029, 3); // test r8d,r8d
+        ਜੇ ifc_wide[1] { emit(3326414664, 4); } // cmovne rax,rsi
+        ਨਹੀਂਤਾਂ { emit(12993807, 3); } // cmovne eax,esi
+        store_local(ifc_target[1], ifc_wide[1]);
+        ਬਦਲ init_second = 2;
+        ਜੇ ifc_wide[1] { init_second = 7; }
+        slot_kind[ifc_target[1]] = init_second;
+    }
     pending_compare_code[0] = 0;
     pending_compare_bare[0] = ਝੂਠ;
     guard_index_slot[0] = -1;
@@ -9871,6 +10311,424 @@
     ਵਾਪਸ ਝੂਠ;
 }
 
+// ---- SIMD vectorized reduction (SSE2) ----
+// An inner counted loop whose body is exactly four checked i32
+// accumulator adds from consecutive elements of one i32 storage
+// array (acc[g] += array[counter+g], g = 0..3, counter += 4, every
+// index proof-indented by the emitter) is emitted as one SSE2
+// vector loop: the four promoted accumulator registers pack into
+// XMM2 lanes, each iteration loads 16 bytes with MOVDQU, PADDDs
+// them into the accumulator vector, and checks signed overflow in
+// every lane with the sign identity ((acc^result)&(data^result))
+// sign bits, trapping exactly where a scalar checked add would.
+// SSE2 is the x86-64 baseline, so no CPU feature check is needed.
+// The counter and accumulators keep their promoted registers, so
+// the state after the loop is identical to the scalar form; body
+// temporaries are dead at the exit (the exact shape proves it).
+// Anything outside the shape keeps the scalar inner loop.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_at: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_len: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_acc: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_counter: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_bound: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_storage: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_trap: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_label: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_label_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ simd_index: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ simd_line(ir: ਲਿਖਤ, index: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਵਾਪਸ ਟੁਕੜਾ(ir, simd_at[index], simd_len[index]);
+}
+
+ਕੰਮ simd_def_name(line: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਰੱਖ equal = find_byte(line, 0, 61);
+    ਜੇ equal <= 2 { ਵਾਪਸ ""; }
+    ਵਾਪਸ ਟੁਕੜਾ(line, 0, equal);
+}
+
+ਕੰਮ simd_def_rhs(line: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਰੱਖ equal = find_byte(line, 0, 61);
+    ਜੇ equal >= ਲੰਬਾਈ(line) { ਵਾਪਸ ""; }
+    ਵਾਪਸ ਟੁਕੜਾ(line, equal + 1, ਲੰਬਾਈ(line) - equal - 1);
+}
+
+// The local id of a `load i32,ptr %vN` definition, or -1.
+ਕੰਮ simd_load_local(line: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ rhs = simd_def_rhs(line);
+    ਜੇ !begins(rhs, "load i32,ptr %v") { ਵਾਪਸ -1; }
+    ਵਾਪਸ slot_id(ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13), 118);
+}
+
+// Parse `br i1 %cond,label %LY,label %LZ`; returns the condition
+// name length check via simd_branch_yes/no globals in the caller
+// by position: yes at [0], no at [1] of the returned pair encoded
+// as yes * 65536 + no, or -1.
+ਕੰਮ simd_branch_targets(line: ਲਿਖਤ, condition: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !begins(line, "br i1 ") { ਵਾਪਸ -1; }
+    ਰੱਖ first = find_byte(line, 6, 44);
+    ਰੱਖ second = find_byte(line, first + 7, 44);
+    ਜੇ second + 7 >= ਲੰਬਾਈ(line) ||
+        ਟੁਕੜਾ(line, 6, first - 6) != condition ||
+        ਟੁਕੜਾ(line, first, 7) != ",label " ||
+        ਟੁਕੜਾ(line, second, 7) != ",label " { ਵਾਪਸ -1; }
+    ਰੱਖ yes = slot_id(ਟੁਕੜਾ(line, first + 7, second - first - 7), 76);
+    ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7,
+                           ਲੰਬਾਈ(line) - second - 7), 76);
+    ਜੇ yes < 0 || no < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ yes * 65536 + no;
+}
+
+ਕੰਮ scan_simd_header(ir: ਲਿਖਤ, exit_label: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    simd_label_count[0] = 0;
+    simd_trap[0] = -1;
+    simd_storage[0] = -1;
+    // Header: counter load, icmp slt counter,bound, branch, body.
+    ਰੱਖ counter = simd_load_local(simd_line(ir, 0));
+    ਜੇ counter < 0 || slot_kind[counter] != 2 ||
+        slot_register[counter] < 0 { ਵਾਪਸ ਝੂਠ; }
+    simd_counter[0] = counter;
+    ਰੱਖ counter_name = simd_def_name(simd_line(ir, 0));
+    ਰੱਖ cmp_rhs = simd_def_rhs(simd_line(ir, 1));
+    ਰੱਖ cmp_prefix = "icmp slt i32 ";
+    ਜੇ !begins(cmp_rhs, cmp_prefix) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ cmp_rest = ਟੁਕੜਾ(cmp_rhs, ਲੰਬਾਈ(cmp_prefix),
+                         ਲੰਬਾਈ(cmp_rhs) - ਲੰਬਾਈ(cmp_prefix));
+    ਰੱਖ cmp_comma = find_byte(cmp_rest, 0, 44);
+    ਜੇ cmp_comma >= ਲੰਬਾਈ(cmp_rest) ||
+        ਟੁਕੜਾ(cmp_rest, 0, cmp_comma) != counter_name { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ bound_text = ਟੁਕੜਾ(cmp_rest, cmp_comma + 1,
+                           ਲੰਬਾਈ(cmp_rest) - cmp_comma - 1);
+    ਜੇ !parse_integer_constant(bound_text, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ const_value[0] <= 0 || const_value[0] > 2147483647 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    simd_bound[0] = ਜਾਂਚਬਦਲੀ(const_value[0]);
+    ਰੱਖ targets = simd_branch_targets(simd_line(ir, 2),
+                                       simd_def_name(simd_line(ir, 1)));
+    ਜੇ targets < 0 || targets % 65536 != exit_label { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ body_label = targets / 65536;
+    ਜੇ label_definition(simd_line(ir, 3)) != body_label ||
+        used_label[body_label] { ਵਾਪਸ ਝੂਠ; }
+    simd_label[0] = body_label;
+    simd_label_count[0] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ scan_simd_group(ir: ਲਿਖਤ, group: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // Accumulator load.
+    ਰੱਖ acc = simd_load_local(simd_line(ir, simd_index[0]));
+    ਜੇ acc < 0 || acc == simd_counter[0] || slot_kind[acc] != 2 ||
+        slot_register[acc] < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ earlier = 0;
+    ਜਦਤੱਕ earlier < group {
+        ਜੇ simd_acc[earlier] == acc { ਵਾਪਸ ਝੂਠ; }
+        earlier = earlier + 1;
+    }
+    simd_acc[group] = acc;
+    ਰੱਖ acc_name = simd_def_name(simd_line(ir, simd_index[0]));
+    simd_index[0] = simd_index[0] + 1;
+    // Counter load, then the proof-indented index add (g > 0).
+    ਜੇ simd_load_local(simd_line(ir, simd_index[0])) != simd_counter[0] {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ index_name = simd_def_name(simd_line(ir, simd_index[0]));
+    simd_index[0] = simd_index[0] + 1;
+    ਜੇ group > 0 {
+        ਰੱਖ add_line = simd_line(ir, simd_index[0]);
+        ਜੇ !begins(add_line, "  %") { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ add_rhs = simd_def_rhs(ਟੁਕੜਾ(add_line, 2,
+                                         ਲੰਬਾਈ(add_line) - 2));
+        ਰੱਖ add_prefix = "add nsw i32 ";
+        ਜੇ !begins(add_rhs, add_prefix) { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ add_rest = ਟੁਕੜਾ(add_rhs, ਲੰਬਾਈ(add_prefix),
+                             ਲੰਬਾਈ(add_rhs) - ਲੰਬਾਈ(add_prefix));
+        ਰੱਖ add_comma = find_byte(add_rest, 0, 44);
+        ਜੇ add_comma >= ਲੰਬਾਈ(add_rest) ||
+            ਟੁਕੜਾ(add_rest, 0, add_comma) != index_name ||
+            !parse_integer_constant(
+                ਟੁਕੜਾ(add_rest, add_comma + 1,
+                      ਲੰਬਾਈ(add_rest) - add_comma - 1), ਝੂਠ) ||
+            const_value[0] != ਜਾਂਚਬਦਲੀ(group) { ਵਾਪਸ ਝੂਠ; }
+        index_name = simd_def_name(ਟੁਕੜਾ(add_line, 2,
+                                         ਲੰਬਾਈ(add_line) - 2));
+        simd_index[0] = simd_index[0] + 1;
+    }
+    // Proof-indented getelementptr into the storage array.
+    ਰੱਖ gep_line = simd_line(ir, simd_index[0]);
+    ਜੇ !begins(gep_line, "  %") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ gep_rhs = simd_def_rhs(ਟੁਕੜਾ(gep_line, 2,
+                                     ਲੰਬਾਈ(gep_line) - 2));
+    ਰੱਖ gep_prefix = "getelementptr i32,ptr ";
+    ਜੇ !begins(gep_rhs, gep_prefix) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ gep_rest = ਟੁਕੜਾ(gep_rhs, ਲੰਬਾਈ(gep_prefix),
+                         ਲੰਬਾਈ(gep_rhs) - ਲੰਬਾਈ(gep_prefix));
+    ਰੱਖ gep_comma = find_byte(gep_rest, 0, 44);
+    ਜੇ gep_comma >= ਲੰਬਾਈ(gep_rest) ||
+        ਟੁਕੜਾ(gep_rest, gep_comma, 5) != ",i32 " ||
+        ਟੁਕੜਾ(gep_rest, gep_comma + 5,
+              ਲੰਬਾਈ(gep_rest) - gep_comma - 5) != index_name {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ storage = storage_id(ਟੁਕੜਾ(gep_rest, 0, gep_comma), 4);
+    ਜੇ storage < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ simd_storage[0] < 0 { simd_storage[0] = storage; }
+    ਨਹੀਂਤਾਂ ਜੇ simd_storage[0] != storage { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ gep_name = simd_def_name(ਟੁਕੜਾ(gep_line, 2,
+                                       ਲੰਬਾਈ(gep_line) - 2));
+    simd_index[0] = simd_index[0] + 1;
+    // Element load through the gep.
+    ਰੱਖ elem_rhs = simd_def_rhs(simd_line(ir, simd_index[0]));
+    ਜੇ elem_rhs != "load i32,ptr " &&
+        !begins(elem_rhs, "load i32,ptr ") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਟੁਕੜਾ(elem_rhs, 13, ਲੰਬਾਈ(elem_rhs) - 13) != gep_name {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ elem_name = simd_def_name(simd_line(ir, simd_index[0]));
+    simd_index[0] = simd_index[0] + 1;
+    // Checked add of accumulator and element.
+    ਰੱਖ add_rhs2 = simd_def_rhs(simd_line(ir, simd_index[0]));
+    ਰੱਖ sadd_prefix =
+        "call { i32,i1 } @llvm.sadd.with.overflow.i32(i32 ";
+    ਜੇ !begins(add_rhs2, sadd_prefix) ||
+        ਬਾਈਟ(add_rhs2, ਲੰਬਾਈ(add_rhs2) - 1) != 41 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ sadd_rest = ਟੁਕੜਾ(add_rhs2, ਲੰਬਾਈ(sadd_prefix),
+                          ਲੰਬਾਈ(add_rhs2) - ਲੰਬਾਈ(sadd_prefix) - 1);
+    ਰੱਖ sadd_comma = find_byte(sadd_rest, 0, 44);
+    ਜੇ sadd_comma >= ਲੰਬਾਈ(sadd_rest) ||
+        ਟੁਕੜਾ(sadd_rest, 0, sadd_comma) != acc_name ||
+        ਟੁਕੜਾ(sadd_rest, sadd_comma, 5) != ",i32 " ||
+        ਟੁਕੜਾ(sadd_rest, sadd_comma + 5,
+              ਲੰਬਾਈ(sadd_rest) - sadd_comma - 5) != elem_name {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ pair_name = simd_def_name(simd_line(ir, simd_index[0]));
+    simd_index[0] = simd_index[0] + 1;
+    // Overflow extract and guard branch to the shared trap.
+    ਰੱਖ flag_rhs = simd_def_rhs(simd_line(ir, simd_index[0]));
+    ਰੱਖ extract_prefix = "extractvalue { i32,i1 } ";
+    ਜੇ !begins(flag_rhs, extract_prefix) ||
+        ਟੁਕੜਾ(flag_rhs, ਲੰਬਾਈ(extract_prefix),
+              ਲੰਬਾਈ(flag_rhs) - ਲੰਬਾਈ(extract_prefix) - 2) !=
+            pair_name ||
+        ਟੁਕੜਾ(flag_rhs, ਲੰਬਾਈ(flag_rhs) - 2, 2) != ",1" {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ flag_name = simd_def_name(simd_line(ir, simd_index[0]));
+    simd_index[0] = simd_index[0] + 1;
+    ਰੱਖ guard = simd_branch_targets(simd_line(ir, simd_index[0]), flag_name);
+    ਜੇ guard < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ trap = guard / 65536;
+    ਰੱਖ next_label = guard % 65536;
+    ਜੇ simd_trap[0] < 0 { simd_trap[0] = trap; }
+    ਨਹੀਂਤਾਂ ਜੇ simd_trap[0] != trap { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ has_trap_label[0] && trap_label[0] != trap { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ used_label[next_label] { ਵਾਪਸ ਝੂਠ; }
+    simd_index[0] = simd_index[0] + 1;
+    ਜੇ label_definition(simd_line(ir, simd_index[0])) != next_label {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    simd_label[simd_label_count[0]] = next_label;
+    simd_label_count[0] = simd_label_count[0] + 1;
+    simd_index[0] = simd_index[0] + 1;
+    // Value extract and store back to the accumulator.
+    ਰੱਖ value_rhs = simd_def_rhs(simd_line(ir, simd_index[0]));
+    ਜੇ !begins(value_rhs, extract_prefix) ||
+        ਟੁਕੜਾ(value_rhs, ਲੰਬਾਈ(extract_prefix),
+              ਲੰਬਾਈ(value_rhs) - ਲੰਬਾਈ(extract_prefix) - 2) !=
+            pair_name ||
+        ਟੁਕੜਾ(value_rhs, ਲੰਬਾਈ(value_rhs) - 2, 2) != ",0" {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ value_name = simd_def_name(simd_line(ir, simd_index[0]));
+    simd_index[0] = simd_index[0] + 1;
+    ਰੱਖ store_line = simd_line(ir, simd_index[0]);
+    ਜੇ !begins(store_line, "store i32 ") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ store_comma = find_byte(store_line, 10, 44);
+    ਜੇ store_comma >= ਲੰਬਾਈ(store_line) ||
+        ਟੁਕੜਾ(store_line, 10, store_comma - 10) != value_name ||
+        ਟੁਕੜਾ(store_line, store_comma, 5) != ",ptr " ||
+        slot_id(ਟੁਕੜਾ(store_line, store_comma + 5,
+                      ਲੰਬਾਈ(store_line) - store_comma - 5),
+                118) != acc { ਵਾਪਸ ਝੂਠ; }
+    simd_index[0] = simd_index[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ scan_simd_tail(ir: ਲਿਖਤ, header: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // Tail: counter load, proof-indented add 4, store, back edge.
+    ਜੇ simd_load_local(simd_line(ir, simd_index[0])) != simd_counter[0] { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ tail_name = simd_def_name(simd_line(ir, simd_index[0]));
+    simd_index[0] = simd_index[0] + 1;
+    ਰੱਖ step_line = simd_line(ir, simd_index[0]);
+    ਜੇ !begins(step_line, "  %") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ step_rhs = simd_def_rhs(ਟੁਕੜਾ(step_line, 2,
+                                      ਲੰਬਾਈ(step_line) - 2));
+    ਰੱਖ step_prefix = "add nsw i32 ";
+    ਜੇ !begins(step_rhs, step_prefix) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ step_rest = ਟੁਕੜਾ(step_rhs, ਲੰਬਾਈ(step_prefix),
+                          ਲੰਬਾਈ(step_rhs) - ਲੰਬਾਈ(step_prefix));
+    ਰੱਖ step_comma = find_byte(step_rest, 0, 44);
+    ਜੇ step_comma >= ਲੰਬਾਈ(step_rest) ||
+        ਟੁਕੜਾ(step_rest, 0, step_comma) != tail_name ||
+        !parse_integer_constant(
+            ਟੁਕੜਾ(step_rest, step_comma + 1,
+                  ਲੰਬਾਈ(step_rest) - step_comma - 1), ਝੂਠ) ||
+        const_value[0] != 4 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ step_name = simd_def_name(ਟੁਕੜਾ(step_line, 2,
+                                        ਲੰਬਾਈ(step_line) - 2));
+    simd_index[0] = simd_index[0] + 1;
+    ਰੱਖ tail_store = simd_line(ir, simd_index[0]);
+    ਜੇ !begins(tail_store, "store i32 ") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ tail_comma = find_byte(tail_store, 10, 44);
+    ਜੇ tail_comma >= ਲੰਬਾਈ(tail_store) ||
+        ਟੁਕੜਾ(tail_store, 10, tail_comma - 10) != step_name ||
+        ਟੁਕੜਾ(tail_store, tail_comma, 5) != ",ptr " ||
+        slot_id(ਟੁਕੜਾ(tail_store, tail_comma + 5,
+                      ਲੰਬਾਈ(tail_store) - tail_comma - 5),
+                118) != simd_counter[0] { ਵਾਪਸ ਝੂਠ; }
+    simd_index[0] = simd_index[0] + 1;
+    ਰੱਖ back_line = simd_line(ir, simd_index[0]);
+    ਜੇ !begins(back_line, "br label ") ||
+        slot_id(ਟੁਕੜਾ(back_line, 9, ਲੰਬਾਈ(back_line) - 9), 76) !=
+            header { ਵਾਪਸ ਝੂਠ; }
+    // The bound must keep the 16-byte load inside the array: the
+    // proof-indented geps already prove counter+3 in range on every
+    // iteration that reaches the body, and the header compare is
+    // the only entry, so no further bound check is needed.
+    ਜੇ simd_storage[0] < 0 || simd_trap[0] < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+
+ਕੰਮ scan_simd_reduction(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, exit_at: ਪੂਰਨ੩੨,
+                         header: ਪੂਰਨ੩੨, exit_label: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // Collect the loop lines (header condition through back edge).
+    simd_count[0] = 0;
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < exit_at {
+        ਜੇ simd_count[0] >= 64 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਜੇ end >= exit_at { ਵਾਪਸ ਝੂਠ; }
+        simd_at[simd_count[0]] = at;
+        simd_len[simd_count[0]] = end - at;
+        simd_count[0] = simd_count[0] + 1;
+        at = end + 1;
+    }
+    // 4 header lines + 10/11/11/11 group lines + 4 tail lines.
+    ਜੇ simd_count[0] != 51 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !scan_simd_header(ir, exit_label) { ਵਾਪਸ ਝੂਠ; }
+    simd_index[0] = 4;
+    ਬਦਲ group = 0;
+    ਜਦਤੱਕ group < 4 {
+        ਜੇ !scan_simd_group(ir, group) { ਵਾਪਸ ਝੂਠ; }
+        group = group + 1;
+    }
+    ਵਾਪਸ scan_simd_tail(ir, header);
+}
+
+// movd xmm,reg32 (to_xmm) or movd reg32,xmm for a promoted
+// register (0=RBX, 1..4=R12..R15).
+ਕੰਮ emit_movd_xmm_reg(xmm: ਪੂਰਨ੩੨, reg: ਪੂਰਨ੩੨, to_xmm: ਤਰਕ) {
+    emit(102, 1); // 66
+    ਜੇ reg > 0 { emit(65, 1); } // REX.B
+    emit(15, 1);
+    ਜੇ to_xmm { emit(110, 1); } // 6e movd xmm,r/m32
+    ਨਹੀਂਤਾਂ { emit(126, 1); } // 7e movd r/m32,xmm
+    ਬਦਲ rm: ਪੂਰਨ੬੪ = 3;
+    ਜੇ reg > 0 { rm = ਜਾਂਚਬਦਲੀ(reg + 3); }
+    emit(192 + ਜਾਂਚਬਦਲੀ(xmm) * 8 + rm, 1);
+}
+
+ਕੰਮ emit_simd_loop(ir: ਲਿਖਤ, header: ਪੂਰਨ੩੨, exit_end: ਪੂਰਨ੩੨,
+                    exit_label: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    used_label[header] = ਸੱਚ;
+    eax_cache_offset[0] = -1;
+    spill_eax_pending();
+    spill_all_aliases();
+    spill_xmm_pending();
+    ssa_reg_spill();
+    ਜੇ !has_trap_label[0] {
+        trap_label[0] = simd_trap[0];
+        has_trap_label[0] = ਸੱਚ;
+    }
+    // Pack the four accumulator registers into XMM2 lanes.
+    emit_movd_xmm_reg(2, slot_register[simd_acc[0]], ਸੱਚ);
+    emit_movd_xmm_reg(3, slot_register[simd_acc[1]], ਸੱਚ);
+    emit(3546419046, 4); // punpckldq xmm2,xmm3
+    emit_movd_xmm_reg(3, slot_register[simd_acc[2]], ਸੱਚ);
+    emit_movd_xmm_reg(4, slot_register[simd_acc[3]], ਸੱਚ);
+    emit(3697413990, 4); // punpckldq xmm3,xmm4
+    emit(3547074406, 4); // punpcklqdq xmm2,xmm3
+    // Hoist the array base into RDX (untouched by the loop body).
+    emit(1412424, 3); // lea rdx,[rip+disp32]
+    ਜੇ !emit_storage_displacement(storage_offset[simd_storage[0]],
+                                  ਝੂਠ) { ਵਾਪਸ -1; }
+    emit_inner_loop_align();
+    ਰੱਖ header_code = code_length[0];
+    ਰੱਖ counter_reg = slot_register[simd_counter[0]];
+    // cmp counter,bound; jge exit (the header icmp slt, inverted).
+    ਜੇ counter_reg == 0 {
+        emit(64385, 2); // cmp ebx,imm32
+    } ਨਹੀਂਤਾਂ {
+        emit(65, 1); // REX.B
+        emit(129, 1); // cmp r/m,imm32
+        emit(248 + ਜਾਂਚਬਦਲੀ(counter_reg - 1), 1);
+    }
+    emit(ਜਾਂਚਬਦਲੀ(simd_bound[0]), 4);
+    ਰੱਖ skip = emit_patch_jump(141); // jge exit
+    // movdqu xmm3,[rdx+counter*4]
+    emit(243, 1); // f3
+    ਜੇ counter_reg > 0 { emit(66, 1); } // REX.X
+    emit(15, 1);
+    emit(111, 1); // 6f movdqu
+    emit(28, 1); // modrm: xmm3,[sib]
+    ਬਦਲ index_rm: ਪੂਰਨ੬੪ = 3;
+    ਜੇ counter_reg > 0 { index_rm = ਜਾਂਚਬਦਲੀ(counter_reg + 3); }
+    emit(128 + index_rm * 8 + 2, 1); // SIB: scale4,index,rdx
+    emit(3798929254, 4); // movdqa xmm4,xmm2 (old accumulator)
+    emit(3949924198, 4); // movdqa xmm5,xmm3 (data)
+    emit(3556642662, 4); // paddd xmm2,xmm3
+    emit(3807317862, 4); // pxor xmm4,xmm2
+    emit(3941535590, 4); // pxor xmm5,xmm2
+    emit(3856338790, 4); // pand xmm4,xmm5
+    emit(3302428518, 4); // pmovmskb eax,xmm4
+    emit(586406201381, 5); // and eax,0x88888888 (lane sign bits)
+    ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ -1; } // jne trap
+    // counter += 4 (proof-indented nsw: cannot overflow)
+    ਜੇ counter_reg == 0 {
+        emit(50051, 2); // add ebx,imm8
+    } ਨਹੀਂਤਾਂ {
+        emit(65, 1); // REX.B
+        emit(131, 1); // add r/m,imm8
+        emit(192 + ਜਾਂਚਬਦਲੀ(counter_reg - 1) + 4, 1);
+    }
+    emit(4, 1);
+    emit(233, 1); // jmp header
+    ਰੱਖ back_edge = code_length[0];
+    emit(0, 4);
+    patch_displacement(back_edge, header_code);
+    patch_displacement(skip, code_length[0]);
+    // Unpack the accumulator lanes back to their registers.
+    emit_movd_xmm_reg(2, slot_register[simd_acc[0]], ਝੂਠ);
+    emit(7959744358, 5); // pshufd xmm3,xmm2,1
+    emit_movd_xmm_reg(3, slot_register[simd_acc[1]], ਝੂਠ);
+    emit(12254711654, 5); // pshufd xmm3,xmm2,2
+    emit_movd_xmm_reg(3, slot_register[simd_acc[2]], ਝੂਠ);
+    emit(16549678950, 5); // pshufd xmm3,xmm2,3
+    emit_movd_xmm_reg(3, slot_register[simd_acc[3]], ਝੂਠ);
+    ਬਦਲ label = 0;
+    ਜਦਤੱਕ label < simd_label_count[0] {
+        used_label[simd_label[label]] = ਸੱਚ;
+        label = label + 1;
+    }
+    used_label[exit_label] = ਸੱਚ;
+    short_join_label[0] = exit_label;
+    ਜੇ bad_output[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ exit_end + 1;
+}
+
 // Lower a loop inside an active body without overwriting the enclosing
 // loop's pending exit or its snapshot of initialized locals.
 ਕੰਮ emit_inner_loop(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, header: ਪੂਰਨ੩੨,
@@ -9898,6 +10756,12 @@
         loop_state[0] == 2 && exit_label == arm_label[0];
     ਜੇ exit_label < 0 || exit_label == header || (used_label[exit_label] && !tail_nested) ||
         (has_trap_label[0] && exit_label == trap_label[0]) { ਵਾਪਸ -1; }
+    // SIMD vectorized reduction where the exact shape proves it;
+    // a declined scan leaves the scalar inner loop below unchanged.
+    ਜੇ !shared_exit && !tail_nested &&
+        scan_simd_reduction(ir, start, exit_at, header, exit_label) {
+        ਵਾਪਸ emit_simd_loop(ir, header, exit_end, exit_label);
+    }
     used_label[header] = ਸੱਚ;
     eax_cache_offset[0] = -1;
     spill_eax_pending();
