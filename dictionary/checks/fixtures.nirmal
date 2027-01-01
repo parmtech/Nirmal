@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+// Reproducible offline Wikidata fixtures. No network or production data.
+ਮੋਡੀਊਲ ਨਮੂਨੇ;
+ਵਰਤ ਬਾਈਨਰੀ;
+ਵਰਤ ਜੇਸਨਡੋਮ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_digits: [ਪੂਰਨ੩੨; 12];
+ਕੰਮ print_int(v: ਪੂਰਨ੩੨) {
+    ਜੇ v == 0 { ਲਿਖੋ("0"); ਵਾਪਸ; }
+    ਬਦਲ x = v;
+    ਜੇ x < 0 { ਲਿਖੋ("-"); x = 0 - x; }
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ x > 0 {
+        wo_digits[n] = x % 10;
+        n = n + 1;
+        x = x / 10;
+    }
+    ਬਦਲ i = n - 1;
+    ਰੱਖ hex = "0123456789";
+    ਜਦਤੱਕ i >= 0 {
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, wo_digits[i], 1));
+        i = i - 1;
+    }
+}
+
+ਕੰਮ matches(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, token: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(token);
+    ਜੇ i+n > ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਟੁਕੜਾ(s,i,n) == token;
+}
+// Replace all entity, form and sense IDs. Preserve the other golden fields.
+ਕੰਮ clone(s: ਲਿਖਤ, id: ਪੂਰਨ੩੨, rev: ਪੂਰਨ੩੨, bad: ਤਰਕ) {
+    ਬਦਲ i = 0;
+    ਬਦਲ start = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ matches(s,i,"L999999") {
+            ਲਿਖੋ(ਟੁਕੜਾ(s,start,i-start)); ਲਿਖੋ("L"); print_int(id);
+            i = i+7;
+            start = i;
+        } ਨਹੀਂਤਾਂ ਜੇ matches(s,i,"100,") {
+            ਲਿਖੋ(ਟੁਕੜਾ(s,start,i-start)); print_int(rev);
+            i = i+3;
+            start = i;
+        } ਨਹੀਂਤਾਂ ਜੇ id == 3 && matches(s,i,"Q58635") {
+            ਲਿਖੋ(ਟੁਕੜਾ(s,start,i-start)); ਲਿਖੋ("Q1860");
+            i = i+6;
+            start = i;
+        } ਨਹੀਂਤਾਂ ਜੇ bad && matches(s,i,"\"lemmas\": ") {
+            ਲਿਖੋ(ਟੁਕੜਾ(s,start,i-start)); ਲਿਖੋ("\"lemmas\": {}, ");
+            ਜਦਤੱਕ i < ਲੰਬਾਈ(s) && !matches(s,i,"\"lexicalCategory\"") { i = i+1; }
+            start = i;
+        } ਨਹੀਂਤਾਂ { i = i+1; }
+    }
+    ਬਦਲ end = ਲੰਬਾਈ(s);
+    ਜੇ ਬਾਈਟ(s,end-1) == 10 { end = end-1; }
+    ਜੇ end > start { ਲਿਖੋ(ਟੁਕੜਾ(s,start,end-start)); }
+}
+ਕੰਮ bindings(dup: ਤਰਕ) {
+    ਲਿਖੋ("{\"head\": {\"vars\": [\"lexeme\"]}, \"results\": {\"bindings\": [");
+    ਬਦਲ n = 10001;
+    ਜੇ dup { n = 2; }
+    ਜਦਤੱਕ n > 0 {
+        ਲਿਖੋ("{\"lexeme\": {\"type\": \"uri\", \"value\": \"http://www.wikidata.org/entity/L");
+        ਜੇ dup { print_int(10001); } ਨਹੀਂਤਾਂ { print_int(n); }
+        ਲਿਖੋ("\"}}");
+        ਜੇ n > 1 { ਲਿਖੋ(", "); }
+        n = n-1;
+    }
+    ਲਿਖੋ("]}}");
+}
+ਕੰਮ big_file() -> ਪੂਰਨ੩੨ {
+    // A complete period divides every full chunk. Refuse overwrite.
+    ਰੱਖ path = "results/big.bin";
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(path) != 0 { ਵਾਪਸ 3; }
+    ਬਦਲ left = 20000000;
+    ਬਦਲ block = 0;
+    ਜਦਤੱਕ left > 0 {
+        ਜੇ block == 0 || left < block {
+            block = 251*256;
+            ਜੇ left < block { block = left; }
+            ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < block {
+                ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ((i*31+7)%251) < 0 { ਵਾਪਸ 4; }
+                i = i+1;
+            }
+        }
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜਫਾਈਲਬਾਈਨਰੀ(path) != block { ਵਾਪਸ 5; }
+        left = left-block;
+    }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ mode = ਦਲੀਲ(1);
+    ਜੇ mode == "catalog" || mode == "duplicate" {
+        bindings(mode == "duplicate");
+        ਵਾਪਸ 0;
+    }
+    ਜੇ mode == "big" { ਵਾਪਸ big_file(); }
+    ਜੇ mode == "batch" {
+        // Pinned ASCII-escaped entities exercise Unicode escape decoding.
+        ਲਿਖੋ("{\"entities\": {\"L8370\": {\"claims\": {}, \"forms\": [{\"claims\": {}, \"grammaticalFeatures\": [\"Q146786\"], \"id\": \"L8370-F1\", \"representations\": {\"pa\": {\"language\": \"pa\"");
+        ਲਿਖੋ(", \"value\": \"\\u0a2a\\u0a30\\u0a16\\u0a3e\\u0a02\"}}}], \"id\": \"L8370\", \"language\": \"Q58635\", \"lastrevid\": 2300000001, \"lemmas\": {\"pa\": {\"language\": \"pa\", \"value\": \"\\u0");
+        ਲਿਖੋ("a2a\\u0a30\\u0a16\"}, \"pnb\": {\"language\": \"pnb\", \"value\": \"\\u067e\\u0631\\u06a9\\u06be\"}}, \"lexicalCategory\": \"Q1084\", \"senses\": [{\"glosses\": {\"en\": {\"language\": \"en\"");
+        ਲਿਖੋ(", \"value\": \"Synthetic test gloss\"}}, \"id\": \"L8370-S1\"}, {\"glosses\": {}, \"id\": \"L8370-S2\"}], \"type\": \"lexeme\"}, \"L2\": {\"claims\": {}, \"forms\": [{\"claims\": {}, \"gr");
+        ਲਿਖੋ("ammaticalFeatures\": [\"Q146786\"], \"id\": \"L2-F1\", \"representations\": {\"pa\": {\"language\": \"pa\", \"value\": \"\\u0a2a\\u0a30\\u0a16\\u0a3e\\u0a02\"}}}], \"id\": \"L2\", \"languag");
+        ਲਿਖੋ("e\": \"Q58635\", \"lastrevid\": 2300000002, \"lemmas\": {\"pa\": {\"language\": \"pa\", \"value\": \"\\u0a2a\\u0a30\\u0a16\"}, \"pnb\": {\"language\": \"pnb\", \"value\": \"\\u067e\\u0631\\u06");
+        ਲਿਖੋ("a9\\u06be\"}}, \"lexicalCategory\": \"Q1084\", \"senses\": [{\"glosses\": {\"en\": {\"language\": \"en\", \"value\": \"Synthetic test gloss\"}}, \"id\": \"L2-S1\"}, {\"glosses\": {}, \"id");
+        ਲਿਖੋ("\": \"L2-S2\"}], \"type\": \"lexeme\"}, \"L3\": {\"claims\": {}, \"forms\": [{\"claims\": {}, \"grammaticalFeatures\": [\"Q146786\"], \"id\": \"L3-F1\", \"representations\": {\"pa\": {\"la");
+        ਲਿਖੋ("nguage\": \"pa\", \"value\": \"\\u0a2a\\u0a30\\u0a16\\u0a3e\\u0a02\"}}}], \"id\": \"L3\", \"language\": \"Q1860\", \"lastrevid\": 2300000003, \"lemmas\": {\"pa\": {\"language\": \"pa\", \"val");
+        ਲਿਖੋ("ue\": \"\\u0a2a\\u0a30\\u0a16\"}, \"pnb\": {\"language\": \"pnb\", \"value\": \"\\u067e\\u0631\\u06a9\\u06be\"}}, \"lexicalCategory\": \"Q1084\", \"senses\": [{\"glosses\": {\"en\": {\"langua");
+        ਲਿਖੋ("ge\": \"en\", \"value\": \"Synthetic test gloss\"}}, \"id\": \"L3-S1\"}, {\"glosses\": {}, \"id\": \"L3-S2\"}], \"type\": \"lexeme\"}}}");
+        ਵਾਪਸ 0;
+    }
+    ਜੇ mode == "batch-expected" {
+        ਲਿਖੋ("{\"ids\": [\"L8370\", \"L2\", \"L3\"], \"lastrevids\": [2300000001, 2300000002, 2300000003], \"accepted\": 2, \"rejected\": 1, \"response_bytes\": 1714}");
+        ਵਾਪਸ 0;
+    }
+    ਜੇ mode != "dump" && mode != "many" { ਵਾਪਸ 2; }
+    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ("dictionary/golden/entity.json");
+    ਜੇ ਜੇਸਨਡੋਮ::parse(s) < 0 { ਵਾਪਸ 6; }
+    ਲਿਖੋ("[\n");
+    ਜੇ mode == "dump" {
+        clone(s,8370,101,ਝੂਠ); ਲਿਖੋ(",\n");
+        clone(s,2,102,ਸੱਚ); ਲਿਖੋ(",\n");
+        clone(s,3,103,ਝੂਠ);
+    } ਨਹੀਂਤਾਂ {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < 3000 {
+            ਜੇ i > 0 { ਲਿਖੋ(",\n"); }
+            clone(s,1000+i,200+i,ਝੂਠ);
+            i = i+1;
+        }
+    }
+    ਲਿਖੋ("\n]\n");
+    ਵਾਪਸ 0;
+}

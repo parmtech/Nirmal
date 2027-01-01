@@ -115,19 +115,15 @@ jobs:
           echo "::notice title=nirmal fetch-batch::rc=$rc $(cat results/batch.receipt.json)"
           test "$rc" = 0
           results/wd-nirmal decode-batch results/batch.json L8370 L45436 L680110 L740318 L750580 L907713 > results/batch.decode.json
-          python3 - <<'PY'
-          import hashlib, json
-          from pathlib import Path
-          raw=Path("results/batch.json").read_bytes()
-          batch=json.loads(Path("results/batch.receipt.json").read_text())
-          decode=json.loads(Path("results/batch.decode.json").read_text())
-          pilots=["L8370","L45436","L680110","L740318","L750580","L907713"]
-          assert batch["ids"]==pilots and batch["accepted"]+batch["rejected"]==6, batch
-          assert batch["response_bytes"]==len(raw), batch
-          assert batch["response_sha256"]==hashlib.sha256(raw).hexdigest(), batch
-          assert decode["lastrevids"]==batch["lastrevids"], decode
-          print("::notice title=nirmal live batch verified::"+json.dumps(batch,sort_keys=True))
-          PY
+          kit/nirmal-self build dictionary/checks/receipt.nirmal dictionary/json_dom.nirmal --single-core -o results/receipt-check
+          verify_receipt() {
+            local raw="results/$2.json" receipt="results/$2.receipt.json" bytes digest
+            bytes=$(wc -c < "$raw")
+            digest=$(sha256sum "$raw" | cut -d' ' -f1)
+            results/receipt-check "$1" "$receipt" "$bytes" "$digest" "$raw" "$3"
+            echo "::notice title=Nirmal verified $2::$(cat "$receipt")"
+          }
+          verify_receipt batch batch results/batch.decode.json
       - name: Retain batch snapshot
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:

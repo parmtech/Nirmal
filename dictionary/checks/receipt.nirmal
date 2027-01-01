@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+// Manifest checks for the bounded six-entity pilot. sha256sum and wc supply
+// independent measurements of the downloaded file. The DOM resets per parse.
+ਮੋਡੀਊਲ ਰਸੀਦ;
+ਵਰਤ ਜੇਸਨਡੋਮ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ revisions: [ਪੂਰਨ੬੪; 6];
+
+ਕੰਮ pilot(i: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ i == 0 { ਵਾਪਸ "L8370"; }
+    ਜੇ i == 1 { ਵਾਪਸ "L45436"; }
+    ਜੇ i == 2 { ਵਾਪਸ "L680110"; }
+    ਜੇ i == 3 { ਵਾਪਸ "L740318"; }
+    ਜੇ i == 4 { ਵਾਪਸ "L750580"; }
+    ਵਾਪਸ "L907713";
+}
+ਕੰਮ str_eq_pool(node: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(node) != 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(node) != ਲੰਬਾਈ(s) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ a = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(node) + i);
+        ਜੇ a != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ digits(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ start >= end || end - start > 9 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i < end {
+        ਰੱਖ b = ਬਾਈਟ(s,i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -1; }
+        n = n*10 + (b-48);
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਕੰਮ field_int(s: ਲਿਖਤ, root: ਪੂਰਨ੩੨, field: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਜੇਸਨਡੋਮ::int_value(s,ਜੇਸਨਡੋਮ::get(root,field));
+}
+ਕੰਮ check_ids(s: ਲਿਖਤ, root: ਪੂਰਨ੩੨, store: ਤਰਕ) -> ਤਰਕ {
+    ਰੱਖ a = field_int(s,root,"accepted");
+    ਰੱਖ b = field_int(s,root,"rejected");
+    ਜੇ a < 0 || a > 6 || b != 6-a { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ids = ਜੇਸਨਡੋਮ::get(root,"ids");
+    ਰੱਖ revs = ਜੇਸਨਡੋਮ::get(root,"lastrevids");
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(ids) != 5 || ਜੇਸਨਡੋਮ::node_type(revs) != 5 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ id = ਜੇਸਨਡੋਮ::child(ids);
+    ਬਦਲ rev = ਜੇਸਨਡੋਮ::child(revs);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 6 {
+        ਜੇ !str_eq_pool(id,pilot(i)) { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ n = ਜੇਸਨਡੋਮ::int64_value(s,rev);
+        ਜੇ n <= 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ store { revisions[i] = n; }
+        ਨਹੀਂਤਾਂ ਜੇ revisions[i] != n { ਵਾਪਸ ਝੂਠ; }
+        id = ਜੇਸਨਡੋਮ::next(id);
+        rev = ਜੇਸਨਡੋਮ::next(rev);
+        i = i + 1;
+    }
+    ਵਾਪਸ id < 0 && rev < 0;
+}
+ਕੰਮ entity(s: ਲਿਖਤ, entries: ਪੂਰਨ੩੨, id: ਲਿਖਤ, rev: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਰੱਖ obj = ਜੇਸਨਡੋਮ::get(entries,id);
+    ਵਾਪਸ str_eq_pool(ਜੇਸਨਡੋਮ::get(obj,"id"),id) &&
+        ਜੇਸਨਡੋਮ::int64_value(s,ਜੇਸਨਡੋਮ::get(obj,"lastrevid")) == rev;
+}
+ਕੰਮ catalog(lines: ਲਿਖਤ, n: ਪੂਰਨ੩੨, sequential: ਤਰਕ) -> ਤਰਕ {
+    ਰੱਖ size = ਲੰਬਾਈ(lines);
+    ਜੇ size < 20 || ਟੁਕੜਾ(lines,0,8) != "catalog=" { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 8;
+    ਜਦਤੱਕ i < size && ਬਾਈਟ(lines,i) != 32 { i = i+1; }
+    ਜੇ digits(lines,8,i) != n { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ start = i;
+    ਜਦਤੱਕ i < size && ਬਾਈਟ(lines,i) != 10 { i = i+1; }
+    ਰੱਖ flag = ਟੁਕੜਾ(lines,start,i-start);
+    ਜੇ n == 10001 && flag != " capped=true" { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ n != 10001 && flag != " capped=false" { ਵਾਪਸ ਝੂਠ; }
+    i = i+1;
+    ਬਦਲ count = 0;
+    ਬਦਲ prev = 0;
+    ਜਦਤੱਕ i < size {
+        ਜੇ ਬਾਈਟ(lines,i) != 76 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ first = i+1;
+        ਜਦਤੱਕ i < size && ਬਾਈਟ(lines,i) != 10 { i = i+1; }
+        ਰੱਖ id = digits(lines,first,i);
+        count = count + 1;
+        ਜੇ id <= prev || (sequential && id != count) { ਵਾਪਸ ਝੂਠ; }
+        prev = id;
+        i = i+1;
+    }
+    ਵਾਪਸ count == n;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ mode = ਦਲੀਲ(1);
+    ਜੇ mode == "sequence" && ਦਲੀਲਗਿਣਤੀ() == 3 {
+        ਜੇ catalog(ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(2)),10001,ਸੱਚ) { ਵਾਪਸ 0; }
+        ਵਾਪਸ 1;
+    }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 7 { ਵਾਪਸ 2; }
+    ਰੱਖ receipt = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(2));
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(receipt);
+    ਰੱਖ size = digits(ਦਲੀਲ(3),0,ਲੰਬਾਈ(ਦਲੀਲ(3)));
+    ਜੇ root < 0 || size <= 0 || field_int(receipt,root,"response_bytes") != size ||
+        ਲੰਬਾਈ(ਦਲੀਲ(4)) != 64 || !str_eq_pool(ਜੇਸਨਡੋਮ::get(root,"response_sha256"),ਦਲੀਲ(4)) { ਵਾਪਸ 3; }
+    ਜੇ mode == "catalog" {
+        ਰੱਖ n = field_int(receipt,root,"catalog");
+        ਰੱਖ cap = ਜੇਸਨਡੋਮ::node_type(ਜੇਸਨਡੋਮ::get(root,"capped"));
+        ਜੇ field_int(receipt,root,"limit") != 10001 || n <= 1001 || n > 10001 ||
+            (n == 10001 && cap != 2) || (n < 10001 && cap != 1) { ਵਾਪਸ 4; }
+        ਜੇ !catalog(ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(6)),n,ਝੂਠ) { ਵਾਪਸ 5; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ mode == "entity" {
+        ਰੱਖ id = ਦਲੀਲ(6);
+        ਰੱਖ rev = ਜੇਸਨਡੋਮ::int64_value(receipt,ਜੇਸਨਡੋਮ::get(root,"lastrevid"));
+        ਜੇ rev <= 0 || !str_eq_pool(ਜੇਸਨਡੋਮ::get(root,"id"),id) { ਵਾਪਸ 6; }
+        ਰੱਖ raw = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(5));
+        ਰੱਖ entries = ਜੇਸਨਡੋਮ::get(ਜੇਸਨਡੋਮ::parse(raw),"entities");
+        ਜੇ !entity(raw,entries,id,rev) { ਵਾਪਸ 7; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ mode != "batch" || !check_ids(receipt,root,ਸੱਚ) { ਵਾਪਸ 8; }
+    ਰੱਖ decoded = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(6));
+    ਜੇ !check_ids(decoded,ਜੇਸਨਡੋਮ::parse(decoded),ਝੂਠ) { ਵਾਪਸ 9; }
+    ਰੱਖ raw = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(5));
+    ਰੱਖ entries = ਜੇਸਨਡੋਮ::get(ਜੇਸਨਡੋਮ::parse(raw),"entities");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 6 {
+        ਜੇ !entity(raw,entries,pilot(i),revisions[i]) { ਵਾਪਸ 10; }
+        i = i+1;
+    }
+    ਵਾਪਸ 0;
+}

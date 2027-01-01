@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: Apache-2.0
+// Export ordered rows from the independent SQLite engine, including the
+// original schema strings. Queries are fixed and never take caller input.
+ਮੋਡੀਊਲ ਸਟੋਰੇਜ;
+ਵਰਤ ਸ਼ਾ੨੫੬;
+ਵਰਤ ਜੇਸਨਡੋਮ;
+
+ਕੰਮ complete_sql() {
+    ਲਿਖੋ("SELECT json_object(\n");
+    ਲਿਖੋ("'form_review',json((SELECT json_group_array(json_array(normalized,decision,record_json)) FROM (SELECT * FROM form_review ORDER BY rowid)))\n");
+    ਲਿਖੋ(",'forms',json((SELECT json_group_array(json_array(sense_id,ordinal,normalized,surface,script,kind,form_json)) FROM (SELECT * FROM forms ORDER BY rowid)))\n");
+    ਲਿਖੋ(",'metadata',json((SELECT json_group_array(json_array(key,value)) FROM (SELECT * FROM metadata ORDER BY rowid)))\n");
+    ਲਿਖੋ(",'schema',json((SELECT json_group_array(json_array(type,name,tbl_name,sql)) FROM (SELECT * FROM sqlite_master ORDER BY name)))\n");
+    ਲਿਖੋ(",'senses',json((SELECT json_group_array(json_array(id,ordinal,headword,lemma,pos,gloss_en,gloss_pa,source_id,locator,review_status,executable,record_json)) FROM (SELECT * FROM senses ORDER BY rowid)))\n");
+    ਲਿਖੋ(");\n");
+}
+ਕੰਮ stage_sql() {
+    ਲਿਖੋ("SELECT json_object(\n");
+    ਲਿਖੋ("'entries',json((SELECT json_group_array(json_array(id,source_key,locator,line_number,language_code,headword,pos,raw_sha256,json_object('$hex',lower(hex(raw_line))))) FROM (SELECT * FROM entries ORDER BY rowid)))\n");
+    ਲਿਖੋ(",'forms',json((SELECT json_group_array(json_array(entry_id,ordinal,surface,normalized,script,role,tags_json)) FROM (SELECT * FROM forms ORDER BY rowid)))\n");
+    ਲਿਖੋ(",'metadata',json((SELECT json_group_array(json_array(key,value)) FROM (SELECT * FROM metadata ORDER BY rowid)))\n");
+    ਲਿਖੋ(",'senses',json((SELECT json_group_array(json_array(id,entry_id,locator,ordinal,glosses_json,source_sense_json)) FROM (SELECT * FROM senses ORDER BY rowid)))\n");
+    ਲਿਖੋ(",'sources',json((SELECT json_group_array(json_array(id,source_id,edition,payload_sha256,manifest_sha256,json_object('$hex',lower(hex(manifest_raw))),manifest_json)) FROM (SELECT * FROM sources ORDER BY rowid)))\n");
+    ਲਿਖੋ(");\n");
+}
+ਕੰਮ engine_sql() {
+    ਲਿਖੋ("pragma integrity_check;\n");
+    ਲਿਖੋ("select * from metadata order by rowid;\n");
+    ਲਿਖੋ("select count(*), sum(n) from senses;\n");
+    ਲਿਖੋ("select id,n,gloss from senses where rowid=300;\n");
+    ਲਿਖੋ("select gloss is null from senses where rowid=1;\n");
+    ਲਿਖੋ("select count(*) from big;\n");
+    ਲਿਖੋ("select length(id),length(body) from big order by length(id) desc limit 1;\n");
+    ਲਿਖੋ("select substr(body,9991) from big where length(id)=121;\n");
+    ਲਿਖੋ("select name from pragma_index_list('big');\n");
+    ਲਿਖੋ("select rowid from big where id='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';\n");
+    ਲਿਖੋ("explain query plan select rowid from big where id='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';\n");
+}
+
+// Normalize compact SQLite JSON to the golden serializer's comma/colon
+// spacing outside strings only. Hash incrementally, without a second dump.
+ਕੰਮ pin(data: ਲਿਖਤ, size: ਲਿਖਤ, digest: ਲਿਖਤ, spaced: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(size) < 1 || ਲੰਬਾਈ(size) > 8 || ਲੰਬਾਈ(digest) != 64 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(size) {
+        ਰੱਖ b = ਬਾਈਟ(size,i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ ਝੂਠ; }
+        n = n*10 + (b-48);
+        i = i+1;
+    }
+    ਜੇ n == 0 || ਲੰਬਾਈ(data) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਬਦਲ quoted = ਝੂਠ;
+    ਬਦਲ escape = ਝੂਠ;
+    i = 0;
+    ਬਦਲ bytes = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(data) {
+        ਰੱਖ b = ਬਾਈਟ(data,i);
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(b) { ਵਾਪਸ ਝੂਠ; }
+        bytes = bytes+1;
+        ਜੇ spaced {
+            ਜੇ escape { escape = ਝੂਠ; }
+            ਨਹੀਂਤਾਂ ਜੇ quoted && b == 92 { escape = ਸੱਚ; }
+            ਨਹੀਂਤਾਂ ਜੇ b == 34 { quoted = !quoted; }
+            ਨਹੀਂਤਾਂ ਜੇ !quoted && (b == 44 || b == 58) {
+                ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(32) { ਵਾਪਸ ਝੂਠ; }
+                bytes = bytes+1;
+            }
+        }
+        i = i+1;
+    }
+    ਜੇ quoted || bytes != n || !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ ਝੂਠ; }
+    i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਜੇ ਸ਼ਾ੨੫੬::ਸ਼ਾਹੈਕਸਅੰਕ(i) != ਟੁਕੜਾ(digest,i,1) { ਵਾਪਸ ਝੂਠ; }
+        i = i+1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Compare two independently generated JSON documents in a two-element
+// array. Key order does not matter. Strings compare decoded bytes, numbers
+// compare original tokens to preserve large integer precision.
+ਕੰਮ pool_eq(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਜੇਸਨਡੋਮ::pool_byte(a+i) != ਜੇਸਨਡੋਮ::pool_byte(b+i) { ਵਾਪਸ ਝੂਠ; }
+        i = i+1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ corresponding(x: ਪੂਰਨ੩੨, parent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ y = ਜੇਸਨਡੋਮ::child(parent);
+    ਰੱਖ n = ਜੇਸਨਡੋਮ::key_len(x);
+    ਜਦਤੱਕ y >= 0 {
+        ਜੇ n == ਜੇਸਨਡੋਮ::key_len(y) &&
+            pool_eq(ਜੇਸਨਡੋਮ::key_start(x),ਜੇਸਨਡੋਮ::key_start(y),n) { ਵਾਪਸ y; }
+        y = ਜੇਸਨਡੋਮ::next(y);
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ equal(s: ਲਿਖਤ, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ t = ਜੇਸਨਡੋਮ::node_type(a);
+    ਜੇ t < 0 || t != ਜੇਸਨਡੋਮ::node_type(b) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ t < 3 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ t == 3 || t == 4 {
+        ਰੱਖ n = ਜੇਸਨਡੋਮ::str_len(a);
+        ਜੇ n != ਜੇਸਨਡੋਮ::str_len(b) { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ l = ਜੇਸਨਡੋਮ::str_start(a);
+        ਰੱਖ r = ਜੇਸਨਡੋਮ::str_start(b);
+        ਜੇ t == 4 { ਵਾਪਸ pool_eq(l,r,n); }
+        ਵਾਪਸ ਟੁਕੜਾ(s,l,n) == ਟੁਕੜਾ(s,r,n);
+    }
+    ਜੇ ਜੇਸਨਡੋਮ::child_count(a) != ਜੇਸਨਡੋਮ::child_count(b) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ x = ਜੇਸਨਡੋਮ::child(a);
+    ਬਦਲ y = ਜੇਸਨਡੋਮ::child(b);
+    ਜਦਤੱਕ x >= 0 {
+        ਜੇ t == 6 { y = corresponding(x,b); }
+        ਜੇ y < 0 || !equal(s,x,y) { ਵਾਪਸ ਝੂਠ; }
+        x = ਜੇਸਨਡੋਮ::next(x);
+        y = ਜੇਸਨਡੋਮ::next(y);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 { ਵਾਪਸ 2; }
+    ਰੱਖ mode = ਦਲੀਲ(1);
+    ਜੇ mode == "complete" { complete_sql(); ਵਾਪਸ 0; }
+    ਜੇ mode == "stage" { stage_sql(); ਵਾਪਸ 0; }
+    ਜੇ mode == "engine" { engine_sql(); ਵਾਪਸ 0; }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
+    ਰੱਖ data = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(2));
+    ਜੇ mode == "check-engine" {
+        ਰੱਖ prefix = "ok\nversion|0.4\nsenses|279\n300|283950\nਸੈਂਸ|1993|gloss\n1\n121\n121|10000\nabcdefghij\nsqlite_autoindex_big_1\n121\n";
+        ਜੇ ਲੰਬਾਈ(data) <= ਲੰਬਾਈ(prefix) || ਟੁਕੜਾ(data,0,ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ 3; }
+        ਰੱਖ index_name = "sqlite_autoindex_big_1";
+        ਬਦਲ i = ਲੰਬਾਈ(prefix);
+        ਜਦਤੱਕ i + ਲੰਬਾਈ(index_name) <= ਲੰਬਾਈ(data) {
+            ਜੇ ਟੁਕੜਾ(data,i,ਲੰਬਾਈ(index_name)) == index_name { ਵਾਪਸ 0; }
+            i = i+1;
+        }
+        ਵਾਪਸ 4;
+    }
+    ਜੇ mode == "equal" {
+        ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(data);
+        ਜੇ ਜੇਸਨਡੋਮ::node_type(root) != 5 || ਜੇਸਨਡੋਮ::child_count(root) != 2 { ਵਾਪਸ 7; }
+        ਰੱਖ a = ਜੇਸਨਡੋਮ::child(root);
+        ਜੇ !equal(data,a,ਜੇਸਨਡੋਮ::next(a)) { ਵਾਪਸ 8; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ mode == "json" {
+        ਜੇ ਜੇਸਨਡੋਮ::parse(data) < 0 { ਵਾਪਸ 5; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 5 || (mode != "dump" && mode != "pin") { ਵਾਪਸ 2; }
+    ਜੇ !pin(data,ਦਲੀਲ(3),ਦਲੀਲ(4),mode == "dump") { ਵਾਪਸ 6; }
+    ਵਾਪਸ 0;
+}
