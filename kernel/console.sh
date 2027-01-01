@@ -72,6 +72,7 @@ console_images() {
         "$out/adapter-nirmal.o" "$out/adapter.o"
     "$native_kit/nirmal-native" --write-shell-start > "$out/shell-entry.o"
     echo "shell adapter linked symbols ok" | tee -a "$out/status.log"
+    nm -u "$out/adapter.o" "$out/shell-core.o" "${app_io[@]}" | tee -a "$out/status.log"
     "$native_kit/nirmal-link" --guest64 "$out/shell-entry.o" "$out/adapter.o" "$out/shell-core.o" "${app_io[@]}" > "$out/shell-$opt.elf64"
     echo "shell guest linked" | tee -a "$out/status.log"
     "$native_kit/nirmal-link" --guest64 "$out/calc-entry.o" "$out/sum-$opt.o" > "$out/calc-$opt.elf64"
