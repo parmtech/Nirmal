@@ -45,10 +45,10 @@ jobs:
                   raw = Path(f"results/{lid}.json").read_bytes()
                   receipt = json.loads(Path(f"results/{lid}.receipt.json").read_text())
                   entity = json.loads(raw)["entities"][lid]
-                  assert receipt["id"] == lid == entity["id"], receipt
-                  assert receipt["lastrevid"] == entity["lastrevid"], receipt
+                  assert receipt["id"] == lid == entity["id"], (receipt, entity.get("id"), len(raw), raw[:120])
+                  assert receipt["lastrevid"] == entity["lastrevid"], (receipt, entity.get("lastrevid"))
                   assert receipt["response_bytes"] == len(raw), (receipt, len(raw), hashlib.sha256(raw).hexdigest(), raw[:80], raw[-80:])
-                  assert receipt["response_sha256"] == hashlib.sha256(raw).hexdigest(), receipt
+                  assert receipt["response_sha256"] == hashlib.sha256(raw).hexdigest(), (receipt, hashlib.sha256(raw).hexdigest())
                   print("nirmal live fetch ok", lid, receipt["lastrevid"], len(raw))
           except Exception:
               traceback.print_exc()
