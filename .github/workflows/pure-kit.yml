@@ -151,7 +151,11 @@ jobs:
           stage=gen1-cmd9
           "$seed/nirmal-native" "$w/native-link.ll" --emit-object --driver-library > "$w/native-link.o"
           stage=gen1-cmd10
-          "$seed/nirmal-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o"
+          echo "::notice::native.ll bytes=$(wc -c < "$w/native.ll") defines=$(grep -c '^define' "$w/native.ll" || true) globals=$(grep -c '^@' "$w/native.ll" || true) emitter.ll bytes=$(wc -c < "$w/emitter.ll")"
+          status=0
+          "$seed/nirmal-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o" 2> "$w/native.err" || status=$?
+          echo "::notice::seed native native.ll status=$status err=$(tail -c 800 "$w/native.err" | tr '\n' ' ')"
+          test "$status" = 0
           stage=gen1-cmd11
           "$seed/nirmal-link" "$w/native-link-runtime.o" "$w/native-link.o" > "$out/nirmal-link"
           stage=gen1-cmd12
