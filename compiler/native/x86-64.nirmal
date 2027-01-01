@@ -2767,6 +2767,31 @@
     ਵਾਪਸ ਜਾਂਚਬਦਲੀ(reg + 3);
 }
 
+// imul dest,src,imm (dest field 0=EAX, 1=ECX; src is a ModRM
+// r/m field, src_ext for R12-R15). OF is exactly the signed
+// overflow test of the imul dest,dest,imm form, so a mul by a
+// constant from a register alias or the deferred EAX result
+// drops the mov into the destination register. The caller
+// manages eax_preserve: writing EAX must let the emit hook
+// spill a different deferred result first, writing ECX
+// preserves it.
+ਕੰਮ emit_imul_imm(dest: ਪੂਰਨ੬੪, src: ਪੂਰਨ੬੪, src_ext: ਤਰਕ,
+                   value: ਪੂਰਨ੬੪, wide: ਤਰਕ) {
+    ਬਦਲ rex: ਪੂਰਨ੬੪ = 64;
+    ਜੇ wide { rex = rex + 8; }
+    ਜੇ src_ext { rex = rex + 1; } // REX.B
+    ਜੇ rex != 64 { emit(rex, 1); }
+    ਜੇ value >= -128 && value <= 127 {
+        emit(107, 1); // imul dest,src,imm8
+        emit(192 + dest * 8 + src, 1);
+        emit(value, 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(105, 1); // imul dest,src,imm32
+        emit(192 + dest * 8 + src, 1);
+        emit(value, 4);
+    }
+}
+
 // Defer a stack-local load whose only use is the right operand
 // of the icmp on the next line, when that compare will take the
 // direct register-vs-home-slot form: the load itself (and the
@@ -3097,6 +3122,71 @@
             eax_preserve[0] = ਝੂਠ;
             ਜੇ alias_single[vid] { drop_alias(vid); }
             cmp_direct_reg[0] = ਸੱਚ;
+            imm_applied[0] = ਸੱਚ;
+            ਵਾਪਸ ਸੱਚ;
+        }
+    }
+    // A mul by a constant whose variable is a register alias
+    // or the deferred EAX result drops the mov into ECX:
+    // imul ecx,reg/eax,imm, or lea ecx,[src+src*scale] for a
+    // plain 2/3/5/9. OF matches imul ecx,ecx,imm exactly.
+    // Writing ECX preserves a deferred EAX result (dropped
+    // only on a proven last use, as emit_integer does); the
+    // deferred form declines under a bare compare, whose
+    // materialization into EAX would clobber the source.
+    ਜੇ operation == "mul" && ਲੰਬਾਈ(variable) >= 3 &&
+        ਬਾਈਟ(variable, 0) == 37 && ਬਾਈਟ(variable, 1) == 116 {
+        ਰੱਖ vid = slot_id(variable, 116);
+        ਬਦਲ vkind = 3;
+        ਜੇ wide { vkind = 8; }
+        ਬਦਲ src_field: ਪੂਰਨ੬੪ = -1;
+        ਬਦਲ src_ext = ਝੂਠ;
+        ਬਦਲ src_alias = ਝੂਠ;
+        ਜੇ vid >= 0 && slot_kind[vid] == vkind &&
+            alias_reg[vid] > 0 && alias_wide[vid] == wide {
+            ਰੱਖ reg = alias_reg[vid] - 1;
+            src_field = promoted_reg_field(reg);
+            src_ext = reg > 0 && reg < 5;
+            src_alias = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ vid >= 0 && slot_kind[vid] == vkind &&
+            !pending_compare_bare[0] &&
+            eax_pending_offset[0] >= 0 &&
+            eax_pending_offset[0] == slot_offset[vid] &&
+            eax_pending_wide[0] == wide {
+            src_field = 0; // eax, the deferred result itself
+        }
+        ਜੇ src_field >= 0 {
+            eax_preserve[0] = ਸੱਚ;
+            ਜੇ mul_lea_ok[0] && (value == 2 || value == 3 ||
+                    value == 5 || value == 9) {
+                ਬਦਲ scale: ਪੂਰਨ੬੪ = 0;
+                ਜੇ value == 3 { scale = 1; }
+                ਨਹੀਂਤਾਂ ਜੇ value == 5 { scale = 2; }
+                ਨਹੀਂਤਾਂ ਜੇ value == 9 { scale = 3; }
+                ਬਦਲ rex: ਪੂਰਨ੬੪ = 64;
+                ਜੇ wide { rex = rex + 8; }
+                ਜੇ src_ext { rex = rex + 1; } // REX.B
+                ਜੇ rex != 64 { emit(rex, 1); }
+                emit(141, 1); // lea ecx,[src+src*scale]
+                ਜੇ src_field == 5 {
+                    emit(76, 1); // mod01, reg001, rm100, disp8
+                    emit(scale * 64 + src_field * 8 + src_field, 1);
+                    emit(0, 1);
+                } ਨਹੀਂਤਾਂ {
+                    emit(12, 1); // mod00, reg001, rm100
+                    emit(scale * 64 + src_field * 8 + src_field, 1);
+                }
+            } ਨਹੀਂਤਾਂ {
+                emit_imul_imm(1, src_field, src_ext, value, wide);
+            }
+            eax_preserve[0] = ਝੂਠ;
+            ਜੇ src_alias && alias_single[vid] {
+                drop_alias(vid);
+            }
+            ਜੇ !src_alias && (eax_pending_single[0] ||
+                    temp_single_use(variable)) {
+                eax_pending_offset[0] = -1;
+            }
             imm_applied[0] = ਸੱਚ;
             ਵਾਪਸ ਸੱਚ;
         }
@@ -4776,6 +4866,13 @@
         ਜੇ other_reg < 0 && other_disp < 0 { ਵਾਪਸ 0; }
         ਜੇ operation == "mul" && other_reg >= 0 { ਵਾਪਸ 0; }
     }
+    // A checked mul by a constant from a register alias fuses
+    // the mov into imul eax,reg,imm (same OF overflow test).
+    // eax_preserve stays off for it, so the emit hook spills a
+    // different deferred result / materializes a bare compare
+    // before the first byte, exactly as the mov would.
+    ਰੱਖ mul_alias = operation == "mul" && const_other &&
+        !var_eax && var_reg >= 0;
     // Bring the variable into EAX, consuming or spilling the
     // deferred result exactly as emit_integer would.
     ਜੇ var_eax {
@@ -4784,21 +4881,30 @@
         } ਨਹੀਂਤਾਂ {
             spill_eax_pending();
         }
+    } ਨਹੀਂਤਾਂ ਜੇ mul_alias {
+        ਜੇ alias_single[var_id] { drop_alias(var_id); }
     } ਨਹੀਂਤਾਂ {
         emit_reg_move(var_reg, wide, ਝੂਠ);
         ਜੇ alias_single[var_id] { drop_alias(var_id); }
     }
-    eax_preserve[0] = ਸੱਚ;
+    ਜੇ mul_alias { eax_preserve[0] = ਝੂਠ; }
+    ਨਹੀਂਤਾਂ { eax_preserve[0] = ਸੱਚ; }
     ਜੇ const_other {
         ਜੇ operation == "mul" {
-            ਜੇ wide { emit(72, 1); } // REX.W
-            ਜੇ const_value_saved >= -128 &&
-                const_value_saved <= 127 {
-                emit(49259, 2); // imul eax,eax,imm8
-                emit(const_value_saved, 1);
+            ਜੇ mul_alias {
+                emit_imul_imm(0, promoted_reg_field(var_reg),
+                              var_reg > 0 && var_reg < 5,
+                              const_value_saved, wide);
             } ਨਹੀਂਤਾਂ {
-                emit(49257, 2); // imul eax,eax,imm32
-                emit(const_value_saved, 4);
+                ਜੇ wide { emit(72, 1); } // REX.W
+                ਜੇ const_value_saved >= -128 &&
+                    const_value_saved <= 127 {
+                    emit(49259, 2); // imul eax,eax,imm8
+                    emit(const_value_saved, 1);
+                } ਨਹੀਂਤਾਂ {
+                    emit(49257, 2); // imul eax,eax,imm32
+                    emit(const_value_saved, 4);
+                }
             }
         } ਨਹੀਂਤਾਂ ਜੇ const_value_saved >= -128 &&
                 const_value_saved <= 127 {
@@ -4965,12 +5071,23 @@
         }
         ਵਾਪਸ 1;
     }
+    // A mul by a constant from a register alias fuses the mov
+    // into imul eax,reg,imm (the LEA form above already covers
+    // plain 2/3/5/9; this covers the rest and the nsw-proof
+    // form, whose JO reads the same OF). eax_preserve stays
+    // off for it, so the emit hook spills a different deferred
+    // result / materializes a bare compare first, as the mov
+    // would.
+    ਰੱਖ mul_alias = operation == "mul" && !var_eax &&
+        var_reg >= 0;
     ਜੇ var_eax {
         ਜੇ eax_pending_single[0] || temp_single_use(variable) {
             eax_pending_offset[0] = -1;
         } ਨਹੀਂਤਾਂ {
             spill_eax_pending();
         }
+    } ਨਹੀਂਤਾਂ ਜੇ mul_alias {
+        ਜੇ alias_single[var_id] { drop_alias(var_id); }
     } ਨਹੀਂਤਾਂ ਜੇ var_reg >= 0 {
         emit_reg_move(var_reg, wide, ਝੂਠ);
         ਜੇ alias_single[var_id] { drop_alias(var_id); }
@@ -4989,15 +5106,21 @@
             emit(ਜਾਂਚਬਦਲੀ(var_disp), 4);
         }
     }
-    eax_preserve[0] = ਸੱਚ;
+    ਜੇ mul_alias { eax_preserve[0] = ਝੂਠ; }
+    ਨਹੀਂਤਾਂ { eax_preserve[0] = ਸੱਚ; }
     ਜੇ operation == "mul" {
-        ਜੇ wide { emit(72, 1); } // REX.W
-        ਜੇ value >= -128 && value <= 127 {
-            emit(49259, 2); // imul eax,eax,imm8
-            emit(value, 1);
+        ਜੇ mul_alias {
+            emit_imul_imm(0, promoted_reg_field(var_reg),
+                          var_reg > 0 && var_reg < 5, value, wide);
         } ਨਹੀਂਤਾਂ {
-            emit(49257, 2); // imul eax,eax,imm32
-            emit(value, 4);
+            ਜੇ wide { emit(72, 1); } // REX.W
+            ਜੇ value >= -128 && value <= 127 {
+                emit(49259, 2); // imul eax,eax,imm8
+                emit(value, 1);
+            } ਨਹੀਂਤਾਂ {
+                emit(49257, 2); // imul eax,eax,imm32
+                emit(value, 4);
+            }
         }
     } ਨਹੀਂਤਾਂ ਜੇ value >= -128 && value <= 127 {
         ਜੇ wide { emit(72, 1); } // REX.W
