@@ -1732,13 +1732,14 @@
     ਜੇ name == "nirmal_process_run8" { ਵਾਪਸ 37; }
     ਜੇ name == "nirmal_bin_text" { ਵਾਪਸ 38; }
     ਜੇ name == "nirmal_bin_exists" { ਵਾਪਸ 39; }
+    ਜੇ name == "nirmal_bin_chunk" { ਵਾਪਸ 40; }
     ਵਾਪਸ -1;
 }
 
 // Result kind per hosted index (0 i32, 1 i64, 3 void, 5 ptr).
 ਕੰਮ hosted_result(index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ index == 1 || index == 3 || index == 4 || index == 7 ||
-        index == 26 || index == 33 || index == 38 { ਵਾਪਸ 5; }
+        index == 26 || index == 33 || index == 38 || index == 40 { ਵਾਪਸ 5; }
     ਜੇ index == 9 || index == 10 { ਵਾਪਸ 1; }
     ਜੇ index == 27 { ਵਾਪਸ 3; }
     ਵਾਪਸ 0;
@@ -1849,6 +1850,11 @@
     ਜੇ index == 39 {
         ਜੇ position == 0 { ਵਾਪਸ 5; }
         ਜੇ position == 1 { ਵਾਪਸ 0; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 40 {
+        ਜੇ position == 0 || position == 4 { ਵਾਪਸ 5; }
+        ਜੇ position >= 1 && position <= 3 { ਵਾਪਸ 0; }
         ਵਾਪਸ -1;
     }
     ਜੇ index == 37 {
