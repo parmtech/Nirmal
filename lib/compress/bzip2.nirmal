@@ -395,8 +395,7 @@
 ਕੰਮ finish_block(bcrc: ਕੁਦਰਤੀ੬੪, out_start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ got_crc: ਕੁਦਰਤੀ੬੪ = block_crc(out_start, bz_state[1] - out_start);
     ਜੇ (got_crc ^ bcrc) != 0 {
-        bz_state[1] = 0;
-        ਵਾਪਸ -19;
+        ਵਾਪਸ -100 - bz_out[out_start];
     }
     ਰੱਖ combined: ਕੁਦਰਤੀ੬੪ = bz_comb_get(0);
     ਰੱਖ rotated: ਕੁਦਰਤੀ੬੪ = ((combined << 1) | (combined >> 31)) & 4294967295;
