@@ -208,3 +208,48 @@ scripts, remaining C tests. Physical-memory surface
 C-owned; no QEMU SMP proof of the Nirmal lock yet --
 QEMU proof for this slice is pure-kit CI on the exact
 PR head (`kernel/smoke.sh --native-boot` step).
+
+## Slice B continued: backend atomics, physmem, asm encoder
+
+Gate extra tests 27 -> 30 (atomic, physmem, asm_encode).
+Native backend (`compiler/native/x86-64.nirmal`) now
+lowers i32 `atomicrmw` add/sub (lock xadd), xchg, and
+and/or/xor/nand/min/max/umin/umax (lock cmpxchg retry
+loop), variable-operand strong/weak `cmpxchg` under
+every emitter ordering pair, and atomic load/store
+under monotonic/acquire/release/seq_cst (mfence after
+seq_cst store). Operand may be literal or SSA variable;
+address may be module storage, fixed gep, variable gep
+or a raw pointer cell. Differential gate: the five
+atomic corpus fixtures are seed-reject / rebuilt-exit-42
+new-capability transitions, named exactly in
+`pure-kit-ci.sh`; any other one-sided build still fails.
+
+- `kernel/spinlock.nirmal`: guard lock removed; ticket
+  hand-out is lock-free fetch-add relaxed, trylock is
+  variable CAS, unlock is fetch-add release, as C.
+- `kernel/ring.nirmal`: head/tail are i32 atomic cells
+  with C ordering (release tail, acquire load, release
+  head); SPSC synchronisation parity, descriptors plain
+  as in C. Shared-memory placement/QEMU proof still owed.
+- `kernel/physmem.nirmal`: physical range/firmware
+  window/frame/identity-PTE/copy-window decisions for
+  the C drivers, fail closed. Dereference/PTE-write/
+  device touch still C-owned; no driver deleted.
+- `kernel/asm_encode.nirmal`: Nirmal encoder emitting
+  byte-identical `calc.s` (15 B) and `shell.s` (8 B)
+  entry stubs with computed call rel32, golden-proven.
+  Remaining 10 `.s` files (start, window, switch, ap,
+  rings, timer, user, qemu_enforce, qemu_pt_syscall,
+  qemu_wire) not yet encoded; no `.s` deleted until
+  its encoder bytes replace it in the boot image and
+  QEMU boot parity passes.
+
+Foreign kernel files still 75, deleted 0: every group
+above still has a C/asm/shell/Python/ld caller or boot
+role, so the deletion gate (parity + caller search
+clean + QEMU proof) is not met for any file yet.
+Shell (8), Python (4) and linker (3) replacements and
+the C drivers (ap/console/files/guest/memory/migrate/
+process/rings/smp/tasks/volume + fuzz) remain named
+above with their routes; this slice does not claim them.

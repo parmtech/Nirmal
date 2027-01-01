@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+// Physical-memory decision surface for the kernel C
+// drivers (memory.c, console.c ACPI copy, ap.c): which
+// physical ranges may be copied/mapped, frame bounds,
+// identity-map PTE encoding, and the bounded copy window
+// the ACPI/MMIO twins consume. Pure decisions only --
+// dereferencing physical memory, writing a PTE and
+// touching a device still need the boot/CPU surface the
+// C callers own, so no C file is deleted by this module.
+// Fail closed: zero, unaligned, overflowing or reserved
+// ranges are rejected. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਭੌਤਿਕਯਾਦ;
+
+// Reserved first 2 MiB (bootstrap identity map bound in
+// kernel/layout.ld) and 128 MiB frame cap (mmio.h DMA).
+ਜਨਤਕ ਕੰਮ ਰਾਖਵਾਂਅੰਤ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 2097152; }
+ਜਨਤਕ ਕੰਮ ਵੱਧਸੀਮਾ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 134217728; }
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਕਾਰ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 4096; }
+
+// A physical range is copyable only inside
+// [1 MiB, 128 MiB), non-empty, and without overflow.
+// Firmware tables (EBDA / 0xE0000..0xFFFFF) use the
+// separate firmware window below.
+ਜਨਤਕ ਕੰਮ ਸੀਮਾਠੀਕ(ਸ਼ੁਰੂ: ਕੁਦਰਤੀ੬੪, ਲੰਬਾਈ: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸ਼ੁਰੂ < 1048576 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸ਼ੁਰੂ >= 134217728 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਲੰਬਾਈ <= 134217728 - ਸ਼ੁਰੂ;
+}
+
+// Firmware copy window: EBDA segment area and the
+// 0xE0000..0xFFFFF ROM scan area acpi.h walks, bounded
+// to the 1024-byte copy the Nirmal ACPI twin validates.
+ਜਨਤਕ ਕੰਮ ਫਰਮਵੇਅਰਠੀਕ(ਸ਼ੁਰੂ: ਕੁਦਰਤੀ੬੪, ਲੰਬਾਈ: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ == 0 || ਲੰਬਾਈ > 1024 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸ਼ੁਰੂ >= 917504 && ਸ਼ੁਰੂ < 1048576 {
+        ਵਾਪਸ ਲੰਬਾਈ <= 1048576 - ਸ਼ੁਰੂ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Frame index for a page-aligned physical address, or
+// -1 when reserved, unaligned or above the cap. Frame
+// 512 is the first allocatable frame (2 MiB / 4 KiB).
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਨੰਬਰ(ਭੌਤਿਕ: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ (ਭੌਤਿਕ & 4095) != 0 { ਵਾਪਸ -1; }
+    ਜੇ ਭੌਤਿਕ < 2097152 || ਭੌਤਿਕ >= 134217728 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਭੌਤਿਕ >> 12);
+}
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਪਤਾ(ਫਰੇਮ: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ ਫਰੇਮ < 512 || ਫਰੇਮ >= 32768 { ਵਾਪਸ 0; }
+    ਰੱਖ ਵੱਡਾ: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ਫਰੇਮ);
+    ਵਾਪਸ ਵੱਡਾ << 12;
+}
+
+// Identity-map PTE: frame | PRESENT, plus RW only when
+// writable, NX always for data. 0 on any misuse.
+ਜਨਤਕ ਕੰਮ ਪਛਾਣਪੀਟੀਈ(ਭੌਤਿਕ: ਕੁਦਰਤੀ੬੪, ਲਿਖਣਯੋਗ: ਤਰਕ) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ ਫਰੇਮਨੰਬਰ(ਭੌਤਿਕ) < 0 { ਵਾਪਸ 0; }
+    ਬਦਲ ਝੰਡੇ: ਕੁਦਰਤੀ੬੪ = 1;
+    ਜੇ ਲਿਖਣਯੋਗ { ਝੰਡੇ = 3; }
+    ਵਾਪਸ ਭੌਤਿਕ | 9223372036854775808 | ਝੰਡੇ;
+}
+
+// Bounded copy plan: bytes that may be copied from a
+// physical range into a fixed destination window, or
+// -1 fail-closed when the range itself is invalid.
+ਜਨਤਕ ਕੰਮ ਨਕਲਲੰਬਾਈ(ਸ਼ੁਰੂ: ਕੁਦਰਤੀ੬੪, ਮੰਗ: ਕੁਦਰਤੀ੬੪,
+                    ਖਿੜਕੀ: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਖਿੜਕੀ == 0 || ਖਿੜਕੀ > 1048576 { ਵਾਪਸ -1; }
+    ਜੇ !ਸੀਮਾਠੀਕ(ਸ਼ੁਰੂ, 1) && !ਫਰਮਵੇਅਰਠੀਕ(ਸ਼ੁਰੂ, 1) {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ ਲਓ = ਮੰਗ;
+    ਜੇ ਲਓ > ਖਿੜਕੀ { ਲਓ = ਖਿੜਕੀ; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਲਓ);
+}

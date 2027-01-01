@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal x86-64 encoder for the kernel entry stubs:
+// emits the exact machine-code bytes kernel/calc.s and
+// kernel/shell.s assemble to, with the call rel32
+// computed from target/site addresses. Byte-identical
+// proof is kernel/asm_encode_test.nirmal goldens. This
+// is the encoder route for the 12 .s files: each stub
+// moves here with recorded provenance and byte proof
+// before its .s file can be deleted; the remaining 10
+// (start/window/switch/ap/rings/timer/user/qemu_*) are
+// not yet encoded and stay named in KERNEL-100-BOUNDARY.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਅਸੈਂਬਲੀਬਣਾਓ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਾਈਟਾਂ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੰਬਾਈਸੈੱਲ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਰੱਖ z = 0;
+    ਲੰਬਾਈਸੈੱਲ[z] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਲੰਬਾਈ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਲੰਬਾਈਸੈੱਲ[z];
+}
+ਜਨਤਕ ਕੰਮ ਬਾਈਟ(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= ਲੰਬਾਈ() { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਬਾਈਟਾਂ[at];
+}
+ਕੰਮ ਪਾਓ(v: ਪੂਰਨ੩੨) {
+    ਰੱਖ z = 0;
+    ਰੱਖ at = ਲੰਬਾਈਸੈੱਲ[z];
+    ਜੇ at >= 64 { ਵਾਪਸ; }
+    ਬਾਈਟਾਂ[at] = v & 255;
+    ਲੰਬਾਈਸੈੱਲ[z] = at + 1;
+}
+ਕੰਮ ਪਾਓ੩੨(v: ਪੂਰਨ੩੨) {
+    ਪਾਓ(v);
+    ਪਾਓ(v >> 8);
+    ਪਾਓ(v >> 16);
+    ਪਾਓ(v >> 24);
+}
+// call rel32: E8, displacement from end of instruction.
+ਜਨਤਕ ਕੰਮ ਕਾਲ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨) {
+    ਪਾਓ(232);
+    ਪਾਓ੩੨(ਨਿਸ਼ਾਨਾ - (ਸਾਈਟ + ਲੰਬਾਈ() + 4));
+}
+ਜਨਤਕ ਕੰਮ ਸੀਐਲਡੀ() { ਪਾਓ(252); } // cld
+ਜਨਤਕ ਕੰਮ ਯੂਡੀ੨() { ਪਾਓ(15); ਪਾਓ(11); } // ud2
+// kernel/calc.s _start: call nirmal_entry; mov edi,eax;
+// mov eax,3; int 0x80; ud2. ਸਾਈਟ = address of _start.
+ਜਨਤਕ ਕੰਮ ਕੈਲਕਐਂਟਰੀ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨) {
+    ਸਾਫ਼ਕਰੋ();
+    ਕਾਲ(ਸਾਈਟ, ਨਿਸ਼ਾਨਾ);
+    ਪਾਓ(137); ਪਾਓ(199); // mov edi,eax
+    ਪਾਓ(184); ਪਾਓ੩੨(3); // mov eax,3
+    ਪਾਓ(205); ਪਾਓ(128); // int 0x80
+    ਯੂਡੀ੨();
+}
+// kernel/shell.s _start: cld; call shell_main; ud2.
+ਜਨਤਕ ਕੰਮ ਸ਼ੈੱਲਐਂਟਰੀ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨) {
+    ਸਾਫ਼ਕਰੋ();
+    ਸੀਐਲਡੀ();
+    ਕਾਲ(ਸਾਈਟ, ਨਿਸ਼ਾਨਾ);
+    ਯੂਡੀ੨();
+}

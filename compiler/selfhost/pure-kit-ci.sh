@@ -197,6 +197,30 @@ while IFS= read -r src; do
             "$src" --single-core -o "$work/gen-$stem" \
             > "$work/gen-build.log" 2>&1; then gen_ok=1; fi
     if test "$seed_ok" != "$gen_ok"; then
+        # New-capability fixtures: the pinned seed backend has
+        # no atomicrmw/variable-CAS lowering, the rebuilt kit
+        # does. Seed-reject + rebuilt-run-exit-42 is the exact
+        # expected transition for these five files only; any
+        # other one-sided build is still a mismatch.
+        case "$src" in
+        compiler/tests/fixtures/atomic-cas.nirmal|\
+        compiler/tests/fixtures/atomic-minmax.nirmal|\
+        compiler/tests/fixtures/atomic-nand.nirmal|\
+        compiler/tests/fixtures/atomic-rmw.nirmal|\
+        compiler/tests/fixtures/atomic-weak-cas.nirmal)
+            if test "$seed_ok" = 0 && test "$gen_ok" = 1; then
+                set +e
+                env -i PATH="$clean_path" timeout 10 "$work/gen-$stem" \
+                    < /dev/null > "$work/gen.out" 2>&1; gen_rc=$?
+                set -e
+                if test "$gen_rc" = 42; then
+                    both_run=$((both_run + 1))
+                    echo "NEW-CAPABILITY seed-reject gen2-exit42 $src"
+                    continue
+                fi
+            fi
+            ;;
+        esac
         mismatch=$((mismatch + 1))
         echo "MISMATCH build seed=$seed_ok gen2=$gen_ok $src"
         continue

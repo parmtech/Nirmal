@@ -6047,10 +6047,17 @@
         ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
         ਰੱਖ address = ਟੁਕੜਾ(line, comma + 5, length - comma - 5);
         ਰੱਖ tail = find_byte(address, 0, 32);
-        ਜੇ ਟੁਕੜਾ(address, tail, ਲੰਬਾਈ(address) - tail) !=
-            " release,align 4" { ਵਾਪਸ ਝੂਠ; }
-        ਵਾਪਸ emit_integer(ਟੁਕੜਾ(line, 17, comma - 17), ਝੂਠ) &&
-            emit_storage_memory(ਟੁਕੜਾ(address, 0, tail), 4, ਸੱਚ);
+        ਰੱਖ ordering = ਟੁਕੜਾ(address, tail, ਲੰਬਾਈ(address) - tail);
+        ਜੇ ordering != " release,align 4" &&
+            ordering != " monotonic,align 4" &&
+            ordering != " seq_cst,align 4" { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit_integer(ਟੁਕੜਾ(line, 17, comma - 17), ਝੂਠ) ||
+            !emit_storage_memory(ਟੁਕੜਾ(address, 0, tail), 4, ਸੱਚ) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        // x86 stores are release; seq_cst needs the fence after.
+        ਜੇ ordering == " seq_cst,align 4" { emit(15773199, 3); } // mfence
+        ਵਾਪਸ ਸੱਚ;
     }
     ਜੇ begins(line, "store i32 ") || begins(line, "store i64 ") {
         ਰੱਖ wide = begins(line, "store i64 ");
@@ -6993,8 +7000,10 @@
     ਜੇ begins(rhs, "load atomic i32,ptr ") {
         ਰੱਖ address = ਟੁਕੜਾ(rhs, 20, ਲੰਬਾਈ(rhs) - 20);
         ਰੱਖ tail = find_byte(address, 0, 32);
-        ਜੇ ਟੁਕੜਾ(address, tail, ਲੰਬਾਈ(address) - tail) !=
-            " acquire,align 4" ||
+        ਰੱਖ ordering = ਟੁਕੜਾ(address, tail, ਲੰਬਾਈ(address) - tail);
+        ਜੇ (ordering != " acquire,align 4" &&
+            ordering != " monotonic,align 4" &&
+            ordering != " seq_cst,align 4") ||
             !emit_storage_memory(ਟੁਕੜਾ(address, 0, tail), 4, ਝੂਠ) {
             ਵਾਪਸ ਝੂਠ;
         }
@@ -7002,20 +7011,33 @@
         store_eax(result);
         ਵਾਪਸ ਸੱਚ;
     }
-    ਜੇ begins(rhs, "cmpxchg ptr ") {
-        ਰੱਖ first = find_byte(rhs, 12, 44);
+    ਜੇ begins(rhs, "cmpxchg ptr ") || begins(rhs, "cmpxchg weak ptr ") {
+        ਬਦਲ start = 12;
+        ਜੇ begins(rhs, "cmpxchg weak ptr ") { start = 17; }
+        ਰੱਖ first = find_byte(rhs, start, 44);
         ਜੇ ਟੁਕੜਾ(rhs, first, 5) != ",i32 " { ਵਾਪਸ ਝੂਠ; }
         ਰੱਖ second = find_byte(rhs, first + 5, 44);
         ਜੇ ਟੁਕੜਾ(rhs, second, 5) != ",i32 " { ਵਾਪਸ ਝੂਠ; }
         ਰੱਖ third = find_byte(rhs, second + 5, 32);
-        ਜੇ ਟੁਕੜਾ(rhs, third, ਲੰਬਾਈ(rhs) - third) !=
-            " acq_rel acquire,align 4" { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ tail = ਟੁਕੜਾ(rhs, third, ਲੰਬਾਈ(rhs) - third);
+        // lock cmpxchg is a full barrier: every success/failure
+        // ordering pair the emitter prints is honoured, and the
+        // weak form is strengthened to strong (allowed).
+        ਜੇ tail != " acq_rel acquire,align 4" &&
+            tail != " monotonic monotonic,align 4" &&
+            tail != " acquire monotonic,align 4" &&
+            tail != " acquire acquire,align 4" &&
+            tail != " release monotonic,align 4" &&
+            tail != " acq_rel monotonic,align 4" &&
+            tail != " seq_cst monotonic,align 4" &&
+            tail != " seq_cst acquire,align 4" &&
+            tail != " seq_cst seq_cst,align 4" { ਵਾਪਸ ਝੂਠ; }
         ਜੇ !emit_integer(ਟੁਕੜਾ(rhs, second + 5, third - second - 5),
             ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
         emit(49545, 2); // mov ecx,eax (desired)
         ਜੇ !emit_integer(ਟੁਕੜਾ(rhs, first + 5, second - first - 5),
             ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
-        ਰੱਖ address = ਟੁਕੜਾ(rhs, 12, first - 12);
+        ਰੱਖ address = ਟੁਕੜਾ(rhs, start, first - start);
         ਰੱਖ pointer = slot_id(address, 116);
         ਬਦਲ offset = -1;
         ਜੇ begins(address, "@g") {
@@ -7024,6 +7046,8 @@
             offset = storage_offset[gid];
         } ਨਹੀਂਤਾਂ ਜੇ pointer >= 0 && slot_kind[pointer] == 13 {
             offset = slot_offset[pointer];
+        } ਨਹੀਂਤਾਂ ਜੇ pointer >= 0 && slot_kind[pointer] == 33 {
+            ਜੇ !emit_storage_address(pointer, 33) { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ pointer < 0 ||
             !emit_storage_address(pointer, 11) { ਵਾਪਸ ਝੂਠ; }
         emit(11603952, 3); // lock cmpxchg [rdx],ecx / [rip+disp32],ecx
@@ -7037,6 +7061,122 @@
         emit(12620815, 3); // sete al
         emit(12629519, 3); // movzx eax,al
         store_eax_at(slot_offset[result] + 4);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ begins(rhs, "atomicrmw ") {
+        // i32 atomic read-modify-write, previous value is the
+        // result. add/sub use lock xadd, xchg uses xchg (implicit
+        // lock), and/or/xor/nand/min/max/umin/umax use a lock
+        // cmpxchg retry loop. Lock-prefixed ops are full barriers,
+        // so every ordering the emitter prints is honoured.
+        // Operand may be a literal or any i32 SSA value (variable
+        // fetch-add / CAS operands included).
+        ਰੱਖ op_end = find_byte(rhs, 10, 32);
+        ਰੱਖ op = ਟੁਕੜਾ(rhs, 10, op_end - 10);
+        ਬਦਲ op_code = -1;
+        ਜੇ op == "add" { op_code = 0; }
+        ਜੇ op == "sub" { op_code = 1; }
+        ਜੇ op == "xchg" { op_code = 2; }
+        ਜੇ op == "and" { op_code = 3; }
+        ਜੇ op == "or" { op_code = 4; }
+        ਜੇ op == "xor" { op_code = 5; }
+        ਜੇ op == "nand" { op_code = 6; }
+        ਜੇ op == "min" { op_code = 7; }
+        ਜੇ op == "max" { op_code = 8; }
+        ਜੇ op == "umin" { op_code = 9; }
+        ਜੇ op == "umax" { op_code = 10; }
+        ਜੇ op_code < 0 || ਟੁਕੜਾ(rhs, op_end, 5) != " ptr " {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਰੱਖ first = find_byte(rhs, op_end + 5, 44);
+        ਜੇ ਟੁਕੜਾ(rhs, first, 5) != ",i32 " { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ second = find_byte(rhs, first + 5, 32);
+        ਰੱਖ tail = ਟੁਕੜਾ(rhs, second, ਲੰਬਾਈ(rhs) - second);
+        ਜੇ tail != " monotonic,align 4" &&
+            tail != " acquire,align 4" &&
+            tail != " release,align 4" &&
+            tail != " acq_rel,align 4" &&
+            tail != " seq_cst,align 4" { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit_integer(ਟੁਕੜਾ(rhs, first + 5, second - first - 5),
+            ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ op_code <= 2 {
+            emit(49545, 2); // mov ecx,eax (operand)
+            ਜੇ op_code == 1 { emit(55799, 2); } // neg ecx (sub)
+        } ਨਹੀਂਤਾਂ {
+            emit(12618049, 3); // mov r8d,eax (operand)
+        }
+        ਰੱਖ address = ਟੁਕੜਾ(rhs, op_end + 5, first - op_end - 5);
+        ਰੱਖ pointer = slot_id(address, 116);
+        ਬਦਲ offset = -1;
+        ਜੇ begins(address, "@g") {
+            ਰੱਖ gid = storage_id(address, 4);
+            ਜੇ gid < 0 { ਵਾਪਸ ਝੂਠ; }
+            offset = storage_offset[gid];
+        } ਨਹੀਂਤਾਂ ਜੇ pointer >= 0 && slot_kind[pointer] == 13 {
+            offset = slot_offset[pointer];
+        } ਨਹੀਂਤਾਂ ਜੇ pointer >= 0 && slot_kind[pointer] == 33 {
+            ਜੇ !emit_storage_address(pointer, 33) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ pointer < 0 ||
+            !emit_storage_address(pointer, 11) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ op_code <= 2 {
+            ਜੇ op_code == 2 {
+                emit(135, 1); // xchg r/m32,ecx
+            } ਨਹੀਂਤਾਂ {
+                emit(12652528, 3); // lock xadd r/m32,ecx
+            }
+            ਜੇ offset >= 0 {
+                emit(13, 1); // [rip+disp32],ecx
+                ਜੇ !emit_storage_displacement(offset, ਝੂਠ) {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+            } ਨਹੀਂਤਾਂ { emit(10, 1); } // [rdx],ecx
+            emit(51337, 2); // mov eax,ecx (previous value)
+        } ਨਹੀਂਤਾਂ {
+            // Load old, compute desired in ECX, lock cmpxchg;
+            // on failure EAX already holds the current value.
+            emit(139, 1); // mov eax,r/m32
+            ਜੇ offset >= 0 {
+                emit(5, 1); // [rip+disp32]
+                ਜੇ !emit_storage_displacement(offset, ਝੂਠ) {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+            } ਨਹੀਂਤਾਂ { emit(2, 1); } // [rdx]
+            ਰੱਖ loop_start = code_length[0];
+            emit(49545, 2); // mov ecx,eax
+            ਜੇ op_code == 3 { emit(12656961, 3); } // and ecx,r8d
+            ਜੇ op_code == 4 { emit(12650817, 3); } // or ecx,r8d
+            ਜੇ op_code == 5 { emit(12661057, 3); } // xor ecx,r8d
+            ਜੇ op_code == 6 {
+                emit(12656961, 3); // and ecx,r8d
+                emit(53751, 2); // not ecx
+            }
+            ਜੇ op_code >= 7 {
+                emit(12663105, 3); // cmp ecx,r8d
+                ਜੇ op_code == 7 {
+                    emit(3360624449, 4); // cmovg ecx,r8d (min)
+                }
+                ਜੇ op_code == 8 {
+                    emit(3360427841, 4); // cmovl ecx,r8d (max)
+                }
+                ਜੇ op_code == 9 {
+                    emit(3360100161, 4); // cmova ecx,r8d (umin)
+                }
+                ਜੇ op_code == 10 {
+                    emit(3359772481, 4); // cmovb ecx,r8d (umax)
+                }
+            }
+            emit(11603952, 3); // lock cmpxchg r/m32,ecx
+            ਜੇ offset >= 0 {
+                emit(13, 1);
+                ਜੇ !emit_storage_displacement(offset, ਝੂਠ) {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+            } ਨਹੀਂਤਾਂ { emit(10, 1); }
+            emit(34063, 2); // jne loop
+            emit(ਜਾਂਚਬਦਲੀ(loop_start - code_length[0] - 4), 4);
+        }
+        ਜੇ !reserve_slot(result, 3) { ਵਾਪਸ ਝੂਠ; }
+        store_eax(result);
         ਵਾਪਸ ਸੱਚ;
     }
     ਜੇ begins(rhs, "load float,ptr ") || begins(rhs, "load double,ptr ") {
