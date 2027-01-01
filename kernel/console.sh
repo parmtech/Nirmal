@@ -20,11 +20,42 @@ console_images() {
     "$native_kit/nirmal-native" --write-guest-start > "$out/calc-entry.o"
     app_io+=("$out/app-io-shim.o")
     local shell_status=0
+    "$native_kit/nirmal-emitter" kernel/shell_core.nirmal \
+        kernel/shell.nirmal \
+        --driver-strict --single-core --driver-library \
+        > "$out/shell-core.ll" 2>>"$out/status.log" || shell_status=$?
+    echo "shell core emitter status $shell_status" | tee -a "$out/status.log"
+    [[ "$shell_status" == 42 ]]
+    "$native_kit/nirmal-native" "$out/shell-core.ll" \
+        --emit-object > "$out/shell-core.o"
+    echo "shell core native ok" | tee -a "$out/status.log"
+    shell_status=0
     "$native_kit/nirmal-emitter" kernel/shell_adapter.nirmal \
-        kernel/shell_core.nirmal kernel/shell.nirmal \
+        kernel/shell_core_extern.nirmal \
         --driver-strict --single-core --driver-library \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_request=console_request \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_lines=console_lines \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਸਾਫ਼=pub8553359m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਲਾਈਨਰੱਖੋ=pub6730522m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਲਾਈਨਲੰਬਾਈਰੱਖੋ=pub28578436m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਆਉਟਲੰਬਾਈ=pub29597770m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਆਉਟਬਾਈਟ=pub29763387m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਆਉਟਸਾਫ਼=pub24036200m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਨਤੀਜਾ=pub1016128m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਮੰਗਓਪ=pub26314469m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਮੰਗਰਾਹਲੰਬਾਈ=pub25157488m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਮੰਗਲਿਖਤਲੰਬਾਈ=pub24090103m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਮੰਗਕ੍ਰਮ=pub21470502m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਮੰਗਰਾਹਬਾਈਟ=pub9243459m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਮੰਗਲਿਖਤਬਾਈਟ=pub5146080m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਜਵਾਬਰੱਖੋ=pub19648273m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਬੈਨਰ=pub20684576m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਪ੍ਰਾਂਪਟ=pub18173490m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਅਲਵਿਦਾ=pub2444269m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਗਲਤੀਸੁਨੇਹਾ=pub9241642m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਲਾਈਨਗਲਤੀ=pub30184733m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਚਲਾਓ=pub22629501m563257 \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲ::ਨਤੀਜਾਦਿਓ=pub7681524m563257 \
         > "$out/adapter.ll" 2>>"$out/status.log" || shell_status=$?
     echo "shell adapter emitter status $shell_status" | tee -a "$out/status.log"
     [[ "$shell_status" == 42 ]]
@@ -32,9 +63,6 @@ console_images() {
     "$native_kit/nirmal-native" "$out/adapter.ll" \
         --emit-object > "$out/adapter-nirmal.o" 2>>"$out/status.log" || native_status=$?
     echo "shell adapter native status $native_status" | tee -a "$out/status.log"
-    wc -c "$out/adapter.ll" | tee -a "$out/status.log"
-    grep -c '^define' "$out/adapter.ll" | tee -a "$out/status.log"
-    grep -E 'declare|extern_weak' "$out/adapter.ll" | tee -a "$out/status.log"
     [[ "$native_status" == 0 ]]
     nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
     cat "$out/adapter.symbols" | tee -a "$out/status.log"
@@ -44,7 +72,7 @@ console_images() {
         "$out/adapter-nirmal.o" "$out/adapter.o"
     "$native_kit/nirmal-native" --write-shell-start > "$out/shell-entry.o"
     echo "shell adapter linked symbols ok" | tee -a "$out/status.log"
-    "$native_kit/nirmal-link" --guest64 "$out/shell-entry.o" "$out/adapter.o" "${app_io[@]}" > "$out/shell-$opt.elf64"
+    "$native_kit/nirmal-link" --guest64 "$out/shell-entry.o" "$out/adapter.o" "$out/shell-core.o" "${app_io[@]}" > "$out/shell-$opt.elf64"
     echo "shell guest linked" | tee -a "$out/status.log"
     "$native_kit/nirmal-link" --guest64 "$out/calc-entry.o" "$out/sum-$opt.o" > "$out/calc-$opt.elf64"
     "$native_kit/nirmal-link" --guest64 "$out/calc-entry.o" "$out/greeting-$opt.o" "${app_io[@]}" > "$out/greet-$opt.elf64"
