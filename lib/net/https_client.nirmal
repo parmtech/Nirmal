@@ -26,6 +26,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_priv: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_plain: [ਪੂਰਨ੩੨; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_path: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_anchor: [ਪੂਰਨ੩੨; 4096];
 
 ਕੰਮ send_bytes(fd: ਪੂਰਨ੩੨, which: ਪੂਰਨ੩੨,
         len: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -79,17 +80,39 @@
     }
     ਵਾਪਸ rtype;
 }
-ਕੰਮ load_anchor(anchor_der: ਲਿਖਤ) -> ਤਰਕ {
+// Copy path + anchor out of caller staging views
+// before DNS/send reuse the binary staging buffer
+// (a staged path view was overwritten by the DNS
+// query, producing a garbage request line).
+ਕੰਮ copy_path_anchor(path: ਲਿਖਤ,
+        anchor_der: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(path) > 2048 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲੰਬਾਈ(anchor_der) < 1
+        || ਲੰਬਾਈ(anchor_der) > 4096 { ਵਾਪਸ ਝੂਠ; }
+    hc_state[6] = ਲੰਬਾਈ(path);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < hc_state[6] {
+        hc_path[i] = ਬਾਈਟ(path, i);
+        i = i + 1;
+    }
+    hc_state[7] = ਲੰਬਾਈ(anchor_der);
+    i = 0;
+    ਜਦਤੱਕ i < hc_state[7] {
+        hc_anchor[i] = ਬਾਈਟ(anchor_der, i);
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ load_anchor() -> ਤਰਕ {
     ਸਰਟਜਾਂਚ::reset();
     ਸਰਟਜਾਂਚ::slot_clear(4);
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < ਲੰਬਾਈ(anchor_der) {
-        ਰੱਖ ok = ਸਰਟਜਾਂਚ::slot_put(4,
-            ਬਾਈਟ(anchor_der, i));
+    ਜਦਤੱਕ i < hc_state[7] {
+        ਰੱਖ ok = ਸਰਟਜਾਂਚ::slot_put(4, hc_anchor[i]);
         ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
         i = i + 1;
     }
-    ਵਾਪਸ ਲੰਬਾਈ(anchor_der) > 0;
+    ਵਾਪਸ hc_state[7] > 0;
 }
 // GET https://host/path via resolver ra.rb.rc.rd.
 // anchor_der is the trust-anchor certificate DER.
@@ -473,16 +496,13 @@
 ਜਨਤਕ ਕੰਮ get_connected(fd: ਪੂਰਨ੩੨, host: ਲਿਖਤ,
         path: ਲਿਖਤ, anchor_der: ਲਿਖਤ,
         unix_time: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
-    // Copy path first: callers may pass a staged
-    // binary-buffer view that send_bytes reuses.
-    ਜੇ ਲੰਬਾਈ(path) > 2048 { ਵਾਪਸ -25; }
-    hc_state[6] = ਲੰਬਾਈ(path);
-    ਬਦਲ path_i = 0;
-    ਜਦਤੱਕ path_i < hc_state[6] {
-        hc_path[path_i] = ਬਾਈਟ(path, path_i);
-        path_i = path_i + 1;
+    ਜੇ hc_state[8] == 0 {
+        ਜੇ !copy_path_anchor(path, anchor_der) {
+            ਵਾਪਸ -25;
+        }
     }
-    ਰੱਖ anchor_ok = load_anchor(anchor_der);
+    hc_state[8] = 0;
+    ਰੱਖ anchor_ok = load_anchor();
     ਜੇ !anchor_ok { ਵਾਪਸ -12; }
     ਟੀਐਲਐਸਹੱਥ::reset();
     // Client private key + random + public key.
@@ -554,6 +574,10 @@
         rd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     hc_state[0] = 0;
     hc_state[1] = 0;
+    ਜੇ !copy_path_anchor(path, anchor_der) {
+        ਵਾਪਸ -25;
+    }
+    hc_state[8] = 1;
     ਰੱਖ resolved = ਡੀਐਨਐਸਹੱਲ::ਹੱਲਕਰੋ(host, ra, rb, rc,
         rd, 53, 10000);
     ਜੇ resolved != 0 { ਵਾਪਸ -10; }
