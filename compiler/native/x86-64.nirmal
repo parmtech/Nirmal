@@ -7143,15 +7143,15 @@
             } ਨਹੀਂਤਾਂ { emit(2, 1); } // [rdx]
             ਰੱਖ loop_start = code_length[0];
             emit(49545, 2); // mov ecx,eax
-            ਜੇ op_code == 3 { emit(12976196, 3); } // and ecx,r8d
-            ਜੇ op_code == 4 { emit(12970052, 3); } // or ecx,r8d
-            ਜੇ op_code == 5 { emit(12980292, 3); } // xor ecx,r8d
+            ਜੇ op_code == 3 { emit(12656964, 3); } // and ecx,r8d
+            ਜੇ op_code == 4 { emit(12650820, 3); } // or ecx,r8d
+            ਜੇ op_code == 5 { emit(12661060, 3); } // xor ecx,r8d
             ਜੇ op_code == 6 {
-                emit(12976196, 3); // and ecx,r8d
+                emit(12656964, 3); // and ecx,r8d
                 emit(53751, 2); // not ecx
             }
             ਜੇ op_code >= 7 {
-                emit(12982340, 3); // cmp ecx,r8d
+                emit(12663108, 3); // cmp ecx,r8d
                 ਜੇ op_code == 7 {
                     emit(3360624449, 4); // cmovg ecx,r8d (min)
                 }
