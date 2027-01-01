@@ -359,3 +359,59 @@ boot-image replacement) is not met for any file yet.
   library 63/63, differential mismatch 0), aggregate
   96/96, QEMU native smoke 30/30. CI on the PR head
   is the route proof; draft only, no merge.
+
+## Slice B continued: rings driver, queues export route
+
+Gate extra tests 33 -> 35 (rings_driver, queues),
+aggregate 96 -> 98. Kernel code 135 -> 139 files,
+673,241 -> 695,617 B; Nirmal 60 -> 64 files,
+345,039 -> 365,955 B = 52.61% (was 51.25%). Foreign
+kernel files still 75, deleted 0: `kernel/rings.c`
+keeps the non-native smoke path as caller and
+`kernel/queues_test.c` keeps the two-instance host
+proof, so the deletion gate (parity + caller search
+clean + QEMU proof) is not met for either yet.
+
+- First C driver behind its twin using physmem:
+  `kernel/rings_driver.nirmal` provides every GDT,
+  IDT-gate, TSS and initial user-frame word behind
+  the `driver_guest` decision twin, and
+  `kernel/rings_boot.nirmal` (`rings_init`/`user_init`)
+  writes them through the physmem volatile surface
+  with the C refusals (interrupts enabled, TSS slot
+  already populated, pid outside 1..2, null frame).
+  The exact CPU boundary is one new shim object,
+  `nirmal-native --write-rings-tables` (mode 20):
+  GDT/IDT/TSS storage, entry-stub addresses, pushfq
+  and lgdt/lidt/ltr/str. Native `kernel/user.sh`
+  links the Nirmal driver + shim instead of compiling
+  `kernel/rings.c`; the two QEMU process boots are
+  the proof, and the positive checked physmem touch
+  is now exercised in-guest by this driver.
+- C-test export blocker, root cause and fix route:
+  adding a module to a queues-class twin breaks only
+  the plain `--export name=alias` form; the emitter
+  resolves qualified `module::name=alias` bindings
+  (resolve_bindings), as qemu_wire already used with
+  the hosted compiler. `kernel/queues.nirmal` now
+  declares `ਮੋਡੀਊਲ ਕਰਨਲਕਤਾਰ` with public functions,
+  `kernel/migrate.sh` exports qualified names, and
+  `kernel/queues_test.nirmal` mirrors the C oracle
+  (boundaries, share, wraparound, 16x8192 randomized
+  steps) for one instance. The same route applies to
+  scheduler/map/frames/loader next; their C tests
+  stay until each twin takes it and the golden covers
+  the C cases.
+
+Remaining named groups unchanged: start/window/timer
+and qemu_enforce are the native `as` remainder
+(qemu_wire/qemu_pt_syscall standalone shims), the
+other C drivers (ap/console/files/guest/memory/
+migrate/process/smp/tasks/volume + fuzz) behind
+their twins using physmem, shell (8), Python (4) and
+linker (3) replacements, and per-file deletion only
+on parity + caller-clean + QEMU proof. QEMU proof
+for this slice is pure-kit CI on the exact PR head
+(`kernel/smoke.sh --native-boot` step, 30 boots);
+no local repo execution, read/push via Parmtech
+GitHub Remote.

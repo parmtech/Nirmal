@@ -63,13 +63,39 @@ ASM
     else
         as --64 kernel/rings.s -o "$out/rings-asm.o"
     fi
-    cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/rings.c -o "$out/rings-$opt.o"
+    local -a rings_objects=("$out/rings-$opt.o")
+    if [[ -n "$native_kit" ]]; then
+        # rings.c behind its twin: Nirmal driver writes the
+        # GDT/IDT/TSS/frame words through physmem; the shim
+        # object owns table storage + lgdt/lidt/ltr/str.
+        local rings_status=0
+        "$native_kit/nirmal-emitter" kernel/rings_boot.nirmal \
+            kernel/rings_driver.nirmal kernel/driver_guest.nirmal \
+            kernel/physmem.nirmal \
+            --driver-strict --single-core --driver-library \
+            --extern-symbol rings_table_address=rings_table_address \
+            --extern-symbol rings_entry_address=rings_entry_address \
+            --extern-symbol rings_flags=rings_flags \
+            --extern-symbol rings_load_tables=rings_load_tables \
+            > "$out/rings-$opt.ll" || rings_status=$?
+        [[ "$rings_status" == 42 ]]
+        "$native_kit/nirmal-native" "$out/rings-$opt.ll" \
+            --emit-object --driver-library > "$out/rings-nirmal-$opt.o"
+        objcopy --redefine-sym pub1234844m5320093=rings_init \
+            --redefine-sym pub26343290m5320093=user_init \
+            "$out/rings-nirmal-$opt.o" "$out/rings-$opt.o"
+        "$native_kit/nirmal-native" --write-rings-tables \
+            > "$out/rings-tables-$opt.o"
+        rings_objects+=("$out/rings-tables-$opt.o")
+    else
+        cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/rings.c -o "$out/rings-$opt.o"
+    fi
     cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/guest.c -o "$out/guest-$opt.o"
     for first in 1 2; do
         base="$out/process$first-$opt"
         cc "${flags[@]}" "${kernel_c_flags[@]}" "-DFIRST_PID=$first" "-$opt" -c kernel/process.c -o "$base.o"
         link_kernel "$base" "$user-start.o" "${user_image[@]}" "$out/rings-asm.o" \
-            "$out/rings-$opt.o" "$out/guest-$opt.o" "$base.o" "${loader_objects[@]}" "$out/frames-$opt.o" \
+            "${rings_objects[@]}" "$out/guest-$opt.o" "$base.o" "${loader_objects[@]}" "$out/frames-$opt.o" \
             "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
         if [[ -z "$native_kit" ]]; then
             for unit in "$base.elf64" "$base.elf"; do

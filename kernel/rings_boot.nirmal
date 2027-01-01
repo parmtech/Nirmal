@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+// rings.c replacement for the native boot image: the
+// GDT/IDT/TSS tables are built word by word through
+// the physmem volatile surface from the rings_driver
+// providers (behind the driver_guest twin), then one
+// shim object loads them (lgdt/lidt/ltr/str, pushfq,
+// table storage and entry addresses are the exact CPU
+// boundary in --write-rings-tables). The C file stays
+// for the non-native path; no file is deleted yet.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਘੇਰਾਸ਼ੁਰੂ;
+ਵਰਤ ਕਰਨਲਘੇਰਾ;
+ਵਰਤ ਭੌਤਿਕਯਾਦ;
+
+ਬਾਹਰੀ ਕੰਮ rings_table_address(which: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ rings_entry_address(which: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ rings_flags() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ rings_load_tables(gdt: ਕੁਦਰਤੀ੬੪, gdt_limit: ਪੂਰਨ੩੨,
+                             idt: ਕੁਦਰਤੀ੬੪,
+                             idt_limit: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+
+// rings_init: refuse with interrupts enabled or when
+// the TSS descriptor slot is already populated, as C
+// does, then build all three tables and load them.
+// Returns 1 only when str reads back selector 0x28.
+ਜਨਤਕ ਕੰਮ rings_init() -> ਪੂਰਨ੩੨ {
+    ਜੇ (rings_flags() & 512) != 0 { ਵਾਪਸ 0; }
+    ਰੱਖ gdt = rings_table_address(0);
+    ਰੱਖ idt = rings_table_address(1);
+    ਰੱਖ tss = rings_table_address(2);
+    ਰੱਖ stack_top = rings_entry_address(4);
+    ਰੱਖ ud = rings_entry_address(0);
+    ਰੱਖ gp = rings_entry_address(1);
+    ਰੱਖ pf = rings_entry_address(2);
+    ਰੱਖ call = rings_entry_address(3);
+    ਜੇ !ਕਰਨਲਘੇਰਾ::ਟੇਬਲਠੀਕ(gdt, idt, tss, stack_top,
+                            ud, gp, pf, call) {
+        ਵਾਪਸ 0;
+    }
+    ਜੇ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(gdt + 40) != 0 { ਵਾਪਸ 0; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 7 {
+        ਰੱਖ ਥਾਂ: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(gdt + ਥਾਂ * 8,
+                               ਕਰਨਲਘੇਰਾ::ਜੀਡੀਟੀਸ਼ਬਦ(i, tss));
+        i = i + 1;
+    }
+    ਬਦਲ vector = 0;
+    ਜਦਤੱਕ vector < 256 {
+        ਬਦਲ entry: ਕੁਦਰਤੀ੬੪ = 0;
+        ਜੇ vector == 6 { entry = ud; }
+        ਜੇ vector == 13 { entry = gp; }
+        ਜੇ vector == 14 { entry = pf; }
+        ਜੇ vector == 128 { entry = call; }
+        ਰੱਖ ਥਾਂ: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(vector);
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(idt + ਥਾਂ * 16,
+                               ਕਰਨਲਘੇਰਾ::ਗੇਟਹੇਠ(vector, entry));
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(idt + ਥਾਂ * 16 + 8,
+                               ਕਰਨਲਘੇਰਾ::ਗੇਟਉੱਤੇ(vector, entry));
+        vector = vector + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 13 {
+        ਰੱਖ ਥਾਂ: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(tss + ਥਾਂ * 8,
+                               ਕਰਨਲਘੇਰਾ::ਟੀਐਸਐਸਸ਼ਬਦ(i, stack_top));
+        i = i + 1;
+    }
+    ਭੌਤਿਕਯਾਦ::ਅੜਿੱਕਾਲਾਓ();
+    ਜੇ rings_load_tables(gdt, 55, idt, 4095) != 40 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 1;
+}
+
+// user_init: zero the 688-byte frame and store the
+// initial words through the physmem surface. Only
+// pid 1 or 2 exist in this kernel; anything else, or
+// a null frame, fails closed with no touch at all.
+ਜਨਤਕ ਕੰਮ user_init(frame: *ਬਦਲ ਕੁਦਰਤੀ੮, pid: ਪੂਰਨ੩੨) {
+    ਜੇ pid < 1 || pid > 2 { ਵਾਪਸ; }
+    ਬਦਲ ਆਕਾਰ: ਕੁਦਰਤੀਆਕਾਰ = 0;
+    ਅਸੁਰੱਖਿਅਤ { ਆਕਾਰ = ਜਾਂਚਬਦਲੀ(frame); }
+    ਰੱਖ base: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ਆਕਾਰ);
+    ਜੇ base == 0 { ਵਾਪਸ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 86 {
+        ਰੱਖ ਥਾਂ: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(base + ਥਾਂ * 8,
+                               ਕਰਨਲਘੇਰਾ::ਫਰੇਮਸ਼ਬਦ(i, pid));
+        i = i + 1;
+    }
+}

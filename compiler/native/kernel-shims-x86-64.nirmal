@@ -527,3 +527,113 @@
     ਜੇ !number_imports(names) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
 }
+
+// rings.c table boundary: GDT/IDT/TSS storage (gdt at
+// 0, idt at 64, tss at 4160, 4264 bytes, 16-aligned),
+// entry-stub addresses, pushfq, and the lgdt/lidt/
+// ltr/str sequence. Everything else in rings_init and
+// user_init is Nirmal (kernel/rings_boot.nirmal) writing
+// through the physmem surface.
+ਕੰਮ write_rings_tables() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "rings_table_addressrings_entry_addressrings_flagsrings_load_tables";
+    ਰੱਖ names = "rings_table_addressrings_entry_addressrings_flagsrings_load_tablesrings_udrings_gprings_pfrings_callrings_stack_top";
+    storage_size[0] = 4264;
+    // rings_table_address(which): 0 gdt, 1 idt, 2 tss.
+    emit(1946222467, 5); // cmp edi,0; je gdt
+    ਰੱਖ to_gdt = code_length[0] - 1;
+    emit(1946288003, 5); // cmp edi,1; je idt
+    ਰੱਖ to_idt = code_length[0] - 1;
+    emit(1946353539, 5); // cmp edi,2; je tss
+    ਰੱਖ to_tss = code_length[0] - 1;
+    emit(12828721, 3); // xor eax,eax; ret
+    patch_short_branch(to_gdt, code_length[0]);
+    emit(363848, 3); // lea rax,[rip+gdt]
+    ਜੇ !emit_storage_displacement(0, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(195, 1); // ret
+    patch_short_branch(to_idt, code_length[0]);
+    emit(363848, 3); // lea rax,[rip+idt]
+    ਜੇ !emit_storage_displacement(64, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(195, 1); // ret
+    patch_short_branch(to_tss, code_length[0]);
+    emit(363848, 3); // lea rax,[rip+tss]
+    ਜੇ !emit_storage_displacement(4160, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "rings_table_address", 0) { ਵਾਪਸ 2; }
+
+    // rings_entry_address(which): 0 ud, 1 gp, 2 pf,
+    // 3 call, 4 stack_top (imports in that order).
+    ਰੱਖ entry_start = code_length[0];
+    ਬਦਲ which = 0;
+    ਬਦਲ branch_at: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_1: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_2: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_3: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_4: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ which < 5 {
+        emit(1946222467 + which * 65536, 5); // cmp edi,which; je case
+        ਜੇ which == 0 { branch_at = code_length[0] - 1; }
+        ਜੇ which == 1 { branch_1 = code_length[0] - 1; }
+        ਜੇ which == 2 { branch_2 = code_length[0] - 1; }
+        ਜੇ which == 3 { branch_3 = code_length[0] - 1; }
+        ਜੇ which == 4 { branch_4 = code_length[0] - 1; }
+        which = which + 1;
+    }
+    emit(12828721, 3); // xor eax,eax; ret
+    which = 0;
+    ਜਦਤੱਕ which < 5 {
+        ਜੇ which == 0 { patch_short_branch(branch_at, code_length[0]); }
+        ਜੇ which == 1 { patch_short_branch(branch_1, code_length[0]); }
+        ਜੇ which == 2 { patch_short_branch(branch_2, code_length[0]); }
+        ਜੇ which == 3 { patch_short_branch(branch_3, code_length[0]); }
+        ਜੇ which == 4 { patch_short_branch(branch_4, code_length[0]); }
+        emit(363848, 3); // lea rax,[rip+import]
+        record_section_relocation(ਝੂਠ, code_length[0], 2 + which, 2, -4);
+        emit(0, 4);
+        emit(195, 1); // ret
+        which = which + 1;
+    }
+    ਜੇ !runtime_export(names, "rings_entry_address", entry_start) {
+        ਵਾਪਸ 2;
+    }
+
+    ਰੱਖ flags_start = code_length[0];
+    emit(12802204, 3); // pushfq; pop rax; ret
+    ਜੇ !runtime_export(names, "rings_flags", flags_start) { ਵਾਪਸ 2; }
+
+    // rings_load_tables(gdt, gdt_limit, idt, idt_limit):
+    // packed 10-byte descriptors on the stack, load
+    // both tables, ltr 0x28, return str.
+    ਰੱਖ load_start = code_length[0];
+    emit(552371016, 4); // sub rsp,32
+    emit(9202075976, 5); // mov [rsp+2],rdi
+    emit(607422822, 4); // mov [rsp],si
+    emit(77918931272, 5); // mov [rsp+18],rdx
+    emit(69328472422, 5); // mov [rsp+16],cx
+    emit(605290767, 4); // lgdt [rsp]
+    emit(69329486095, 5); // lidt [rsp+16]
+    emit(2668646, 4); // mov ax,0x28
+    emit(14155791, 3); // ltr ax
+    emit(13107215, 3); // str ax
+    emit(12629775, 3); // movzx eax,ax
+    emit(549749576, 4); // add rsp,32
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "rings_load_tables", load_start) {
+        ਵਾਪਸ 2;
+    }
+
+    import_count[0] = 5;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("rings_ud");
+    import_length[1] = ਲੰਬਾਈ("rings_gp");
+    import_length[2] = ਲੰਬਾਈ("rings_pf");
+    import_length[3] = ਲੰਬਾਈ("rings_call");
+    import_length[4] = ਲੰਬਾਈ("rings_stack_top");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ;
+        i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 16);
+}

@@ -7,8 +7,8 @@ migration_images() {
     for cpu in 0 1; do
         base="$out/queue$cpu-$opt"
         kernel_payload "$opt" kernel/queues.nirmal "$base.o" --single-core \
-            --export "ਪਾਓ=push$cpu" --export "ਕੱਢੋ=pop$cpu" \
-            --export "ਗਿਣੋ=count$cpu" --export "ਵੰਡੋ=share$cpu"
+            --export "ਕਰਨਲਕਤਾਰ::ਪਾਓ=push$cpu" --export "ਕਰਨਲਕਤਾਰ::ਕੱਢੋ=pop$cpu" \
+            --export "ਕਰਨਲਕਤਾਰ::ਗਿਣੋ=count$cpu" --export "ਕਰਨਲਕਤਾਰ::ਵੰਡੋ=share$cpu"
         nm -u "$base.o" > "$base.undefined"
         test ! -s "$base.undefined"
         objdump -dr "$base.o" > "$base.disasm"
