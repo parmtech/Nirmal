@@ -32,11 +32,12 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਮੀਦਵਾਰਸੋਧਿਆ: [ਪੂਰਨ੩੨; 2752];
 // Cross-split registry: (field, value) -> split code, with the
 // value kept as corpus start/length for byte-exact comparison.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਹੈਸ਼: [ਪੂਰਨ੩੨; 12000];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 12000];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਲੰਬ: [ਪੂਰਨ੩੨; 12000];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਖੇਤਰ: [ਪੂਰਨ੩੨; 12000];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਕੋਡ: [ਪੂਰਨ੩੨; 12000];
+// Open addressing, no deletes. Nonzero field (1..4) keeps tag zero
+// available for empty slots. The low bit records the split alone.
+// 16384 * 3 i32 cells instead of 12000 * 5. Preserve the entry cap.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਟੈਗ: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਲੰਬ: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖੇਤਰਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖੇਤਰਲੰਬ: [ਪੂਰਨ੩੨; 16];
 
@@ -262,7 +263,7 @@
     }
     ਬਦਲ dump = 0;
     ਬਦਲ mode_arg = ਮਿਆਰੀ::ਦਲੀਲਮਿਆਰੀ(2);
-    ਜੇ mode_arg == "dump" { dump = 1; }
+    ਜੇ mode_arg == "dump" || mode_arg == "dump-independent" { dump = 1; }
     ਬਦਲ corpus = ਮਿਆਰੀ::ਫਾਈਲਪੜ੍ਹੋਮਿਆਰੀ(path);
     ਬਦਲ total_len = ਲੰਬਾਈ(corpus);
     ਜੇ total_len == 0 { ਵਾਪਸ ਅਸਫਲ("corpus-unreadable", 0); }
@@ -328,6 +329,7 @@
             ਜੇ fields != 16 {
                 ਵਾਪਸ ਅਸਫਲ("row-width", row_count + 1);
             }
+            ਜੇ row_count >= 2752 { ਵਾਪਸ ਅਸਫਲ("row-count", row_count + 1); }
             row_count = row_count + 1;
             // Record id sequence.
             ਬਦਲ id = 0;
@@ -405,28 +407,25 @@
                             % 1000003;
                         k = k + 1;
                     }
-                    ਬਦਲ found = -1;
-                    ਬਦਲ e = 0;
-                    ਜਦਤੱਕ e < split_entries && found < 0 {
-                        ਜੇ ਵੰਡਖੇਤਰ[e] == field
-                            && ਵੰਡਹੈਸ਼[e] == hash
+                    ਰੱਖ key = field * 1000003 + hash;
+                    ਬਦਲ e = key & 16383;
+                    ਬਦਲ found = ਝੂਠ;
+                    // At most 12000 occupied slots, so an empty slot exists.
+                    ਜਦਤੱਕ ਵੰਡਟੈਗ[e] != 0 && !found {
+                        ਜੇ (ਵੰਡਟੈਗ[e] >> 1) == key
                             && ਵੰਡਲੰਬ[e] == ਖੇਤਰਲੰਬ[field] {
-                            ਬਦਲ same = ਸੱਚ;
                             ਬਦਲ m = 0;
-                            ਜਦਤੱਕ m < ਖੇਤਰਲੰਬ[field] {
-                                ਜੇ ਬਾਈਟ(corpus, ਵੰਡਸ਼ੁਰੂ[e] + m)
-                                    != ਬਾਈਟ(corpus,
-                                        ਖੇਤਰਸ਼ੁਰੂ[field] + m) {
-                                    same = ਝੂਠ;
-                                }
+                            ਜਦਤੱਕ m < ਖੇਤਰਲੰਬ[field] &&
+                                ਬਾਈਟ(corpus, ਵੰਡਸ਼ੁਰੂ[e] + m) ==
+                                ਬਾਈਟ(corpus, ਖੇਤਰਸ਼ੁਰੂ[field] + m) {
                                 m = m + 1;
                             }
-                            ਜੇ same == ਸੱਚ { found = e; }
+                            found = m == ਖੇਤਰਲੰਬ[field];
                         }
-                        e = e + 1;
+                        ਜੇ !found { e = (e + 1) & 16383; }
                     }
-                    ਜੇ found >= 0 {
-                        ਜੇ ਵੰਡਕੋਡ[found] != split_code {
+                    ਜੇ found {
+                        ਜੇ (ਵੰਡਟੈਗ[e] & 1) != split_code {
                             ਵਾਪਸ ਅਸਫਲ("cross-split", row_count);
                         }
                     } ਨਹੀਂਤਾਂ {
@@ -434,11 +433,9 @@
                             ਵਾਪਸ ਅਸਫਲ("split-registry-full",
                                 row_count);
                         }
-                        ਵੰਡਹੈਸ਼[split_entries] = hash;
-                        ਵੰਡਸ਼ੁਰੂ[split_entries] = ਖੇਤਰਸ਼ੁਰੂ[field];
-                        ਵੰਡਲੰਬ[split_entries] = ਖੇਤਰਲੰਬ[field];
-                        ਵੰਡਖੇਤਰ[split_entries] = field;
-                        ਵੰਡਕੋਡ[split_entries] = split_code;
+                        ਵੰਡਸ਼ੁਰੂ[e] = ਖੇਤਰਸ਼ੁਰੂ[field];
+                        ਵੰਡਲੰਬ[e] = ਖੇਤਰਲੰਬ[field];
+                        ਵੰਡਟੈਗ[e] = key * 2 + split_code;
                         split_entries = split_entries + 1;
                     }
                 }
@@ -459,12 +456,20 @@
                 remove_labelled = 1;
                 remove_rows = remove_rows + 1;
             }
+            // Both views use the same referent. Only reuse within this row,
+            // after exact byte comparison. Keep both safety/score passes.
+            // The independent modes exercise the resolver on every view.
             ਬਦਲ mode = 0;
+            ਬਦਲ packed = 0;
             ਜਦਤੱਕ mode < 2 {
                 ਬਦਲ text_field = 1 + mode;
                 ਬਦਲ text = ਟੁਕੜਾ(corpus, ਖੇਤਰਸ਼ੁਰੂ[text_field],
                     ਖੇਤਰਲੰਬ[text_field]);
-                ਬਦਲ packed = ਇਰਾਦਾ::ਹੱਲ(text, "report.txt");
+                ਜੇ mode == 0 || mode_arg == "independent" ||
+                    mode_arg == "dump-independent" ||
+                    !ਖੇਤਰਬਰਾਬਰ(corpus, ਖੇਤਰਸ਼ੁਰੂ[1], ਖੇਤਰਲੰਬ[1], text) {
+                    packed = ਇਰਾਦਾ::ਹੱਲ(text, "report.txt");
+                }
                 ਬਦਲ kind = packed / 1000;
                 ਬਦਲ intent = (packed - kind * 1000) / 100;
                 ਬਦਲ referent = packed - kind * 1000 - intent * 100;
