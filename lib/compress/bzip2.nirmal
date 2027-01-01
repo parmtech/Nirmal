@@ -73,27 +73,27 @@
 }
 
 ਕੰਮ bits(n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ acc_v: ਕੁਦਰਤੀ੬੪ = bz_acc_get(0);
     ਜਦਤੱਕ bz_state[3] < n {
         ਜੇ bz_state[2] >= bz_state[0] {
             bz_state[4] = 1;
+            bz_acc_set(0, acc_v);
             ਵਾਪਸ 0;
         }
         ਰੱਖ raw_byte = bz_in[bz_state[2]];
         ਰੱਖ byte_u: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(raw_byte);
-        ਬਦਲ acc_v: ਕੁਦਰਤੀ੬੪ = bz_acc_get(0);
         acc_v = (acc_v << 8) | byte_u;
-        bz_acc_set(0, acc_v);
         bz_state[2] = bz_state[2] + 1;
         bz_state[3] = bz_state[3] + 8;
     }
     bz_state[3] = bz_state[3] - n;
-    ਰੱਖ acc_final: ਕੁਦਰਤੀ੬੪ = bz_acc_get(0);
-    ਰੱਖ v = (acc_final >> ਜਾਂਚਬਦਲੀ(bz_state[3]))
+    ਰੱਖ v = (acc_v >> ਜਾਂਚਬਦਲੀ(bz_state[3]))
         & ((1 << ਜਾਂਚਬਦਲੀ(n)) - 1);
     ਜੇ bz_state[3] == 0 {
         bz_acc_set(0, 0);
     } ਨਹੀਂਤਾਂ {
-        bz_acc_set(0, acc_final & ((1 << ਜਾਂਚਬਦਲੀ(bz_state[3])) - 1));
+        bz_acc_set(0,
+            acc_v & ((1 << ਜਾਂਚਬਦਲੀ(bz_state[3])) - 1));
     }
     ਵਾਪਸ v;
 }
