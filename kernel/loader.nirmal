@@ -7,82 +7,131 @@
 // boot image needs no native-memory shim for the loader.
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਕਰਨਲਲੋਡਰ;
+// Staged image/frames for the hosted golden: same core,
+// byte access through these arrays instead of pointers.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੰਚਫਾਇਲ: [ਕੁਦਰਤੀ੮; 12288];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੰਚਰਾਖੀ: [ਕੁਦਰਤੀ੮; 8194];
+ਜਨਤਕ ਕੰਮ ਮੰਚਫਾਇਲਰੱਖੋ(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= 12288 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ v: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(b);
+    ਮੰਚਫਾਇਲ[i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਮੰਚਫਾਇਲਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 12288 { ਵਾਪਸ -1; }
+    ਰੱਖ v: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਮੰਚਫਾਇਲ[i]);
+    ਵਾਪਸ v;
+}
+ਜਨਤਕ ਕੰਮ ਮੰਚਰਾਖੀਰੱਖੋ(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= 8194 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ v: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(b);
+    ਮੰਚਰਾਖੀ[i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਮੰਚਰਾਖੀਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 8194 { ਵਾਪਸ -1; }
+    ਰੱਖ v: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਮੰਚਰਾਖੀ[i]);
+    ਵਾਪਸ v;
+}
 
+ਕੰਮ elf_byte(data: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨,
+             staged: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ staged != 0 {
+        ਰੱਖ v: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਮੰਚਫਾਇਲ[at]);
+        ਵਾਪਸ v;
+    }
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ v: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(*(data + at));
+        ਵਾਪਸ v;
+    }
+}
 ਕੰਮ elf_word(data: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨,
-             width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+             width: ਪੂਰਨ੩੨, staged: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
     ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
     ਬਦਲ index = 0;
-    ਅਸੁਰੱਖਿਅਤ {
-        ਜਦਤੱਕ index < width {
-            ਰੱਖ pointer = data + (at + index);
-            ਰੱਖ byte: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(*pointer);
-            ਰੱਖ shift: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(index * 8);
-            value = value | (byte << shift);
-            index = index + 1;
-        }
+    ਜਦਤੱਕ index < width {
+        ਰੱਖ byte = elf_byte(data, at + index, staged);
+        ਰੱਖ shift: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(index * 8);
+        value = value | (byte << shift);
+        index = index + 1;
     }
     ਵਾਪਸ value;
 }
-ਕੰਮ elf_header(data: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ {
-    ਜੇ elf_word(data, 0, 8) != 282584257676671 ||
-        elf_word(data, 8, 8) != 0 { ਵਾਪਸ ਝੂਠ; }
-    ਵਾਪਸ elf_word(data, 16, 2) == 2 &&
-        elf_word(data, 18, 2) == 62 &&
-        elf_word(data, 20, 4) == 1 &&
-        elf_word(data, 24, 8) == 8388608 &&
-        elf_word(data, 32, 8) == 64 &&
-        elf_word(data, 48, 4) == 0 &&
-        elf_word(data, 52, 2) == 64 &&
-        elf_word(data, 54, 2) == 56 &&
-        elf_word(data, 56, 2) == 1;
+ਕੰਮ elf_header(data: *ਬਦਲ ਕੁਦਰਤੀ੮, staged: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ elf_word(data, 0, 8, staged) != 282584257676671 ||
+        elf_word(data, 8, 8, staged) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ elf_word(data, 16, 2, staged) == 2 &&
+        elf_word(data, 18, 2, staged) == 62 &&
+        elf_word(data, 20, 4, staged) == 1 &&
+        elf_word(data, 24, 8, staged) == 8388608 &&
+        elf_word(data, 32, 8, staged) == 64 &&
+        elf_word(data, 48, 4, staged) == 0 &&
+        elf_word(data, 52, 2, staged) == 64 &&
+        elf_word(data, 54, 2, staged) == 56 &&
+        elf_word(data, 56, 2, staged) == 1;
 }
-ਕੰਮ elf_size(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
-    ਜੇ data == ਖਾਲੀਪਤਾ || size < 120 || !elf_header(data) {
+ਕੰਮ elf_size(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
+             staged: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ (staged == 0 && data == ਖਾਲੀਪਤਾ) || size < 120 ||
+        !elf_header(data, staged) {
         ਵਾਪਸ 0;
     }
-    ਰੱਖ count = elf_word(data, 96, 8);
-    ਜੇ elf_word(data, 64, 4) != 1 ||
-        elf_word(data, 68, 4) != 5 ||
-        elf_word(data, 72, 8) != 4096 ||
-        elf_word(data, 80, 8) != 8388608 ||
-        elf_word(data, 88, 8) != 8388608 ||
-        elf_word(data, 104, 8) != count ||
-        elf_word(data, 112, 8) != 4096 ||
+    ਰੱਖ count = elf_word(data, 96, 8, staged);
+    ਜੇ elf_word(data, 64, 4, staged) != 1 ||
+        elf_word(data, 68, 4, staged) != 5 ||
+        elf_word(data, 72, 8, staged) != 4096 ||
+        elf_word(data, 80, 8, staged) != 8388608 ||
+        elf_word(data, 88, 8, staged) != 8388608 ||
+        elf_word(data, 104, 8, staged) != count ||
+        elf_word(data, 112, 8, staged) != 4096 ||
         count <= 0 || count > 8192 ||
         size < 4096 || count > size - 4096 { ਵਾਪਸ 0; }
     ਵਾਪਸ count;
 }
 ਕੰਮ fill_code_frame(data: *ਬਦਲ ਕੁਦਰਤੀ੮,
                     frame: *ਬਦਲ ਕੁਦਰਤੀ੮,
-                    offset: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) {
+                    offset: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨,
+                    staged: ਪੂਰਨ੩੨) {
     ਬਦਲ available = count - offset;
     ਜੇ available > 4096 { available = 4096; }
     ਜੇ available < 0 { available = 0; }
     ਬਦਲ i = 0;
-    ਅਸੁਰੱਖਿਅਤ {
-        ਜਦਤੱਕ i < 4096 {
-            ਰੱਖ dst = frame + i;
-            ਜੇ i < available {
-                ਰੱਖ src = data + (4096 + offset + i);
-                *dst = *src;
-            } ਨਹੀਂਤਾਂ {
-                *dst = 0;
-            }
-            i = i + 1;
+    ਜਦਤੱਕ i < 4096 {
+        ਬਦਲ b: ਕੁਦਰਤੀ੮ = 0;
+        ਜੇ i < available {
+            ਰੱਖ bv = elf_byte(data, 4096 + offset + i, staged);
+            b = ਜਾਂਚਬਦਲੀ(bv);
         }
+        ਜੇ staged != 0 {
+            ਮੰਚਰਾਖੀ[1 + offset + i] = b;
+        } ਨਹੀਂਤਾਂ {
+            ਅਸੁਰੱਖਿਅਤ { *(frame + i) = b; }
+        }
+        i = i + 1;
     }
 }
 
+ਕੰਮ load_core(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
+              first: *ਬਦਲ ਕੁਦਰਤੀ੮,
+              second: *ਬਦਲ ਕੁਦਰਤੀ੮,
+              staged: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ staged == 0 &&
+        (first == ਖਾਲੀਪਤਾ || second == ਖਾਲੀਪਤਾ) { ਵਾਪਸ 0; }
+    ਰੱਖ count = elf_size(data, size, staged);
+    ਜੇ count == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ bytes: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(count);
+    fill_code_frame(data, first, 0, bytes, staged);
+    fill_code_frame(data, second, 4096, bytes, staged);
+    ਵਾਪਸ 1;
+}
 ਜਨਤਕ ਕੰਮ load_user(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
                    first: *ਬਦਲ ਕੁਦਰਤੀ੮,
                    second: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
-    ਜੇ first == ਖਾਲੀਪਤਾ || second == ਖਾਲੀਪਤਾ { ਵਾਪਸ 0; }
-    ਰੱਖ count = elf_size(data, size);
-    ਜੇ count == 0 { ਵਾਪਸ 0; }
-    ਰੱਖ bytes: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(count);
-    fill_code_frame(data, first, 0, bytes);
-    fill_code_frame(data, second, 4096, bytes);
-    ਵਾਪਸ 1;
+    ਵਾਪਸ load_core(data, size, first, second, 0);
+}
+ਜਨਤਕ ਕੰਮ ਮੰਚਲੋਡ(size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ p: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਖਾਲੀਪਤਾ;
+    ਵਾਪਸ load_core(p, size, p, p, 1);
 }
 
 ਜਨਤਕ ਕੰਮ user_range(address: ਪੂਰਨ੬੪, length: ਪੂਰਨ੬੪,
