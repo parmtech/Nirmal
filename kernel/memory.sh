@@ -4,15 +4,21 @@
 native_map() {
     local opt=$1 status=0
     "$native_kit/nirmal-emitter" kernel/map.nirmal --driver-strict --single-core --driver-library \
-        --extern-symbol map_offer=nirmal_export_offer > "$out/map-$opt.ll" || status=$?
+        > "$out/map-$opt.ll" || status=$?
     [[ "$status" == 42 ]]
     "$native_kit/nirmal-native" "$out/map-$opt.ll" --emit-object --driver-library \
         > "$out/map-nirmal-$opt.o"
-    # Keep the established C ABI for the remaining memory supervisor.
-    objcopy --redefine-sym pub10921702=seed_memory "$out/map-nirmal-$opt.o" "$out/map-$opt.o"
-    cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/map_test.c "$out/map-$opt.o" \
-        -o "$out/map-$opt-test"
-    "$out/map-$opt-test" | tee -a "$out/status.log"
+    # Keep the established C ABI for the memory supervisor.
+    # pub hashes: name-hash seed_memory/ਪੇਸ਼ਫਰੇਮ + module ਕਰਨਲਨਕਸ਼ਾ.
+    nm -g --defined-only "$out/map-nirmal-$opt.o" > "$out/map-$opt.symbols"
+    grep -Eq ' T pub10921702m21968356$' "$out/map-$opt.symbols"
+    grep -Eq ' T pub9576906m21968356$' "$out/map-$opt.symbols"
+    objcopy --keep-global-symbol=seed_memory --keep-global-symbol=map_frame \
+        --redefine-sym pub10921702m21968356=seed_memory \
+        --redefine-sym pub9576906m21968356=map_frame \
+        "$out/map-nirmal-$opt.o" "$out/map-$opt.o"
+    # map C oracle retired: map_test.nirmal golden in the
+    # gate extra set; QEMU memory boots offer the frames.
 }
 
 memory_images() {
@@ -47,6 +53,7 @@ memory_images() {
         --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_invlpg=memory_invlpg \
         --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_window_pt=memory_window_pt \
         --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::seed_memory=seed_memory \
+        --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::map_frame=map_frame \
         --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_take=frames_take \
         --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_release=frames_release \
         --extern-symbol ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_count=frames_count \

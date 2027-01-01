@@ -14,20 +14,24 @@ user_images() {
     objdump -dr "$user-entry.o" "$user.o" > "$user.disasm"
     readelf -hlsW "$user.elf64" > "$user.txt"
     local status=0
-    "$native_kit/nirmal-emitter" compiler/native/guest-elf.nirmal kernel/loader.nirmal \
+    "$native_kit/nirmal-emitter" kernel/loader.nirmal \
         --driver-strict --single-core --driver-library \
-        --extern-symbol loader_copy=native_copy_bytes --extern-symbol loader_fill=native_fill_bytes \
         > "$out/loader-$opt.ll" || status=$?
     [[ "$status" == 42 ]]
     "$native_kit/nirmal-native" "$out/loader-$opt.ll" --emit-object --driver-library \
         > "$out/loader-nirmal-$opt.o"
-    "$native_kit/nirmal-native" --write-native-memory > "$out/loader-memory-$opt.o"
-    loader_objects+=("$out/loader-memory-$opt.o")
-    # Keep the established C ABI for the remaining kernel supervisors.
-    objcopy --redefine-sym pub32177886=load_user --redefine-sym pub21537221=user_range \
+    # Keep the established C ABI for the kernel supervisors.
+    # pub hashes: name-hash load_user/user_range + module ਕਰਨਲਲੋਡਰ.
+    nm -g --defined-only "$out/loader-nirmal-$opt.o" > "$out/loader-$opt.symbols"
+    grep -Eq ' T pub32177886m19393385$' "$out/loader-$opt.symbols"
+    grep -Eq ' T pub21537221m19393385$' "$out/loader-$opt.symbols"
+    objcopy --keep-global-symbol=load_user --keep-global-symbol=user_range \
+        --redefine-sym pub32177886m19393385=load_user \
+        --redefine-sym pub21537221m19393385=user_range \
         "$out/loader-nirmal-$opt.o" "$out/loader-$opt.o"
-    cc "${flags[@]}" -O2 -no-pie kernel/loader_test.c "${loader_objects[@]}" -o "$out/loader-$opt-test"
-    "$out/loader-$opt-test" "$user.elf64" | tee -a "$out/status.log"
+    # loader C oracle retired: loader_test.nirmal golden
+    # in the gate extra set; QEMU process/console boots
+    # load the real guest ELFs.
     user_image=(--embed-user "$user.elf64")
     "$native_kit/nirmal-native" --write-kernel-start-user > "$user-start.o"
     "$native_kit/nirmal-native" --write-kernel-rings > "$out/rings-asm.o"

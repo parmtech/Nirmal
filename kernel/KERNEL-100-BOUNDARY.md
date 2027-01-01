@@ -614,3 +614,18 @@ migration boots. Foreign kernel files 34 -> 29.
 Remaining: qemu_enforce/wire/pt asm+shell, layout.ld,
 harness shell, Python 4, map/loader/shell/volume C
 oracles + headers, shell.c adapter. Not 100% yet.
+
+## Slice B continued: map/loader C oracle goldens
+
+`kernel/map.nirmal` is now module `ਕਰਨਲਨਕਸ਼ਾ`: pure decoder
+records offered frames (`ਪੇਸ਼ਫਰੇਮ`), boot caller offers each
+and fails closed. `kernel/loader.nirmal` is now module
+`ਕਰਨਲਲੋਡਰ`: ELF validation mirrors guest-elf, copy/zero are
+byte loops, no native-memory shim. Goldens
+`kernel/map_test.nirmal` + `kernel/loader_test.nirmal`
+mirror the retired C oracles (offer-failure is caller-side;
+real guest ELFs proven by QEMU process/console boots).
+Gate extra 47->49. Deleted: `map_test.c`, `loader_test.c`,
+`map.h`, `loader.h`. Foreign 29->25. Not 100% yet:
+shell adapter/tests, volume oracle, qemu_enforce/wire/pt
+asm, layout.ld, harness shell + Python remain.

@@ -21,6 +21,7 @@
 ਬਾਹਰੀ ਕੰਮ memory_window_pt() -> ਕੁਦਰਤੀ੬੪;
 ਬਾਹਰੀ ਕੰਮ seed_memory(low: *ਬਦਲ ਕੁਦਰਤੀ੮,
                         info: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ map_frame(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ frames_take() -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ frames_release(fr: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ frames_count(zero: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
@@ -175,6 +176,13 @@
         ਗਿਣਤੀਸੁਨੇਹਾ(code);
         memory_serial_put(10);
         ਵਾਪਸ 1;
+    }
+    ਬਦਲ offer_i = 0;
+    ਜਦਤੱਕ offer_i < count {
+        ਜੇ frames_offer(map_frame(offer_i)) != 1 {
+            ਵਾਪਸ ਫੇਲ੍ਹ(122);
+        }
+        offer_i = offer_i + 1;
     }
     ਜੇ frames_count(0) != count { ਵਾਪਸ ਫੇਲ੍ਹ(122); }
     ਜੇ frames_release(0) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(123); }

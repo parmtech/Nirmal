@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// Multiboot v1 to the frame allocator. The caller serializes boot-time use.
-ਬਾਹਰੀ ਕੰਮ map_offer(frame: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+// Multiboot v1 map decoder. Pure: seed_memory records
+// the offered frames in order (ਪੇਸ਼ਫਰੇਮ) and returns
+// their count or a negative error; the caller offers
+// each frame to the allocator and fails closed on any
+// refusal. The caller serializes boot-time use.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਨਕਸ਼ਾ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੇਸ਼ਕੀ: [ਪੂਰਨ੩੨; 32256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੇਸ਼ਗਿਣਤੀ_ਸੈੱਲ: [ਪੂਰਨ੩੨; 1];
+ਜਨਤਕ ਕੰਮ ਪੇਸ਼ਫਰੇਮ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਪੇਸ਼ਗਿਣਤੀ_ਸੈੱਲ[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਪੇਸ਼ਕੀ[i];
+}
 
 // Half-open byte intervals sorted by start: usable, then reserved.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ starts: [ਪੂਰਨ੩੨; 512];
@@ -69,7 +80,9 @@
 ਕੰਮ offer_span(first: ਪੂਰਨ੩੨, last: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ frame = first;
     ਜਦਤੱਕ frame < last {
-        ਜੇ map_offer(frame) != 1 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਪੇਸ਼ਗਿਣਤੀ_ਸੈੱਲ[0] >= 32256 { ਵਾਪਸ ਝੂਠ; }
+        ਪੇਸ਼ਕੀ[ਪੇਸ਼ਗਿਣਤੀ_ਸੈੱਲ[0]] = frame;
+        ਪੇਸ਼ਗਿਣਤੀ_ਸੈੱਲ[0] = ਪੇਸ਼ਗਿਣਤੀ_ਸੈੱਲ[0] + 1;
         frame = frame + 1;
     }
     ਵਾਪਸ ਸੱਚ;
@@ -109,6 +122,7 @@
 }
 
 ਜਨਤਕ ਕੰਮ seed_memory(low: *ਬਦਲ ਕੁਦਰਤੀ੮, address: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਪੇਸ਼ਗਿਣਤੀ_ਸੈੱਲ[0] = 0;
     ਰੱਖ info: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(address);
     ਜੇ low == ਖਾਲੀਪਤਾ || !low_range(info, 88) { ਵਾਪਸ -1; }
     ਰੱਖ flags = read_word(low, address);
