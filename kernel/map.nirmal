@@ -149,8 +149,8 @@
     ਰੱਖ flags = read_word(low, address, staged);
     ਜੇ (flags & 64) == 0 || (flags & -592) != 0 { ਵਾਪਸ -1; } // Allowed mask: 0x24f.
     ਜੇ (flags & 8) != 0 && read_word(low, address + 20, staged) != 0 { ਵਾਪਸ -1; }
-    ਜੇ (flags & 4) != 0 && !low_string(low, read_word(low, address + 16, staged, staged)) { ਵਾਪਸ -1; }
-    ਜੇ (flags & 512) != 0 && !low_string(low, read_word(low, address + 64, staged, staged)) { ਵਾਪਸ -1; }
+    ਜੇ (flags & 4) != 0 && !low_string(low, read_word(low, address + 16, staged), staged) { ਵਾਪਸ -1; }
+    ਜੇ (flags & 512) != 0 && !low_string(low, read_word(low, address + 64, staged), staged) { ਵਾਪਸ -1; }
     ਰੱਖ bytes = read_word(low, address + 44, staged);
     ਰੱਖ start = read_word(low, address + 48, staged);
     ਜੇ bytes == 0 || !low_range(start, bytes) { ਵਾਪਸ -1; }
