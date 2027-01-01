@@ -12919,7 +12919,7 @@
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ begins(line, "ret ") {
             ਜੇ loop_state[0] == 1 || loop_state[0] == 2 { ਵਾਪਸ -1; }
-            ਜੇ !emit_return_value(line) { ਵਾਪਸ -1; }
+            ਜੇ !emit_return_value(line) { fail_code[0] = 44; ਵਾਪਸ -1; }
             ਬਦਲ after = end + 1;
             ਜੇ pending_arm[0] {
                 emit(2831, 2); // ud2 if the exit syscall returns
@@ -12972,7 +12972,7 @@
                 short = emit_two_arm_region(ir, line, next_end + 1, following, ਲੰਬਾਈ(ir), -1, 0,
                                              nested_only);
             }
-            ਜੇ short < 0 { ਵਾਪਸ -1; }
+            ਜੇ short < 0 { fail_code[0] = 42; ਵਾਪਸ -1; }
             ਜੇ short > 0 {
                 at = short;
                 block = short_join_label[0];
@@ -12981,7 +12981,7 @@
                 ਜੇ loop_state[0] == 1 {
                     spin_retry[0] = retry_block_to_header(ir, next_end + 1);
                 }
-                ਜੇ !emit_conditional(line, following) { ਵਾਪਸ -1; }
+                ਜੇ !emit_conditional(line, following) { fail_code[0] = 43; ਵਾਪਸ -1; }
                 spin_retry[0] = ਝੂਠ;
                 block = following;
                 at = next_end + 1;
@@ -13051,7 +13051,7 @@
     next_line_end[0] = find_byte(ir, end + 1, 10);
             // The emitter's loop induction proof indents its nsw instruction.
     instruction_at[0] = at;
-    ਜੇ !instruction_range(ir, at, end) { ਵਾਪਸ -1; }
+    ਜੇ !instruction_range(ir, at, end) { fail_code[0] = 41; ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
@@ -13891,7 +13891,7 @@
         ਜੇ kind >= 0 {
             fail_at[0] = at;
             at = compile_helper(ir, helper_name_at(ir, at, kind), kind);
-            ਜੇ at < 0 { fail_code[0] = 26; ਵਾਪਸ ਝੂਠ; }
+            ਜੇ at < 0 { ਜੇ fail_code[0] == 0 { fail_code[0] = 26; } ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ public_kind >= 0 {
             fail_at[0] = at;
             at = read_public_function(ir, at, public_kind, mode == 7);
