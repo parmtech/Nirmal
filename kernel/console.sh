@@ -19,8 +19,9 @@ console_images() {
     "$native_kit/nirmal-native" --write-guest-console > "$out/app-io-shim.o"
     "$native_kit/nirmal-native" --write-guest-start > "$out/calc-entry.o"
     app_io+=("$out/app-io-shim.o")
-    for lines in 30 55 65 110; do
+    for lines in 31 56 63 110; do
         head -n "$lines" kernel/shell_adapter.nirmal > "$out/probe-adapter.nirmal"
+        printf 'ਜਨਤਕ ਕੰਮ shell_main() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }\n' >> "$out/probe-adapter.nirmal"
         probe_status=0
         "$native_kit/nirmal-emitter" "$out/probe-adapter.nirmal" kernel/shell_core_extern.nirmal --driver-strict --single-core --driver-library --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_request=console_request --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_lines=console_lines > "$out/probe.ll" 2>/dev/null || probe_status=$?
         probe_native=0
