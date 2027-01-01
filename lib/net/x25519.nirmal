@@ -141,14 +141,14 @@
         + ਜਾਂਚਬਦਲੀ(ਜਾਂਚਬਦਲੀ(38) * carry_v);
     fe_carry(out_s);
 }
-ਕੰਮ fe_cswap(swap: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
-    // swap is 0 or 1; arithmetic select, no branch.
+ਕੰਮ fe_cswap(sw: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
+    // sw is 0 or 1; arithmetic select, no branch.
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 16 {
         ਰੱਖ av = fe[a * 16 + i];
         ਰੱਖ bv = fe[b * 16 + i];
-        fe[a * 16 + i] = av * (1 - swap) + bv * swap;
-        fe[b * 16 + i] = bv * (1 - swap) + av * swap;
+        fe[a * 16 + i] = av * (1 - sw) + bv * sw;
+        fe[b * 16 + i] = bv * (1 - sw) + av * sw;
         i = i + 1;
     }
 }
@@ -247,13 +247,13 @@
     fe_zero(2);
     fe_copy(3, 0);
     fe_one(4);
-    ਬਦਲ swap = 0;
+    ਬਦਲ sw = 0;
     ਬਦਲ t = 254;
     ਜਦਤੱਕ t >= 0 {
         ਰੱਖ kbit = (x_scalar[t / 8] >> (t % 8)) & 1;
-        swap = swap ^ kbit;
-        fe_cswap(swap, 1, 3);
-        fe_cswap(swap, 2, 4);
+        sw = sw ^ kbit;
+        fe_cswap(sw, 1, 3);
+        fe_cswap(sw, 2, 4);
         fe_add(5, 1, 2);
         fe_mul(6, 5, 5);
         fe_sub(7, 1, 2);
@@ -272,11 +272,11 @@
         fe_mul_a24(14, 9);
         fe_add(14, 6, 14);
         fe_mul(2, 9, 14);
-        swap = kbit;
+        sw = kbit;
         t = t - 1;
     }
-    fe_cswap(swap, 1, 3);
-    fe_cswap(swap, 2, 4);
+    fe_cswap(sw, 1, 3);
+    fe_cswap(sw, 2, 4);
     fe_inv(14, 2);
     fe_mul(1, 1, 14);
     fe_encode(1);

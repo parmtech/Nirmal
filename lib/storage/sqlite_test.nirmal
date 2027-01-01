@@ -29,6 +29,7 @@
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("senses") { ਵਾਪਸ 8; }
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("279") { ਵਾਪਸ 9; }
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ 10; }
+    ਲਿਖੋ("SQLITE_PHASE_SENSES\n");
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 300 {
         ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(1, i + 1) { ਵਾਪਸ 11; }
@@ -44,6 +45,7 @@
         ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ 16; }
         i = i + 1;
     }
+    ਲਿਖੋ("SQLITE_PHASE_SENSES_DONE\n");
     ਲਿਖੋ("SQLITE_PHASE_BIG\n");
     ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_table("big",
         "CREATE TABLE big(id TEXT PRIMARY KEY, body TEXT)") {
