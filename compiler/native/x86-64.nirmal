@@ -196,6 +196,14 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_left: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_bound: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_in_eax: [ਤਰਕ; 1];
+// Constant-compare fold: an i32 icmp with both operands constant
+// (the emitter's shift-amount guards, icmp uge 4,32, are the hot
+// case) whose only use is the branch on the next line emits no
+// code at all; pending_const_value holds its 0/1 result beside
+// pending_cmp_slot and the branch becomes unconditional or
+// never-taken. -1 = no constant compare pending. Any other use
+// materializes the Boolean through materialize_pending.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_const_value: [ਪੂਰਨ੩੨; 1];
 // Set when the last cmp compared a promoted register directly
 // against an immediate, so EAX does not hold the left operand.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ cmp_direct_reg: [ਤਰਕ; 1];
@@ -528,6 +536,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_dividend: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_mask: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_wide: [ਤਰਕ; 1];
+// The same TEST fusion for a mask-and: and i32/i64 x,mask whose
+// only use is icmp eq/ne against 0 ((x&1)!=0 is the hot case);
+// pending_rem_* carry it exactly as for a remainder.
 
 // SSA register allocation: integer/boolean SSA temporaries (%t values
 // of slot kinds 3, 8 and 4) are kept in caller-saved registers
@@ -964,12 +975,29 @@
     ਰੱਖ wide = alias_wide[id];
     alias_reg[id] = 0;
     alias_spilling[0] = ਸੱਚ;
-    emit(80, 1); // push rax
-    emit_reg_move(reg, wide, ਝੂਠ);
-    store_integer(slot_offset[id] + 8 + outgoing_frame[0], wide);
-    emit(88, 1); // pop rax
+    // Direct mov [rsp+disp],reg: one instruction preserving EAX
+    // and the flags, instead of push/mov/store/pop through EAX.
+    // Raw emission, like the SSA pool spill, so a deferred EAX
+    // result and a fused compare both survive it.
+    ਰੱਖ disp = slot_offset[id] + outgoing_frame[0];
+    ਬਦਲ rex: ਪੂਰਨ੬੪ = 64;
+    ਜੇ wide { rex = rex + 8; }
+    ਜੇ reg > 0 && reg < 5 { rex = rex + 4; }
+    ਜੇ rex != 64 { emit_raw(rex, 1); }
+    emit_raw(137, 1); // mov r/m,reg
+    ਬਦਲ field: ਪੂਰਨ੬੪ = 3; // ebx
+    ਜੇ reg == 5 { field = 5; } // ebp
+    ਨਹੀਂਤਾਂ ਜੇ reg > 0 { field = ਜਾਂਚਬਦਲੀ(reg + 3); }
+    ਜੇ disp < 128 {
+        emit_raw(64 + field * 8 + 4, 1);
+        emit_raw(36, 1); // SIB: [rsp+disp8]
+        emit_raw(ਜਾਂਚਬਦਲੀ(disp), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit_raw(128 + field * 8 + 4, 1);
+        emit_raw(36, 1); // SIB: [rsp+disp32]
+        emit_raw(ਜਾਂਚਬਦਲੀ(disp), 4);
+    }
     alias_spilling[0] = ਝੂਠ;
-    eax_cache_offset[0] = -1;
 }
 
 ਕੰਮ spill_all_aliases() {
@@ -2721,6 +2749,197 @@
     ਵਾਪਸ ਝੂਠ;
 }
 
+// Register field encoding for a promoted register (0=RBX,
+// 1..4=R12..R15, 5=RBP) in a ModRM reg field.
+ਕੰਮ promoted_reg_field(reg: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ reg == 0 { ਵਾਪਸ 3; }
+    ਜੇ reg == 5 { ਵਾਪਸ 5; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(reg + 3);
+}
+
+// Defer a stack-local load whose only use is the right operand
+// of the icmp on the next line, when that compare will take the
+// direct register-vs-home-slot form: the load itself (and the
+// spill of a deferred left operand it would clobber) never
+// happens. The result slot records load_source so try_direct_cmp
+// finds the home slot. Declines unless the left operand is
+// already a promoted register or the deferred EAX result, which
+// is exactly when the direct compare is guaranteed to fire.
+ਕੰਮ try_defer_load(name: ਲਿਖਤ, ir: ਲਿਖਤ, next_at: ਪੂਰਨ੩੨,
+                    next_end: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨, rhs: ਲਿਖਤ,
+                    wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !scan_ok[0] || !begins(name, "%t") || next_at < 0 ||
+        next_at >= ਲੰਬਾਈ(ir) || inline_offset[0] != 0 ||
+        pending_compare_bare[0] {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
+    ਜੇ token < 0 || token >= 65536 || temp_use_count[token] != 2 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ address = ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13);
+    ਜੇ !begins(address, "%v") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ source = slot_id(address, 118);
+    ਬਦਲ address_kind = 2;
+    ਬਦਲ kind = 3;
+    ਜੇ wide { address_kind = 7; kind = 8; }
+    ਜੇ source < 0 || slot_kind[source] != address_kind ||
+        slot_register[source] >= 0 ||
+        eax_pending_offset[0] == slot_offset[source] {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ pool = 0;
+    ਜਦਤੱਕ pool < 6 {
+        ਜੇ ssa_reg_valid[pool] && ssa_reg_pending[pool] &&
+            ssa_reg_offset[pool] == slot_offset[source] {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        pool = pool + 1;
+    }
+    ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
+    ਰੱਖ equal = find_byte(next_line, 0, 61);
+    ਜੇ equal <= 2 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ next_rhs = ਟੁਕੜਾ(next_line, equal + 1,
+                         ਲੰਬਾਈ(next_line) - equal - 1);
+    ਜੇ !begins(next_rhs, "icmp ") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ split = find_byte(next_rhs, 5, 32);
+    ਬਦਲ type_text = " i32 ";
+    ਜੇ wide { type_text = " i64 "; }
+    ਜੇ ਟੁਕੜਾ(next_rhs, split, 5) != type_text { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ comma = find_byte(next_rhs, split + 5, 44);
+    ਜੇ comma >= ਲੰਬਾਈ(next_rhs) ||
+        ਟੁਕੜਾ(next_rhs, comma + 1,
+               ਲੰਬਾਈ(next_rhs) - comma - 1) != name {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ left = ਟੁਕੜਾ(next_rhs, split + 5, comma - split - 5);
+    ਜੇ !begins(left, "%t") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ left_id = slot_id(left, 116);
+    ਜੇ left_id < 0 || slot_kind[left_id] != kind { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ left_ready = alias_reg[left_id] > 0 &&
+        alias_wide[left_id] == wide;
+    ਜੇ eax_pending_offset[0] >= 0 &&
+        eax_pending_offset[0] == slot_offset[left_id] &&
+        eax_pending_wide[0] == wide {
+        left_ready = ਸੱਚ;
+    }
+    ਜੇ !left_ready { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
+    load_source[result] = source;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Direct compare codegen for a non-constant icmp operand pair:
+// promoted-register vs promoted-register, promoted-register vs
+// a stack local's home slot (the loop bound that did not win a
+// register), or the deferred EAX result vs either. One CMP
+// instead of mov/mov/cmp through ECX/EAX. Sets imm_applied so
+// the caller skips its cmp ecx,eax; cmp_direct_reg records
+// whether EAX holds the left operand for guard tracking.
+ਕੰਮ try_direct_cmp(left: ਲਿਖਤ, right: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
+    ਬਦਲ kind = 3;
+    ਜੇ wide { kind = 8; }
+    ਬਦਲ left_id = -1;
+    ਬਦਲ right_id = -1;
+    ਜੇ ਲੰਬਾਈ(left) >= 3 && ਬਾਈਟ(left, 0) == 37 &&
+        ਬਾਈਟ(left, 1) == 116 {
+        left_id = slot_id(left, 116);
+    }
+    ਜੇ ਲੰਬਾਈ(right) >= 3 && ਬਾਈਟ(right, 0) == 37 &&
+        ਬਾਈਟ(right, 1) == 116 {
+        right_id = slot_id(right, 116);
+    }
+    ਜੇ left_id < 0 || right_id < 0 ||
+        slot_kind[left_id] != kind || slot_kind[right_id] != kind {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ left_reg = -1;
+    ਜੇ alias_reg[left_id] > 0 && alias_wide[left_id] == wide {
+        left_reg = alias_reg[left_id] - 1;
+    }
+    ਬਦਲ left_eax = eax_pending_offset[0] >= 0 &&
+        eax_pending_offset[0] == slot_offset[left_id] &&
+        eax_pending_wide[0] == wide;
+    // A bare compare materializes into EAX on the next emit,
+    // which would clobber a deferred left operand before the CMP.
+    ਜੇ pending_compare_bare[0] && left_eax { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ left_reg < 0 && !left_eax { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ right_reg = -1;
+    ਜੇ alias_reg[right_id] > 0 && alias_wide[right_id] == wide {
+        right_reg = alias_reg[right_id] - 1;
+    }
+    // Right operand as a stack local's home slot: the load temp
+    // names its source local, whose slot is authoritative unless
+    // a deferred store to it is still pending in EAX or in the
+    // SSA register pool.
+    ਬਦਲ right_disp = -1;
+    ਜੇ right_reg < 0 && load_source[right_id] >= 0 {
+        ਰੱਖ source = load_source[right_id];
+        ਬਦਲ address_kind = 2;
+        ਜੇ wide { address_kind = 7; }
+        ਜੇ slot_register[source] < 0 &&
+            slot_kind[source] == address_kind &&
+            eax_pending_offset[0] != slot_offset[source] {
+            ਬਦਲ blocked = ਝੂਠ;
+            ਬਦਲ pool = 0;
+            ਜਦਤੱਕ pool < 6 {
+                ਜੇ ssa_reg_valid[pool] && ssa_reg_pending[pool] &&
+                    ssa_reg_offset[pool] == slot_offset[source] {
+                    blocked = ਸੱਚ;
+                }
+                pool = pool + 1;
+            }
+            ਜੇ !blocked {
+                right_disp = slot_offset[source] + outgoing_frame[0];
+            }
+        }
+    }
+    ਜੇ right_reg < 0 && right_disp < 0 { ਵਾਪਸ ਝੂਠ; }
+    eax_preserve[0] = ਸੱਚ;
+    ਜੇ right_reg >= 0 {
+        // cmp left,right: 39 /r, reg field is the right operand.
+        ਬਦਲ rex: ਪੂਰਨ੬੪ = 64;
+        ਜੇ wide { rex = rex + 8; }
+        ਜੇ right_reg > 0 && right_reg < 5 { rex = rex + 4; }
+        ਜੇ left_reg > 0 && left_reg < 5 { rex = rex + 1; }
+        ਜੇ rex != 64 { emit(rex, 1); }
+        emit(57, 1); // cmp r/m,reg
+        ਬਦਲ rm: ਪੂਰਨ੬੪ = 0; // eax
+        ਜੇ left_reg >= 0 { rm = promoted_reg_field(left_reg); }
+        emit(192 + promoted_reg_field(right_reg) * 8 + rm, 1);
+    } ਨਹੀਂਤਾਂ {
+        // cmp left,[rsp+disp]: 3b /r with SIB for rsp base.
+        ਬਦਲ rex: ਪੂਰਨ੬੪ = 64;
+        ਜੇ wide { rex = rex + 8; }
+        ਜੇ left_reg > 0 && left_reg < 5 { rex = rex + 4; }
+        ਜੇ rex != 64 { emit(rex, 1); }
+        emit(59, 1); // cmp reg,r/m
+        ਬਦਲ field: ਪੂਰਨ੬੪ = 0; // eax
+        ਜੇ left_reg >= 0 { field = promoted_reg_field(left_reg); }
+        ਜੇ right_disp < 128 {
+            emit(64 + field * 8 + 4, 1);
+            emit(36, 1); // SIB: [rsp+disp8]
+            emit(ਜਾਂਚਬਦਲੀ(right_disp), 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(128 + field * 8 + 4, 1);
+            emit(36, 1); // SIB: [rsp+disp32]
+            emit(ਜਾਂਚਬਦਲੀ(right_disp), 4);
+        }
+    }
+    eax_preserve[0] = ਝੂਠ;
+    ਜੇ left_reg >= 0 && alias_single[left_id] { drop_alias(left_id); }
+    ਜੇ right_reg >= 0 && alias_single[right_id] {
+        drop_alias(right_id);
+    }
+    ਜੇ left_eax && (eax_pending_single[0] || temp_single_use(left)) {
+        eax_pending_offset[0] = -1;
+    }
+    cmp_direct_reg[0] = ਝੂਠ;
+    ਜੇ left_reg >= 0 { cmp_direct_reg[0] = ਸੱਚ; }
+    imm_applied[0] = ਸੱਚ;
+    ਵਾਪਸ ਸੱਚ;
+}
+
 // Like emit_integer_pair, but when one side is an imm32 constant the
 // operation is folded into an immediate form applied to ECX and
 // imm_applied is set; the caller then skips its register-register op.
@@ -2764,6 +2983,9 @@
         variable = right;
     }
     ਜੇ !folded {
+        ਜੇ operation == "cmp" && try_direct_cmp(left, right, wide) {
+            ਵਾਪਸ ਸੱਚ;
+        }
         // A commutative operation whose right operand is the
         // deferred result still in EAX swaps sides, so the pending
         // value moves to ECX instead of spilling to its slot and
@@ -3002,6 +3224,17 @@
     ਰੱਖ slot = pending_cmp_slot[0];
     pending_cmp_slot[0] = -1;
     pending_cmp_left[0] = -1;
+    ਜੇ pending_const_value[0] >= 0 {
+        ਰੱਖ value = pending_const_value[0];
+        pending_const_value[0] = -1;
+        ਜੇ value == 0 {
+            emit(49201, 2); // xor eax,eax
+        } ਨਹੀਂਤਾਂ {
+            emit(440, 5); // mov eax,1
+        }
+        store_eax(slot);
+        ਵਾਪਸ;
+    }
     emit(15, 1);
     emit(ਜਾਂਚਬਦਲੀ(pending_cmp_code[0]), 1); // setcc al
     emit(192, 1);
@@ -3065,6 +3298,22 @@
         branch_fused[0] = ਸੱਚ;
         branch_true_jump[0] = 233;
         branch_false_jump[0] = 256;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ pending_const_value[0] >= 0 && begins(operand, "%t") &&
+        slot_id(operand, 116) == pending_cmp_slot[0] {
+        ਰੱਖ value = pending_const_value[0];
+        pending_const_value[0] = -1;
+        pending_cmp_slot[0] = -1;
+        pending_cmp_left[0] = -1;
+        branch_fused[0] = ਸੱਚ;
+        ਜੇ value == 1 {
+            branch_true_jump[0] = 233;
+            branch_false_jump[0] = 256;
+        } ਨਹੀਂਤਾਂ {
+            branch_true_jump[0] = 256;
+            branch_false_jump[0] = 233;
+        }
         ਵਾਪਸ ਸੱਚ;
     }
     ਜੇ pending_cmp_slot[0] >= 0 && begins(operand, "%t") &&
@@ -3409,6 +3658,121 @@
     pending_rem_slot[0] = result;
     pending_rem_dividend[0] = dividend_id;
     pending_rem_mask[0] = divisor - 1;
+    pending_rem_wide[0] = wide;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Fold an i32 icmp with both operands constant whose only use is
+// the branch on the next line: no CMP, no Boolean, the branch
+// jumps unconditionally or never. This is the emitter's
+// shift-amount guard shape (icmp uge 4,32 before a constant
+// shift), which otherwise costs a mov/cmp/jae per loop iteration.
+ਕੰਮ try_fold_const_cmp(name: ਲਿਖਤ, ir: ਲਿਖਤ, next_at: ਪੂਰਨ੩੨,
+                        next_end: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨,
+                        condition: ਪੂਰਨ੬੪, rhs: ਲਿਖਤ,
+                        split: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // fuse_armed may be set for this icmp; the branch consumes
+    // pending_const_value before any pending_cc, and fuse_armed
+    // itself is cleared by instruction_range after this line.
+    ਜੇ !scan_ok[0] || !begins(name, "%t") || next_at < 0 ||
+        next_at >= ਲੰਬਾਈ(ir) || pending_cmp_slot[0] >= 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ temp_index = base36_id(name, 2, ਲੰਬਾਈ(name));
+    ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
+    ਜੇ temp_index < 0 || temp_index >= 65536 ||
+        temp_use_count[temp_index] != 2 ||
+        !begins(next_line, "br i1 ") ||
+        ਟੁਕੜਾ(next_line, 6, ਲੰਬਾਈ(name)) != name ||
+        ਬਾਈਟ(next_line, 6 + ਲੰਬਾਈ(name)) != 44 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ comma = find_byte(rhs, split + 5, 44);
+    ਜੇ comma >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !parse_integer_constant(ਟੁਕੜਾ(rhs, split + 5,
+                                      comma - split - 5), ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ left = const_value[0];
+    ਜੇ !parse_integer_constant(ਟੁਕੜਾ(rhs, comma + 1,
+                                      ਲੰਬਾਈ(rhs) - comma - 1), ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ right = const_value[0];
+    // Signed view for s-predicates, unsigned view for u-predicates:
+    // a positive constant above the i32 maximum carries its
+    // two's-complement bits (see parse_integer_constant).
+    ਬਦਲ left_u = left;
+    ਬਦਲ right_u = right;
+    ਜੇ left > 2147483647 { left = left - 4294967296; }
+    ਜੇ right > 2147483647 { right = right - 4294967296; }
+    ਜੇ left_u < 0 { left_u = left_u + 4294967296; }
+    ਜੇ right_u < 0 { right_u = right_u + 4294967296; }
+    ਬਦਲ value = 0;
+    ਜੇ condition == 148 { ਜੇ left == right { value = 1; } }
+    ਨਹੀਂਤਾਂ ਜੇ condition == 149 { ਜੇ left != right { value = 1; } }
+    ਨਹੀਂਤਾਂ ਜੇ condition == 159 { ਜੇ left > right { value = 1; } }
+    ਨਹੀਂਤਾਂ ਜੇ condition == 157 { ਜੇ left >= right { value = 1; } }
+    ਨਹੀਂਤਾਂ ਜੇ condition == 156 { ਜੇ left < right { value = 1; } }
+    ਨਹੀਂਤਾਂ ਜੇ condition == 158 { ਜੇ left <= right { value = 1; } }
+    ਨਹੀਂਤਾਂ ਜੇ condition == 151 { ਜੇ left_u > right_u { value = 1; } }
+    ਨਹੀਂਤਾਂ ਜੇ condition == 147 { ਜੇ left_u >= right_u { value = 1; } }
+    ਨਹੀਂਤਾਂ ਜੇ condition == 146 { ਜੇ left_u < right_u { value = 1; } }
+    ਨਹੀਂਤਾਂ ਜੇ condition == 150 { ਜੇ left_u <= right_u { value = 1; } }
+    ਨਹੀਂਤਾਂ { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !reserve_slot(result, 4) { ਵਾਪਸ ਝੂਠ; }
+    pending_cmp_slot[0] = result;
+    pending_cmp_left[0] = -1;
+    pending_cmp_bound[0] = -1;
+    pending_cmp_in_eax[0] = ਝੂਠ;
+    pending_const_value[0] = ਜਾਂਚਬਦਲੀ(value);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Defer a mask-and whose only use is the zero compare on the
+// next line; that compare emits TEST instead, exactly as for a
+// power-of-two remainder. Returns true when the and slot was
+// reserved without emitting code.
+ਕੰਮ try_defer_and(name: ਲਿਖਤ, ir: ਲਿਖਤ, next_at: ਪੂਰਨ੩੨,
+                   next_end: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨, rhs: ਲਿਖਤ,
+                   wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !scan_ok[0] || !begins(name, "%t") || next_at < 0 ||
+        next_at >= ਲੰਬਾਈ(ir) || pending_rem_slot[0] >= 0 ||
+        inline_offset[0] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
+    ਜੇ token < 0 || token >= 65536 || temp_use_count[token] != 2 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ comma = find_byte(rhs, 8, 44);
+    ਜੇ comma >= ਲੰਬਾਈ(rhs) ||
+        !parse_integer_constant(ਟੁਕੜਾ(rhs, comma + 1,
+                                      ਲੰਬਾਈ(rhs) - comma - 1), wide) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ mask = const_value[0];
+    ਜੇ mask <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ dividend = ਟੁਕੜਾ(rhs, 8, comma - 8);
+    ਜੇ !begins(dividend, "%t") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ dividend_id = slot_id(dividend, 116);
+    ਬਦਲ kind = 3;
+    ਜੇ wide { kind = 8; }
+    ਜੇ dividend_id < 0 || !slot_defined[dividend_id] ||
+        slot_kind[dividend_id] != kind { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
+    ਰੱਖ equal = find_byte(next_line, 0, 61);
+    ਜੇ equal <= 2 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ next_rhs = ਟੁਕੜਾ(next_line, equal + 1,
+                         ਲੰਬਾਈ(next_line) - equal - 1);
+    ਬਦਲ type_text = " i32 ";
+    ਜੇ wide { type_text = " i64 "; }
+    ਜੇ !(begins(next_rhs, "icmp eq") || begins(next_rhs, "icmp ne")) ||
+        ਟੁਕੜਾ(next_rhs, 7, 5) != type_text ||
+        ਟੁਕੜਾ(next_rhs, 12, ਲੰਬਾਈ(name)) != name { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ compared = ਟੁਕੜਾ(next_rhs, 12 + ਲੰਬਾਈ(name),
+                         ਲੰਬਾਈ(next_rhs) - 12 - ਲੰਬਾਈ(name));
+    ਜੇ compared != ",0" { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
+    pending_rem_slot[0] = result;
+    pending_rem_dividend[0] = dividend_id;
+    pending_rem_mask[0] = mask;
     pending_rem_wide[0] = wide;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -4254,6 +4618,342 @@
     eax_preserve[0] = ਝੂਠ;
 }
 
+// Checked add/sub/mul straight into EAX when the left operand is
+// the deferred EAX result or a promoted register and the right
+// operand is an imm32 constant or (add/sub) a promoted register:
+// one arithmetic instruction instead of mov ecx / op ecx /
+// mov eax,ecx, with the same OF/CF for the overflow branch.
+// This is the divmod block-arithmetic chain shape. Returns 1
+// when handled, 0 to decline to the generic pair path, -1 on
+// failure after emission started.
+ਕੰਮ try_checked_eax(operation: ਲਿਖਤ, left: ਲਿਖਤ, right: ਲਿਖਤ,
+                     wide: ਤਰਕ, unsigned: ਤਰਕ, result: ਪੂਰਨ੩੨,
+                     kind: ਪੂਰਨ੩੨, flag_offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ inline_offset[0] != 0 { ਵਾਪਸ 0; }
+    ਜੇ unsigned && operation == "mul" { ਵਾਪਸ 0; }
+    ਬਦਲ variable = left;
+    ਬਦਲ other = right;
+    // Commutative forms also fold a constant left operand, and
+    // an add whose right operand is the deferred EAX result
+    // swaps so the result stays in EAX.
+    ਜੇ (operation == "add" || operation == "mul") &&
+        operand_const(left, wide) &&
+        !operand_const(right, wide) {
+        variable = right;
+        other = left;
+    }
+    ਜੇ operation == "add" && ਲੰਬਾਈ(right) >= 3 &&
+        ਬਾਈਟ(right, 0) == 37 && ਬਾਈਟ(right, 1) == 116 {
+        ਰੱਖ right_id0 = slot_id(right, 116);
+        ਜੇ right_id0 >= 0 && eax_pending_offset[0] >= 0 &&
+            eax_pending_offset[0] == slot_offset[right_id0] &&
+            eax_pending_wide[0] == wide {
+            variable = right;
+            other = left;
+        }
+    }
+    ਬਦਲ value_kind = 3;
+    ਜੇ wide { value_kind = 8; }
+    ਜੇ ਲੰਬਾਈ(variable) < 3 || ਬਾਈਟ(variable, 0) != 37 ||
+        ਬਾਈਟ(variable, 1) != 116 { ਵਾਪਸ 0; }
+    ਰੱਖ var_id = slot_id(variable, 116);
+    ਜੇ var_id < 0 || slot_kind[var_id] != value_kind { ਵਾਪਸ 0; }
+    ਬਦਲ var_reg = -1;
+    ਜੇ alias_reg[var_id] > 0 && alias_wide[var_id] == wide {
+        var_reg = alias_reg[var_id] - 1;
+    }
+    ਬਦਲ var_eax = eax_pending_offset[0] >= 0 &&
+        eax_pending_offset[0] == slot_offset[var_id] &&
+        eax_pending_wide[0] == wide;
+    // A bare compare materializes into EAX on the next emit,
+    // which would clobber the deferred variable before the op.
+    ਜੇ pending_compare_bare[0] && var_eax { ਵਾਪਸ 0; }
+    ਜੇ var_reg < 0 && !var_eax { ਵਾਪਸ 0; }
+    ਬਦਲ const_other = operand_const(other, wide);
+    ਬਦਲ const_value_saved = const_value[0];
+    ਬਦਲ other_reg = -1;
+    ਬਦਲ other_id = -1;
+    ਬਦਲ other_disp = -1;
+    ਜੇ const_other {
+        ਜੇ const_value_saved < -2147483648 ||
+            const_value_saved > 2147483647 { ਵਾਪਸ 0; }
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ ਲੰਬਾਈ(other) < 3 || ਬਾਈਟ(other, 0) != 37 ||
+            ਬਾਈਟ(other, 1) != 116 { ਵਾਪਸ 0; }
+        other_id = slot_id(other, 116);
+        ਜੇ other_id < 0 || slot_kind[other_id] != value_kind {
+            ਵਾਪਸ 0;
+        }
+        ਜੇ alias_reg[other_id] > 0 &&
+            alias_wide[other_id] == wide {
+            other_reg = alias_reg[other_id] - 1;
+        } ਨਹੀਂਤਾਂ ਜੇ eax_pending_offset[0] != slot_offset[other_id] {
+            // The other operand's slot is authoritative unless a
+            // deferred copy is pending in the SSA register pool.
+            ਬਦਲ blocked = ਝੂਠ;
+            ਬਦਲ pool = 0;
+            ਜਦਤੱਕ pool < 6 {
+                ਜੇ ssa_reg_valid[pool] && ssa_reg_pending[pool] &&
+                    ssa_reg_offset[pool] == slot_offset[other_id] {
+                    blocked = ਸੱਚ;
+                }
+                pool = pool + 1;
+            }
+            ਜੇ !blocked {
+                other_disp = slot_offset[other_id] +
+                    outgoing_frame[0];
+            }
+        }
+        ਜੇ other_reg < 0 && other_disp < 0 { ਵਾਪਸ 0; }
+        ਜੇ operation == "mul" && other_reg >= 0 { ਵਾਪਸ 0; }
+    }
+    // Bring the variable into EAX, consuming or spilling the
+    // deferred result exactly as emit_integer would.
+    ਜੇ var_eax {
+        ਜੇ eax_pending_single[0] || temp_single_use(variable) {
+            eax_pending_offset[0] = -1;
+        } ਨਹੀਂਤਾਂ {
+            spill_eax_pending();
+        }
+    } ਨਹੀਂਤਾਂ {
+        emit_reg_move(var_reg, wide, ਝੂਠ);
+        ਜੇ alias_single[var_id] { drop_alias(var_id); }
+    }
+    eax_preserve[0] = ਸੱਚ;
+    ਜੇ const_other {
+        ਜੇ operation == "mul" {
+            ਜੇ wide { emit(72, 1); } // REX.W
+            ਜੇ const_value_saved >= -128 &&
+                const_value_saved <= 127 {
+                emit(49259, 2); // imul eax,eax,imm8
+                emit(const_value_saved, 1);
+            } ਨਹੀਂਤਾਂ {
+                emit(49257, 2); // imul eax,eax,imm32
+                emit(const_value_saved, 4);
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ const_value_saved >= -128 &&
+                const_value_saved <= 127 {
+            ਜੇ wide { emit(72, 1); } // REX.W
+            emit(131, 1); // add/sub eax,imm8
+            ਬਦਲ modrm: ਪੂਰਨ੬੪ = 192;
+            ਜੇ operation == "sub" { modrm = 232; }
+            emit(modrm, 1);
+            emit(const_value_saved, 1);
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ wide { emit(72, 1); } // REX.W
+            ਬਦਲ opcode: ਪੂਰਨ੬੪ = 5; // add eax,imm32
+            ਜੇ operation == "sub" { opcode = 45; }
+            emit(opcode, 1);
+            emit(const_value_saved, 4);
+        }
+    } ਨਹੀਂਤਾਂ ਜੇ other_reg >= 0 {
+        ਬਦਲ rex: ਪੂਰਨ੬੪ = 64;
+        ਜੇ wide { rex = rex + 8; }
+        ਜੇ other_reg > 0 && other_reg < 5 { rex = rex + 4; }
+        ਜੇ rex != 64 { emit(rex, 1); }
+        ਬਦਲ opcode: ਪੂਰਨ੬੪ = 1; // add eax,reg
+        ਜੇ operation == "sub" { opcode = 41; }
+        emit(opcode, 1);
+        emit(192 + promoted_reg_field(other_reg) * 8, 1);
+        ਜੇ alias_single[other_id] { drop_alias(other_id); }
+    } ਨਹੀਂਤਾਂ {
+        // add/sub/imul eax,[rsp+disp]
+        ਜੇ wide { emit(72, 1); } // REX.W
+        ਜੇ operation == "mul" {
+            emit(15, 1);
+            emit(175, 1); // imul eax,r/m
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ opcode: ਪੂਰਨ੬੪ = 3; // add eax,r/m
+            ਜੇ operation == "sub" { opcode = 43; }
+            emit(opcode, 1);
+        }
+        ਜੇ other_disp < 128 {
+            emit(68, 1);
+            emit(36, 1); // SIB: [rsp+disp8]
+            emit(ਜਾਂਚਬਦਲੀ(other_disp), 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(132, 1);
+            emit(36, 1); // SIB: [rsp+disp32]
+            emit(ਜਾਂਚਬਦਲੀ(other_disp), 4);
+        }
+    }
+    eax_preserve[0] = ਝੂਠ;
+    ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ -1; }
+    slots_used[0] = slots_used[0] + 1;
+    ਜੇ fuse_armed[0] && result == fuse_id[0] {
+        pending_cc[0] = 1; // cc4 0 (overflow) + 1
+        pending_slot[0] = result;
+    } ਨਹੀਂਤਾਂ {
+        eax_preserve[0] = ਸੱਚ;
+        ਜੇ unsigned { emit(12751375, 3); } // setb dl
+        ਨਹੀਂਤਾਂ { emit(12750863, 3); } // seto dl
+        emit(13809167, 3); // movzx edx,dl
+        eax_preserve[0] = ਝੂਠ;
+        store_edx_at(slot_offset[result] + flag_offset);
+    }
+    result_single_hint[0] = ਝੂਠ;
+    defer_result_store(result, wide);
+    ਵਾਪਸ 1;
+}
+
+// Plain add/sub/mul/and/or/xor by an imm32 constant straight
+// into EAX when the variable operand is the deferred EAX result
+// or a promoted register (lea eax,[reg+reg*2] for a plain mul
+// by 3, the Collatz step shape). The caller keeps its reserve,
+// nsw JO trap and finish_result; this only replaces the
+// mov ecx / op ecx / mov eax,ecx sequence. Returns 1 when the
+// operation was emitted into EAX, 0 to decline.
+ਕੰਮ try_plain_eax(operation: ਲਿਖਤ, left: ਲਿਖਤ, right: ਲਿਖਤ,
+                   wide: ਤਰਕ, signed_proof: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ inline_offset[0] != 0 { ਵਾਪਸ 0; }
+    ਜੇ operation != "add" && operation != "sub" &&
+        operation != "mul" && operation != "and" &&
+        operation != "or" && operation != "xor" { ਵਾਪਸ 0; }
+    ਬਦਲ variable = left;
+    ਬਦਲ other = right;
+    ਜੇ operation != "sub" && operand_const(left, wide) &&
+        !operand_const(right, wide) {
+        variable = right;
+        other = left;
+    }
+    ਜੇ !operand_const(other, wide) { ਵਾਪਸ 0; }
+    ਰੱਖ value = const_value[0];
+    ਜੇ value < -2147483648 || value > 2147483647 { ਵਾਪਸ 0; }
+    ਜੇ operand_const(variable, wide) { ਵਾਪਸ 0; }
+    ਬਦਲ value_kind = 3;
+    ਜੇ wide { value_kind = 8; }
+    ਜੇ ਲੰਬਾਈ(variable) < 3 || ਬਾਈਟ(variable, 0) != 37 ||
+        ਬਾਈਟ(variable, 1) != 116 { ਵਾਪਸ 0; }
+    ਰੱਖ var_id = slot_id(variable, 116);
+    ਜੇ var_id < 0 || slot_kind[var_id] != value_kind { ਵਾਪਸ 0; }
+    ਬਦਲ var_reg = -1;
+    ਜੇ alias_reg[var_id] > 0 && alias_wide[var_id] == wide {
+        var_reg = alias_reg[var_id] - 1;
+    }
+    ਬਦਲ var_eax = eax_pending_offset[0] >= 0 &&
+        eax_pending_offset[0] == slot_offset[var_id] &&
+        eax_pending_wide[0] == wide;
+    // A bare compare materializes into EAX on the next emit,
+    // which would clobber the deferred variable before the op.
+    ਜੇ pending_compare_bare[0] && var_eax { ਵਾਪਸ 0; }
+    // A variable whose slot is authoritative (no deferred copy
+    // pending in EAX or the SSA pool) loads straight into EAX.
+    ਬਦਲ var_disp = -1;
+    ਜੇ var_reg < 0 && !var_eax &&
+        eax_pending_offset[0] != slot_offset[var_id] {
+        ਬਦਲ blocked = ਝੂਠ;
+        ਬਦਲ pool = 0;
+        ਜਦਤੱਕ pool < 6 {
+            ਜੇ ssa_reg_valid[pool] && ssa_reg_pending[pool] &&
+                ssa_reg_offset[pool] == slot_offset[var_id] {
+                blocked = ਸੱਚ;
+            }
+            pool = pool + 1;
+        }
+        ਜੇ !blocked {
+            var_disp = slot_offset[var_id] + outgoing_frame[0];
+        }
+    }
+    ਜੇ var_reg < 0 && !var_eax && var_disp < 0 { ਵਾਪਸ 0; }
+    // Plain mul by 2/3/5/9 is one LEA from the register itself.
+    ਜੇ operation == "mul" && !signed_proof && var_disp < 0 &&
+        (value == 2 || value == 3 || value == 5 || value == 9) {
+        ਬਦਲ field: ਪੂਰਨ੬੪ = 0; // eax
+        ਜੇ var_reg >= 0 { field = promoted_reg_field(var_reg); }
+        ਬਦਲ scale: ਪੂਰਨ੬੪ = 0;
+        ਜੇ value == 3 { scale = 1; }
+        ਨਹੀਂਤਾਂ ਜੇ value == 5 { scale = 2; }
+        ਨਹੀਂਤਾਂ ਜੇ value == 9 { scale = 3; }
+        ਜੇ var_eax {
+            ਜੇ eax_pending_single[0] || temp_single_use(variable) {
+                eax_pending_offset[0] = -1;
+            } ਨਹੀਂਤਾਂ {
+                spill_eax_pending();
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ eax_pending_offset[0] >= 0 {
+            // The LEA overwrites EAX: a different deferred result
+            // pending there must spill first (the EAX-preserving
+            // emit below would otherwise skip the spill hook).
+            spill_eax_pending();
+        }
+        eax_preserve[0] = ਸੱਚ;
+        ਬਦਲ rex: ਪੂਰਨ੬੪ = 64;
+        ਜੇ wide { rex = rex + 8; }
+        ਜੇ var_reg > 0 && var_reg < 5 { rex = rex + 3; }
+        ਜੇ rex != 64 { emit(rex, 1); }
+        emit(141, 1); // lea eax,[reg+reg*scale]
+        ਜੇ field == 5 {
+            emit(68, 1); // mod01, rm100, disp8 follows
+            emit(scale * 64 + field * 8 + field, 1);
+            emit(0, 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(4, 1); // mod00, rm100
+            emit(scale * 64 + field * 8 + field, 1);
+        }
+        eax_preserve[0] = ਝੂਠ;
+        ਜੇ var_reg >= 0 && alias_single[var_id] {
+            drop_alias(var_id);
+        }
+        ਵਾਪਸ 1;
+    }
+    ਜੇ var_eax {
+        ਜੇ eax_pending_single[0] || temp_single_use(variable) {
+            eax_pending_offset[0] = -1;
+        } ਨਹੀਂਤਾਂ {
+            spill_eax_pending();
+        }
+    } ਨਹੀਂਤਾਂ ਜੇ var_reg >= 0 {
+        emit_reg_move(var_reg, wide, ਝੂਠ);
+        ਜੇ alias_single[var_id] { drop_alias(var_id); }
+    } ਨਹੀਂਤਾਂ {
+        // mov eax,[rsp+disp]: the emit hook spills any deferred
+        // EAX result first, exactly as a load would.
+        ਜੇ wide { emit(72, 1); } // REX.W
+        emit(139, 1); // mov eax,r/m
+        ਜੇ var_disp < 128 {
+            emit(68, 1);
+            emit(36, 1); // SIB: [rsp+disp8]
+            emit(ਜਾਂਚਬਦਲੀ(var_disp), 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(132, 1);
+            emit(36, 1); // SIB: [rsp+disp32]
+            emit(ਜਾਂਚਬਦਲੀ(var_disp), 4);
+        }
+    }
+    eax_preserve[0] = ਸੱਚ;
+    ਜੇ operation == "mul" {
+        ਜੇ wide { emit(72, 1); } // REX.W
+        ਜੇ value >= -128 && value <= 127 {
+            emit(49259, 2); // imul eax,eax,imm8
+            emit(value, 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(49257, 2); // imul eax,eax,imm32
+            emit(value, 4);
+        }
+    } ਨਹੀਂਤਾਂ ਜੇ value >= -128 && value <= 127 {
+        ਜੇ wide { emit(72, 1); } // REX.W
+        emit(131, 1); // op eax,imm8
+        ਬਦਲ modrm: ਪੂਰਨ੬੪ = 192; // add
+        ਜੇ operation == "or" { modrm = 200; }
+        ਨਹੀਂਤਾਂ ਜੇ operation == "and" { modrm = 224; }
+        ਨਹੀਂਤਾਂ ਜੇ operation == "sub" { modrm = 232; }
+        ਨਹੀਂਤਾਂ ਜੇ operation == "xor" { modrm = 240; }
+        emit(modrm, 1);
+        emit(value, 1);
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ wide { emit(72, 1); } // REX.W
+        ਬਦਲ opcode: ਪੂਰਨ੬੪ = 5; // add eax,imm32
+        ਜੇ operation == "or" { opcode = 13; }
+        ਨਹੀਂਤਾਂ ਜੇ operation == "and" { opcode = 37; }
+        ਨਹੀਂਤਾਂ ਜੇ operation == "sub" { opcode = 45; }
+        ਨਹੀਂਤਾਂ ਜੇ operation == "xor" { opcode = 53; }
+        emit(opcode, 1);
+        emit(value, 4);
+    }
+    eax_preserve[0] = ਝੂਠ;
+    ਵਾਪਸ 1;
+}
+
 ਕੰਮ emit_checked_arithmetic(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨, wide: ਤਰਕ,
                             unsigned: ਤਰਕ) -> ਤਰਕ {
     ਰੱਖ op_at = ਲੰਬਾਈ("call { i32,i1 } @llvm.s");
@@ -4341,6 +5041,15 @@
         ਵਾਪਸ ਸੱਚ;
     }
     checked_sb_reg[0] = -1;
+    ਰੱਖ checked_left = ਟੁਕੜਾ(operands, start, comma - start);
+    ਰੱਖ checked_right = ਟੁਕੜਾ(operands, comma + 5,
+                              ਲੰਬਾਈ(operands) - comma - 5);
+    ਰੱਖ checked_fast = try_checked_eax(operation, checked_left,
+                                       checked_right, wide,
+                                       unsigned, result, kind,
+                                       flag_offset);
+    ਜੇ checked_fast > 0 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ checked_fast < 0 { ਵਾਪਸ ਝੂਠ; }
     mul_lea_ok[0] = ਝੂਠ;
     mul_imm_ok[0] = !unsigned;
     // fold=false: two constant operands must not compile-time
@@ -7423,6 +8132,10 @@
         kind = 4;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "load i32,ptr ") || begins(rhs, "load i64,ptr ") {
         ਰੱਖ wide = begins(rhs, "load i64,ptr ");
+        ਜੇ try_defer_load(name, ir, next_at, next_end, result, rhs,
+                          wide) {
+            ਵਾਪਸ ਸੱਚ;
+        }
         ਬਦਲ address_kind = 2;
         ਬਦਲ width = 4;
         ਜੇ wide { address_kind = 7; kind = 8; width = 8; }
@@ -7474,6 +8187,11 @@
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ wide = ਟੁਕੜਾ(rhs, split, 5) == " i64 ";
             ਜੇ !wide && ਟੁਕੜਾ(rhs, split, 5) != " i32 " { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ !wide && pending_rem_slot[0] < 0 &&
+                try_fold_const_cmp(name, ir, next_at, next_end, result,
+                                   condition, rhs, split) {
+                ਵਾਪਸ ਸੱਚ;
+            }
             ਬਦਲ rem_fused = ਝੂਠ;
             ਜੇ pending_rem_slot[0] >= 0 && wide == pending_rem_wide[0] &&
                 (condition == 148 || condition == 149) {
@@ -7678,6 +8396,12 @@
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "urem i32 ") &&
         try_defer_rem(name, ir, next_at, next_end, result, rhs, ਝੂਠ) {
         ਵਾਪਸ ਸੱਚ;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "and i64 ") &&
+        try_defer_and(name, ir, next_at, next_end, result, rhs, ਸੱਚ) {
+        ਵਾਪਸ ਸੱਚ;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "and i32 ") &&
+        try_defer_and(name, ir, next_at, next_end, result, rhs, ਝੂਠ) {
+        ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i64 ") ||
             begins(rhs, "srem i64 ") || begins(rhs, "udiv i64 ") ||
             begins(rhs, "urem i64 ") || begins(rhs, "sdiv i32 ") ||
@@ -7756,10 +8480,26 @@
         ਜੇ !wide && !signed_proof && temp_single_use(name) {
             const_fold_single[0] = ਸੱਚ;
         }
-        ਜੇ opcode < 0 || (!wide && ਟੁਕੜਾ(rhs, type_at, 5) != " i32 ") ||
-            !emit_binary_pair(rhs, type_at + 5, 1, wide, operation, !signed_proof) {
-            const_fold_single[0] = ਝੂਠ;
-            ਵਾਪਸ ਝੂਠ;
+        const_folded[0] = ਝੂਠ;
+        ਬਦਲ plain_fast = 0;
+        ਜੇ opcode >= 0 && (wide || ਟੁਕੜਾ(rhs, type_at, 5) == " i32 ") {
+            ਰੱਖ operands_at = type_at + 5;
+            ਰੱਖ comma_at = find_byte(rhs, operands_at, 44);
+            ਜੇ comma_at > operands_at {
+                plain_fast = try_plain_eax(
+                    operation,
+                    ਟੁਕੜਾ(rhs, operands_at, comma_at - operands_at),
+                    ਟੁਕੜਾ(rhs, comma_at + 1,
+                           ਲੰਬਾਈ(rhs) - comma_at - 1),
+                    wide, signed_proof);
+            }
+        }
+        ਜੇ plain_fast == 0 {
+            ਜੇ opcode < 0 || (!wide && ਟੁਕੜਾ(rhs, type_at, 5) != " i32 ") ||
+                !emit_binary_pair(rhs, type_at + 5, 1, wide, operation, !signed_proof) {
+                const_fold_single[0] = ਝੂਠ;
+                ਵਾਪਸ ਝੂਠ;
+            }
         }
         const_fold_single[0] = ਝੂਠ;
         ਜੇ const_folded[0] && !wide {
@@ -7767,7 +8507,7 @@
                                ਜਾਂਚਬਦਲੀ(const_fold_value[0]));
         }
         ਜੇ wide { kind = 8; }
-        ਜੇ !imm_applied[0] {
+        ਜੇ plain_fast == 0 && !imm_applied[0] {
             ਜੇ wide { emit(72, 1); }
             emit_binary_opcode(opcode);
         }
@@ -7777,8 +8517,10 @@
         // no JO is emitted for it. Unproven nsw keeps its trap.
         ਜੇ signed_proof && !proof_indent &&
             !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo rel32
-        ਜੇ wide { emit(72, 1); }
-        emit(51337, 2); // mov eax,ecx
+        ਜੇ plain_fast == 0 {
+            ਜੇ wide { emit(72, 1); }
+            emit(51337, 2); // mov eax,ecx
+        }
     }
     ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ bare = candidate_compare_code[0] != 0 &&
@@ -8818,7 +9560,11 @@
         // checked-arithmetic value) needs no spill store.
         eax_preserve[0] = ਸੱਚ;
         ਜੇ branch_true_jump[0] == 256 {
-            emit_patch_jump(256); // guard never traps
+            // Guard never traps (constant compare): emit nothing
+            // at all, not even the NOP sled. No alias spill is
+            // owed (patch_jump_no_spill above) and EAX/flags are
+            // untouched, so every cache stays valid.
+            patch_jump_no_spill[0] = ਝੂਠ;
         } ਨਹੀਂਤਾਂ {
             ਜੇ guard_count[0] >= 1024 {
                 patch_jump_no_spill[0] = ਝੂਠ;
@@ -9141,6 +9887,7 @@
     ifc_skip_id[0] = -1;
     pending_rem_slot[0] = -1;
     pending_cmp_slot[0] = -1;
+    pending_const_value[0] = -1;
     pending_cmp_left[0] = -1;
     guard_index_slot[0] = -1;
     next_line_at[0] = -1;
@@ -11281,6 +12028,7 @@
     count_token_uses(ir, start_at);
     text_stores_scanned[0] = ਝੂਠ;
     pending_cmp_slot[0] = -1;
+    pending_const_value[0] = -1;
     guard_index_slot[0] = -1;
     eax_pending_offset[0] = -1;
     alias_count[0] = 0;
