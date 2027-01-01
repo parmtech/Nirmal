@@ -355,8 +355,8 @@ jobs:
           fi
           N="$PWD/kit/nirmal-self"
           mkdir -p results
-          "$N" build dictionary/npud_wikidata_offline.nirmal dictionary/json_dom.nirmal dictionary/npud_wikidata_project.nirmal dictionary/text_norm.nirmal lib/io/binary_io.nirmal dictionary/sha1_stream.nirmal dictionary/sha256_stream.nirmal lib/net/https_client.nirmal lib/net/net.nirmal lib/net/dns_resolve.nirmal lib/net/dns_parse.nirmal lib/net/tls_handshake.nirmal lib/net/tls13.nirmal lib/net/x25519.nirmal lib/net/cert_verify.nirmal lib/compress/bzip2.nirmal --single-core -o results/wd-nirmal
-          "$N" build dictionary/npud.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal lib/storage/sqlite.nirmal lib/storage/sqlite_reader.nirmal dictionary/json_dom.nirmal dictionary/json_compact.nirmal --single-core -o results/npud-nirmal
+          "$N" build dictionary/npud_wikidata_offline.nirmal dictionary/json_dom.nirmal dictionary/npud_wikidata_project.nirmal dictionary/text_norm.nirmal lib/io/binary_io.nirmal dictionary/sha1_stream.nirmal dictionary/sha256_stream.nirmal lib/net/https_client.nirmal lib/net/net.nirmal lib/net/dns_resolve.nirmal lib/net/dns_parse.nirmal lib/net/tls_handshake.nirmal lib/net/tls13.nirmal lib/net/x25519.nirmal lib/net/cert_verify.nirmal lib/compress/bzip2.nirmal --single-core -o results/wd-batch-nirmal
+          "$N" build dictionary/npud.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal lib/storage/sqlite.nirmal lib/storage/sqlite_reader.nirmal dictionary/json_dom.nirmal dictionary/json_compact.nirmal --single-core -o results/npud-metrics-nirmal
           python3 -B - <<'PY'
           import bz2, copy, hashlib, json, subprocess, sys, tempfile
           from pathlib import Path
@@ -366,7 +366,7 @@ jobs:
           import npud_wikidata_catalog as catalog
           from test_npud_wikidata import entity, package
 
-          WD = "results/wd-nirmal"; NPUD = "results/npud-nirmal"
+          WD = "results/wd-batch-nirmal"; NPUD = "results/npud-metrics-nirmal"
           out = Path("results"); out.mkdir(exist_ok=True)
           def run(cmd, ok=True):
               r = subprocess.run(cmd, capture_output=True, text=True)
