@@ -94,6 +94,14 @@ jobs:
           diff -u results/bilingual-summary.json results/ni-comp-summary.json
           results/npud-nirmal $C complete-export > results/ni-comp.jsonl
           diff -u results/bilingual-dictionary.jsonl results/ni-comp.jsonl
+          for q in 'ਕੱਲ੍ਹ' 'KHOLHNA' 'ਦੇ' 'bai' 'bana' 'unlisted-filename.txt'; do
+            python3 dictionary/npud_expansion.py lookup "$q" > results/py-exp-lookup.json
+            results/npud-nirmal $B expansion-lookup "$q" > results/ni-exp-lookup.json
+            diff -u results/py-exp-lookup.json results/ni-exp-lookup.json
+            python3 dictionary/npud_complete.py lookup "$q" > results/py-comp-lookup.json
+            results/npud-nirmal $C complete-lookup "$q" > results/ni-comp-lookup.json
+            diff -u results/py-comp-lookup.json results/ni-comp-lookup.json
+          done
       - name: Nirmal bzip2/SQLite/TLS/X25519 parity (100% slice C2+C3)
         run: |
           set -euo pipefail
