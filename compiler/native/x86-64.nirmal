@@ -8977,15 +8977,16 @@
     }
 }
 
-// Forward conditional exit over a rel32 jump: the two-byte short
-// jcc (condition is the rel32 second byte, 0x80+cc) hops over the
-// five-byte unconditional jump whose displacement site is
-// returned for patch_displacement. The hot fallthrough path keeps
-// a two-byte exit test instead of six.
+// Forward conditional exit over a rel32 jump: condition is the
+// rel32 second byte (0x80+cc) of the jump-to-exit edge, so the
+// two-byte short jcc uses the inverse condition (cc ^ 1) to hop
+// over the five-byte unconditional jump to the exit, whose
+// displacement site is returned for patch_displacement. The hot
+// fallthrough path keeps a two-byte exit test instead of six.
 ਕੰਮ emit_forward_exit(condition: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ patch_jump_no_spill[0] { patch_jump_no_spill[0] = ਝੂਠ; }
     ਨਹੀਂਤਾਂ { spill_all_aliases(); }
-    emit(ਜਾਂਚਬਦਲੀ(condition - 16), 1); // jcc rel8
+    emit(ਜਾਂਚਬਦਲੀ((condition ^ 1) - 16), 1); // inverse jcc rel8
     emit(5, 1);
     emit(233, 1); // jmp rel32 to the exit
     ਰੱਖ site = code_length[0];
@@ -10145,7 +10146,10 @@
     ਬਦਲ pair_defs = 0;
     ਬਦਲ pair_at = 0;
     ਜਦਤੱਕ pair_at < ifc_def_count[0] {
-        ਜੇ ifc_def_kind[pair_at] == 5 || ifc_def_kind[pair_at] == 9 {
+        ਰੱਖ def_end = find_byte(ir, ifc_def_at[pair_at], 10);
+        ਰੱਖ def_line = ਟੁਕੜਾ(ir, ifc_def_at[pair_at],
+                               def_end - ifc_def_at[pair_at]);
+        ਜੇ text_contains(def_line, ".with.overflow.") {
             pair_defs = pair_defs + 1;
         }
         pair_at = pair_at + 1;
