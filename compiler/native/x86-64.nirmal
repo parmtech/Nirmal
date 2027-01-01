@@ -1022,7 +1022,7 @@
         emit(55689, 2); // mov ecx,ebx
     } ਨਹੀਂਤਾਂ ਜੇ reg == 5 {
         ਜੇ wide { emit(72, 1); } // REX.W
-        emit(59817, 2); // mov ecx,ebp
+        emit(59785, 2); // mov ecx,ebp
     } ਨਹੀਂਤਾਂ {
         ਬਦਲ rex: ਪੂਰਨ੬੪ = 68; // REX.R
         ਜੇ wide { rex = 76; } // REX.W + REX.R
