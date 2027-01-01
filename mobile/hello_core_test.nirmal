@@ -6,9 +6,8 @@
 // goldens computed by compiling the C header on the host:
 // colour(0)=4280295456, colour(1)=4283792197,
 // colour(100000)=4282433728, sum of colour(0..100000) =
-// 428662146997552. Exit 42 only if exact. No Android claim:
-// the NDK shell (hello_native.c) still uses the C header
-// until the AArch64 payload path replaces it.
+// 428662146997552. Exit 42 only if exact. C originals
+// deleted PR #574 cont. 3; goldens above remain the pin.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਹੈਲੋਕੋਰ;
 

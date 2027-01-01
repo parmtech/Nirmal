@@ -157,7 +157,7 @@
 // Fixed ring-3 ELF64 header validation, byte-buffer form of
 // guest-elf.nirmal: ELF64 LE, ET_EXEC x86-64, entry/phoff
 // fixed, one PT_LOAD PF_R|PF_X at offset 4096, filesz in
-// 1..8192 and inside the image. Anything else is rejected
+// 1..24576 and inside the image. Anything else is rejected
 // before any frame is written.
 ਜਨਤਕ ਕੰਮ ਏਲਫਬਾਈਟਲਗਾਓ(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
     ਜੇ at >= 0 && at < 120 && value >= 0 && value <= 255 {
@@ -205,7 +205,7 @@
     ਜੇ ਏਲਫਸ਼ਬਦ(80, 4) != 8388608 || ਏਲਫਸ਼ਬਦ(84, 4) != 0 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ ਏਲਫਸ਼ਬਦ(88, 4) != 8388608 || ਏਲਫਸ਼ਬਦ(92, 4) != 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ count = ਏਲਫਸ਼ਬਦ(96, 4);
-    ਜੇ ਏਲਫਸ਼ਬਦ(100, 4) != 0 || count <= 0 || count > 8192 {
+    ਜੇ ਏਲਫਸ਼ਬਦ(100, 4) != 0 || count <= 0 || count > 24576 {
         ਵਾਪਸ ਝੂਠ;
     }
     ਜੇ ਏਲਫਸ਼ਬਦ(112, 4) != 4096 || ਏਲਫਸ਼ਬਦ(116, 4) != 0 {

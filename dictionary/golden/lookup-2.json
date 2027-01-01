@@ -1,0 +1,48 @@
+[
+  {
+    "entry": {
+      "domain": "action",
+      "executable": false,
+      "forms": [
+        {
+          "kind": "headword",
+          "script": "Guru",
+          "text": "ਖੋਲ੍ਹਣਾ"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Latn",
+          "text": "kholhna"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Latn",
+          "text": "kholna"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Arab",
+          "text": "کھولھنا"
+        }
+      ],
+      "gloss_en": "open something",
+      "gloss_pa": "ਕਿਸੇ ਬੰਦ ਚੀਜ਼ ਨੂੰ ਖੁੱਲ੍ਹਾ ਕਰਨਾ।",
+      "headword": "ਖੋਲ੍ਹਣਾ",
+      "id": "npud-0634fdd2ad03a9f8e2c3992f",
+      "language_code": "pa",
+      "lemma": "ਖੋਲ੍ਹਣਾ",
+      "locator": "seed:1",
+      "pos": "verb",
+      "regional_labels": [],
+      "review_status": "editorial_draft",
+      "source_id": "npud_seed"
+    },
+    "matched_forms": [
+      {
+        "kind": "editorial_candidate",
+        "script": "Arab",
+        "text": "کھولھنا"
+      }
+    ]
+  }
+]

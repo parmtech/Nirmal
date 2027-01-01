@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+// Checker scaling regression gate (NIR-QA-01 F1), Nirmal
+// replacement for check_scaling.py with identical bounds:
+// median-of-5 `check` at 5k/20k/50k declarations, exit 0,
+// 50k median < 10 s, growth 5k->50k < 25x (quadratic ~100x).
+// Usage: check_scaling BINARY SRC_PATH
+// SRC_PATH is overwritten with each generated source. The
+// child's stdout/stderr are inherited (Python captured them);
+// no timeout builtin exists, so a hung check hangs the gate
+// instead of failing at 60 s. Exit 0 pass, 1 gate fail,
+// 2 usage, 3 write failure.
+ਮੋਡੀਊਲ ਜਾਂਚਮਾਪ;
+
+ਕੰਮ ਅੰਕਲਿਖੋ(path: ਲਿਖਤ, value: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ value >= 10 {
+        ਜੇ ਅੰਕਲਿਖੋ(path, value / 10) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਵਾਪਸ ਫਾਈਲਜੋੜੋ(path, ਟੁਕੜਾ("0123456789", value % 10, 1)) >= 0;
+}
+
+ਕੰਮ ਸਰੋਤਬਣਾਓ(path: ਲਿਖਤ, decls: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਫਾਈਲਲਿਖੋ(path, "ਕੰਮ f0() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }\n") < 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < decls {
+        ਜੇ ਫਾਈਲਜੋੜੋ(path, "ਕੰਮ f") < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਅੰਕਲਿਖੋ(path, i) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਫਾਈਲਜੋੜੋ(path, "() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ") < 0 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ ਅੰਕਲਿਖੋ(path, i % 100) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਫਾਈਲਜੋੜੋ(path, "; }\n") < 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ ਮਾਪੋ(binary: ਲਿਖਤ, path: ਲਿਖਤ, decls: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    // Median of 5 check runs, nanoseconds; -1 on any failure.
+    ਬਦਲ t0: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ t1: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ t2: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ t3: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ t4: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ rep = 0;
+    ਜਦਤੱਕ rep < 5 {
+        ਰੱਖ start = ਇਕਸਾਰਨੈਨੋ();
+        ਰੱਖ rc = ਹੁਕਮਚਲਾਓ੪(binary, "check", path, "", "");
+        ਰੱਖ elapsed = ਇਕਸਾਰਨੈਨੋ() - start;
+        ਜੇ rc != 0 { ਵਾਪਸ -1; }
+        ਜੇ rep == 0 { t0 = elapsed; }
+        ਜੇ rep == 1 { t1 = elapsed; }
+        ਜੇ rep == 2 { t2 = elapsed; }
+        ਜੇ rep == 3 { t3 = elapsed; }
+        ਜੇ rep == 4 { t4 = elapsed; }
+        rep = rep + 1;
+    }
+    // Insertion sort of five, median is t2.
+    ਬਦਲ a = t0;
+    ਬਦਲ b = t1;
+    ਬਦਲ c = t2;
+    ਬਦਲ d = t3;
+    ਬਦਲ e = t4;
+    ਬਦਲ tmp: ਪੂਰਨ੬੪ = 0;
+    ਜੇ a > b { tmp = a; a = b; b = tmp; }
+    ਜੇ b > c { tmp = b; b = c; c = tmp; }
+    ਜੇ c > d { tmp = c; c = d; d = tmp; }
+    ਜੇ d > e { tmp = d; d = e; e = tmp; }
+    ਜੇ a > b { tmp = a; a = b; b = tmp; }
+    ਜੇ b > c { tmp = b; b = c; c = tmp; }
+    ਜੇ c > d { tmp = c; c = d; d = tmp; }
+    ਜੇ a > b { tmp = a; a = b; b = tmp; }
+    ਜੇ b > c { tmp = b; b = c; c = tmp; }
+    ਜੇ a > b { tmp = a; a = b; b = tmp; }
+    ਲਿਖੋ("decls=");
+    ਜੇ decls == 5000 { ਲਿਖੋ("5000"); }
+    ਜੇ decls == 20000 { ਲਿਖੋ("20000"); }
+    ਜੇ decls == 50000 { ਲਿਖੋ("50000"); }
+    ਲਿਖੋ(" check_median_ms=");
+    ਅੰਕਛਾਪੋ(c / 1000000);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ c;
+}
+
+ਕੰਮ ਅੰਕਛਾਪੋ(value: ਪੂਰਨ੬੪) {
+    ਜੇ value >= 10 { ਅੰਕਛਾਪੋ(value / 10); }
+    ਬਦਲ d = value % 10;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ d > 0 { at = at + 1; d = d - 1; }
+    ਲਿਖੋ(ਟੁਕੜਾ("0123456789", at, 1));
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 3 {
+        ਲਿਖੋ("usage: check_scaling BINARY SRC_PATH\n");
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ binary = ਦਲੀਲ(1);
+    ਰੱਖ path = ਦਲੀਲ(2);
+    ਜੇ ਸਰੋਤਬਣਾਓ(path, 5000) == ਝੂਠ { ਵਾਪਸ 3; }
+    ਰੱਖ m5 = ਮਾਪੋ(binary, path, 5000);
+    ਜੇ m5 < 0 { ਵਾਪਸ 1; }
+    ਜੇ ਸਰੋਤਬਣਾਓ(path, 20000) == ਝੂਠ { ਵਾਪਸ 3; }
+    ਰੱਖ m20 = ਮਾਪੋ(binary, path, 20000);
+    ਜੇ m20 < 0 { ਵਾਪਸ 1; }
+    ਜੇ ਸਰੋਤਬਣਾਓ(path, 50000) == ਝੂਠ { ਵਾਪਸ 3; }
+    ਰੱਖ m50 = ਮਾਪੋ(binary, path, 50000);
+    ਜੇ m50 < 0 { ਵਾਪਸ 1; }
+    ਬਦਲ base = m5;
+    ਜੇ base < 1 { base = 1; }
+    ਲਿਖੋ("growth_5k_to_50k_x10=");
+    ਅੰਕਛਾਪੋ(m50 * 10 / base);
+    ਲਿਖੋ(" (quadratic would be ~100x, bound 25x)\n");
+    ਜੇ m50 > 10000000000 || m50 > base * 25 {
+        ਲਿਖੋ("CHECK_SCALING_FAIL\n");
+        ਵਾਪਸ 1;
+    }
+    ਲਿਖੋ("CHECK_SCALING_PASS\n");
+    ਵਾਪਸ 0;
+}

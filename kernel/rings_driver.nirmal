@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+// rings.c driver words behind the driver_guest twin:
+// every GDT, IDT-gate, TSS and initial user-frame word
+// the boot writer stores through the physmem surface.
+// Pure word providers, fail closed on bad selectors;
+// the touch itself is kernel/rings_boot.nirmal.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਘੇਰਾ;
+ਵਰਤ ਕਰਨਲਮਹਿਮਾਨ;
+
+// GDT word i (0..6) for a TSS base: fixed entries from
+// the twin, TSS descriptor in slots 5 and 6. A bad
+// index or unaligned TSS base yields 0, and the boot
+// writer only ever asks for 0..6 after ਟੇਬਲਠੀਕ.
+ਜਨਤਕ ਕੰਮ ਜੀਡੀਟੀਸ਼ਬਦ(i: ਪੂਰਨ੩੨, tss_base: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ i >= 0 && i <= 4 { ਵਾਪਸ ਕਰਨਲਮਹਿਮਾਨ::ਜੀਡੀਟੀ(i); }
+    ਜੇ i == 5 { ਵਾਪਸ ਕਰਨਲਮਹਿਮਾਨ::ਟੀਐਸਐਸਹੇਠ(tss_base); }
+    ਜੇ i == 6 { ਵਾਪਸ ਕਰਨਲਮਹਿਮਾਨ::ਟੀਐਸਐਸਉੱਤੇ(tss_base); }
+    ਵਾਪਸ 0;
+}
+
+// Low and high words of the 16-byte interrupt gate for
+// a vector/entry pair. Only vectors 6, 13, 14 (kernel
+// gates) and 128 (the one ring-3 callable gate) have
+// an attribute in the twin; anything else is 0, which
+// is also the empty-gate word the writer stores.
+ਜਨਤਕ ਕੰਮ ਗੇਟਹੇਠ(vector: ਪੂਰਨ੩੨, entry: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ attr = ਕਰਨਲਮਹਿਮਾਨ::ਗੇਟਵਿਸ਼ੇਸ਼ਤਾ(vector);
+    ਜੇ attr < 0 || entry == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ a: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(attr);
+    ਵਾਪਸ (entry & 65535) | 524288 | (a << 32) |
+        (((entry >> 16) & 65535) << 48);
+}
+ਜਨਤਕ ਕੰਮ ਗੇਟਉੱਤੇ(vector: ਪੂਰਨ੩੨, entry: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ ਕਰਨਲਮਹਿਮਾਨ::ਗੇਟਵਿਸ਼ੇਸ਼ਤਾ(vector) < 0 || entry == 0 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ entry >> 32;
+}
+
+// TSS word i (0..12, 104 bytes): rsp[0] at byte 4 is
+// the supervisor trap stack top, iomap at byte 102 is
+// the TSS size itself (beyond the limit, so ring 3
+// with IOPL 0 has no port access). All else zero.
+ਜਨਤਕ ਕੰਮ ਟੀਐਸਐਸਸ਼ਬਦ(i: ਪੂਰਨ੩੨, stack_top: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ i == 0 { ਵਾਪਸ stack_top << 32; }
+    ਜੇ i == 12 { ਵਾਪਸ 29273397577908224; }
+    ਵਾਪਸ 0;
+}
+
+// Initial user-frame word i (0..85, 688 bytes), the
+// user_init body as words: empty x87/SSE state (FCW
+// 0x037f, MXCSR 0x1f80), rip/rsp/cs/ss/flags from the
+// twin, rdi = pid at word 73. Every other word zero.
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਸ਼ਬਦ(i: ਪੂਰਨ੩੨, pid: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ i == 0 { ਵਾਪਸ 895; }
+    ਜੇ i == 3 { ਵਾਪਸ 8064; }
+    ਜੇ i == 73 {
+        ਜੇ pid < 1 || pid > 2 { ਵਾਪਸ 0; }
+        ਰੱਖ p: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(pid);
+        ਵਾਪਸ p;
+    }
+    ਜੇ i == 81 { ਵਾਪਸ ਕਰਨਲਮਹਿਮਾਨ::ਸ਼ੁਰੂਰਿਪ(); }
+    ਜੇ i == 82 { ਵਾਪਸ 27; }
+    ਜੇ i == 83 { ਵਾਪਸ 2; }
+    ਜੇ i == 84 { ਵਾਪਸ ਕਰਨਲਮਹਿਮਾਨ::ਸ਼ੁਰੂਰਸਪ(); }
+    ਜੇ i == 85 { ਵਾਪਸ 35; }
+    ਵਾਪਸ 0;
+}
+
+// Table addresses the boot writer may touch: GDT, IDT
+// and TSS 16-aligned and non-zero (the C _Alignas(16)
+// layout), trap stack top and all four entry stubs
+// non-zero. Anything else fails closed before a write.
+ਜਨਤਕ ਕੰਮ ਟੇਬਲਠੀਕ(gdt: ਕੁਦਰਤੀ੬੪, idt: ਕੁਦਰਤੀ੬੪, tss: ਕੁਦਰਤੀ੬੪,
+                   stack_top: ਕੁਦਰਤੀ੬੪, ud: ਕੁਦਰਤੀ੬੪,
+                   gp: ਕੁਦਰਤੀ੬੪, pf: ਕੁਦਰਤੀ੬੪,
+                   call: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਜੇ gdt == 0 || idt == 0 || tss == 0 || stack_top == 0 ||
+        ud == 0 || gp == 0 || pf == 0 || call == 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ (gdt & 15) == 0 && (idt & 15) == 0 && (tss & 15) == 0;
+}

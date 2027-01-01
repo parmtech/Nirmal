@@ -1,44 +1,155 @@
 // SPDX-License-Identifier: Apache-2.0
-// Validate the fixed ring-3 ELF64 format before writing either code frame.
-ਬਾਹਰੀ ਕੰਮ loader_copy(dst: *ਬਦਲ ਕੁਦਰਤੀ੮, src: *ਬਦਲ ਕੁਦਰਤੀ੮, count: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
-ਬਾਹਰੀ ਕੰਮ loader_fill(dst: *ਬਦਲ ਕੁਦਰਤੀ੮, value: ਪੂਰਨ੩੨, count: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
-ਕੰਮ fill_code_frame(data: *ਬਦਲ ਕੁਦਰਤੀ੮, frame: *ਬਦਲ ਕੁਦਰਤੀ੮,
-                    offset: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) {
+// Validate the fixed ring-3 ELF64 format before writing
+// either code frame. Self-contained module: ELF
+// validation mirrors compiler/native/guest-elf.nirmal
+// (shared with the linker) and copy/zero are byte loops,
+// so the hosted golden needs no extern stub and the
+// boot image needs no native-memory shim for the loader.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਲੋਡਰ;
+// Staged image/frames for the hosted golden: same core,
+// byte access through these arrays instead of pointers.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੰਚਫਾਇਲ: [ਕੁਦਰਤੀ੮; 28672];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੰਚਰਾਖੀ: [ਕੁਦਰਤੀ੮; 24578];
+ਜਨਤਕ ਕੰਮ ਮੰਚਫਾਇਲਰੱਖੋ(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= 28672 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ v: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(b);
+    ਮੰਚਫਾਇਲ[i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਮੰਚਫਾਇਲਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 28672 { ਵਾਪਸ -1; }
+    ਰੱਖ v: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਮੰਚਫਾਇਲ[i]);
+    ਵਾਪਸ v;
+}
+ਜਨਤਕ ਕੰਮ ਮੰਚਰਾਖੀਰੱਖੋ(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= 24578 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ v: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(b);
+    ਮੰਚਰਾਖੀ[i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਮੰਚਰਾਖੀਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 24578 { ਵਾਪਸ -1; }
+    ਰੱਖ v: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਮੰਚਰਾਖੀ[i]);
+    ਵਾਪਸ v;
+}
+
+ਕੰਮ elf_byte(data: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨,
+             staged: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ staged != 0 {
+        ਰੱਖ v: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਮੰਚਫਾਇਲ[at]);
+        ਵਾਪਸ v;
+    }
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ v: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(*(data + at));
+        ਵਾਪਸ v;
+    }
+}
+ਕੰਮ elf_word(data: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨,
+             width: ਪੂਰਨ੩੨, staged: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ index = 0;
+    ਜਦਤੱਕ index < width {
+        ਰੱਖ byte = elf_byte(data, at + index, staged);
+        ਰੱਖ shift: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(index * 8);
+        value = value | (byte << shift);
+        index = index + 1;
+    }
+    ਵਾਪਸ value;
+}
+ਕੰਮ elf_header(data: *ਬਦਲ ਕੁਦਰਤੀ੮, staged: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ elf_word(data, 0, 8, staged) != 282584257676671 ||
+        elf_word(data, 8, 8, staged) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ elf_word(data, 16, 2, staged) == 2 &&
+        elf_word(data, 18, 2, staged) == 62 &&
+        elf_word(data, 20, 4, staged) == 1 &&
+        elf_word(data, 24, 8, staged) == 8388608 &&
+        elf_word(data, 32, 8, staged) == 64 &&
+        elf_word(data, 48, 4, staged) == 0 &&
+        elf_word(data, 52, 2, staged) == 64 &&
+        elf_word(data, 54, 2, staged) == 56 &&
+        elf_word(data, 56, 2, staged) == 1;
+}
+ਕੰਮ elf_size(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
+             staged: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ (staged == 0 && data == ਖਾਲੀਪਤਾ) || size < 120 ||
+        !elf_header(data, staged) {
+        ਵਾਪਸ 0;
+    }
+    ਰੱਖ count = elf_word(data, 96, 8, staged);
+    ਜੇ elf_word(data, 64, 4, staged) != 1 ||
+        elf_word(data, 68, 4, staged) != 5 ||
+        elf_word(data, 72, 8, staged) != 4096 ||
+        elf_word(data, 80, 8, staged) != 8388608 ||
+        elf_word(data, 88, 8, staged) != 8388608 ||
+        elf_word(data, 104, 8, staged) != count ||
+        elf_word(data, 112, 8, staged) != 4096 ||
+        count <= 0 || count > 24576 ||
+        size < 4096 || count > size - 4096 { ਵਾਪਸ 0; }
+    ਵਾਪਸ count;
+}
+ਕੰਮ fill_code_frame(data: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                    frame: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                    offset: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨,
+                    staged: ਪੂਰਨ੩੨) {
     ਬਦਲ available = count - offset;
     ਜੇ available > 4096 { available = 4096; }
     ਜੇ available < 0 { available = 0; }
-    ਅਸੁਰੱਖਿਅਤ {
-        ਜੇ available > 0 {
-            ਰੱਖ source = data + (4096 + offset);
-            ਰੱਖ length: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(available);
-            ਰੱਖ copied = loader_copy(frame, source, length);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4096 {
+        ਬਦਲ b: ਕੁਦਰਤੀ੮ = 0;
+        ਜੇ i < available {
+            ਰੱਖ bv = elf_byte(data, 4096 + offset + i, staged);
+            ਰੱਖ bb: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(bv);
+            b = bb;
         }
-        ਜੇ available < 4096 {
-            ਰੱਖ tail = frame + available;
-            ਰੱਖ length: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(4096 - available);
-            ਰੱਖ cleared = loader_fill(tail, 0, length);
+        ਜੇ staged != 0 {
+            ਮੰਚਰਾਖੀ[1 + offset + i] = b;
+        } ਨਹੀਂਤਾਂ {
+            ਅਸੁਰੱਖਿਅਤ { ਰੱਖ dst = frame + i; *dst = b; }
         }
+        i = i + 1;
     }
 }
 
-ਜਨਤਕ ਕੰਮ load_user(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
-                   first: *ਬਦਲ ਕੁਦਰਤੀ੮, second: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
-    ਜੇ first == ਖਾਲੀਪਤਾ || second == ਖਾਲੀਪਤਾ { ਵਾਪਸ 0; }
-    ਰੱਖ count = guest_elf_size(data, size);
+ਕੰਮ load_core(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
+              base: *ਬਦਲ ਕੁਦਰਤੀ੮,
+              staged: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ staged == 0 && base == ਖਾਲੀਪਤਾ { ਵਾਪਸ 0; }
+    ਰੱਖ count = elf_size(data, size, staged);
     ਜੇ count == 0 { ਵਾਪਸ 0; }
     ਰੱਖ bytes: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(count);
-    fill_code_frame(data, first, 0, bytes);
-    fill_code_frame(data, second, 4096, bytes);
+    ਬਦਲ page = 0;
+    ਜਦਤੱਕ page < 6 {
+        ਰੱਖ off = page * 4096;
+        ਅਸੁਰੱਖਿਅਤ {
+            ਰੱਖ frame = base + off;
+            fill_code_frame(data, frame, off, bytes, staged);
+        }
+        page = page + 1;
+    }
     ਵਾਪਸ 1;
 }
+ਜਨਤਕ ਕੰਮ load_user(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
+                   base: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ load_core(data, size, base, 0);
+}
+ਜਨਤਕ ਕੰਮ ਮੰਚਲੋਡ(size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ p: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਖਾਲੀਪਤਾ;
+    ਵਾਪਸ load_core(p, size, p, 1);
+}
 
-ਜਨਤਕ ਕੰਮ user_range(address: ਪੂਰਨ੬੪, length: ਪੂਰਨ੬੪, pid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਜਨਤਕ ਕੰਮ user_range(address: ਪੂਰਨ੬੪, length: ਪੂਰਨ੬੪,
+                     pid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ pid != 1 && pid != 2 { ਵਾਪਸ 0; }
     ਰੱਖ offset = address & 4095;
-    ਜੇ length <= 0 || length > 128 || length > 4096 - offset { ਵਾਪਸ 0; }
+    ਜੇ length <= 0 || length > 128 ||
+        length > 4096 - offset { ਵਾਪਸ 0; }
     ਰੱਖ page = address & -4096;
-    // Two image pages, private data, the common stack, then the PID page.
-    ਜੇ page == 8388608 || page == 8392704 || page == 8396800 || page == 8409088 { ਵਾਪਸ 1; }
-    ਜੇ (pid == 1 && page == 8421376) || (pid == 2 && page == 8425472) { ਵਾਪਸ 1; }
+    ਜੇ page >= 8388608 && page < 8413184 &&
+        (page & 4095) == 0 { ਵਾਪਸ 1; }
+    ਜੇ page == 8413184 || page == 8425472 { ਵਾਪਸ 1; }
+    ਜੇ (pid == 1 && page == 8437760) ||
+        (pid == 2 && page == 8441856) { ਵਾਪਸ 1; }
     ਵਾਪਸ 0;
 }

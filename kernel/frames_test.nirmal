@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+// Frames acceptance mirroring kernel/frames_test.c
+// sparse mode for one instance: invalid offers/releases,
+// sparse offer with holes, double release, drain/refill
+// uniqueness, 100000 randomized operations against an
+// independent membership model. Empty/full modes are
+// frames_empty_test.nirmal / frames_full_test.nirmal;
+// the C oracle is retired. Exit 42 exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਕਰਨਲਫਰੇਮ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਡਲ: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਪਲਬਧ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬੀਜ: [ਕੁਦਰਤੀ੬੪; 1];
+
+ਕੰਮ next_random() -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ x = ਬੀਜ[0];
+    x = x ^ ((x << 13) & 4294967295);
+    x = x ^ (x >> 17);
+    x = x ^ ((x << 5) & 4294967295);
+    x = x & 4294967295;
+    ਬੀਜ[0] = x;
+    ਵਾਪਸ x;
+}
+ਕੰਮ allocate_frame() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ fr = ਕਰਨਲਫਰੇਮ::take_frame();
+    ਜੇ ਉਪਲਬਧ[0] == 0 {
+        ਜੇ fr != -1 { ਵਾਪਸ -100; }
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ fr < 512 || fr >= 32768 { ਵਾਪਸ -101; }
+        ਜੇ ਮਾਡਲ[fr] != 1 { ਵਾਪਸ -102; }
+        ਮਾਡਲ[fr] = 2;
+        ਉਪਲਬਧ[0] = ਉਪਲਬਧ[0] - 1;
+    }
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਗਿਣਤੀ(0) != ਉਪਲਬਧ[0] { ਵਾਪਸ -103; }
+    ਵਾਪਸ fr;
+}
+ਕੰਮ release_frame(fr: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ owned = 0;
+    ਜੇ fr >= 512 && fr < 32768 && ਮਾਡਲ[fr] == 2 {
+        owned = 1;
+    }
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਛੱਡ(fr) != owned { ਵਾਪਸ -104; }
+    ਜੇ owned == 1 {
+        ਮਾਡਲ[fr] = 1;
+        ਉਪਲਬਧ[0] = ਉਪਲਬਧ[0] + 1;
+    }
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਗਿਣਤੀ(0) != ਉਪਲਬਧ[0] { ਵਾਪਸ -105; }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ drain_refill(capacity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜਦਤੱਕ ਉਪਲਬਧ[0] > 0 {
+        ਜੇ allocate_frame() < -99 { ਵਾਪਸ 1; }
+    }
+    ਜੇ allocate_frame() != -1 { ਵਾਪਸ 2; }
+    ਜੇ allocate_frame() != -1 { ਵਾਪਸ 3; }
+    ਬਦਲ f = 512;
+    ਜਦਤੱਕ f < 32768 {
+        ਜੇ ਮਾਡਲ[f] == 2 {
+            ਜੇ release_frame(f) != 0 { ਵਾਪਸ 4; }
+            ਜੇ release_frame(f) != 0 { ਵਾਪਸ 5; }
+        }
+        f = f + 1;
+    }
+    ਜੇ ਉਪਲਬਧ[0] != capacity { ਵਾਪਸ 6; }
+    ਵਾਪਸ 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬੀਜ[0] = 3241225290;
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਗਿਣਤੀ(0) != 0 { ਵਾਪਸ 1; }
+    ਬਦਲ bad = -1;
+    ਜਦਤੱਕ bad <= 32768 {
+        ਜੇ ਕਰਨਲਫਰੇਮ::ਪੇਸ਼(bad) != 0 { ਵਾਪਸ 2; }
+        ਜੇ release_frame(bad) != 0 { ਵਾਪਸ 3; }
+        ਜੇ bad < 0 { bad = 0; }
+        ਨਹੀਂਤਾਂ ਜੇ bad == 0 { bad = 1; }
+        ਨਹੀਂਤਾਂ ਜੇ bad == 1 { bad = 511; }
+        ਨਹੀਂਤਾਂ ਜੇ bad == 511 { bad = 32768; }
+        ਨਹੀਂਤਾਂ { bad = 32769; }
+    }
+    ਬਦਲ f = 512;
+    ਜਦਤੱਕ f < 32768 {
+        ਜੇ f % 5 != 0 && (f < 4096 || f >= 8192) {
+            ਜੇ ਕਰਨਲਫਰੇਮ::ਪੇਸ਼(f) != 1 { ਵਾਪਸ 4; }
+            ਮਾਡਲ[f] = 1;
+            ਉਪਲਬਧ[0] = ਉਪਲਬਧ[0] + 1;
+            ਜੇ ਕਰਨਲਫਰੇਮ::ਪੇਸ਼(f) != 0 { ਵਾਪਸ 5; }
+            ਜੇ release_frame(f) != 0 { ਵਾਪਸ 6; }
+        }
+        f = f + 1;
+    }
+    ਰੱਖ capacity = ਉਪਲਬਧ[0];
+    ਜੇ ਮਾਡਲ[512] != 1 || ਮਾਡਲ[32767] != 1 { ਵਾਪਸ 7; }
+    ਰੱਖ first = allocate_frame();
+    ਜੇ first < 512 { ਵਾਪਸ 8; }
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਪੇਸ਼(first) != 0 { ਵਾਪਸ 9; }
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਪੇਸ਼(4096) != 0 { ਵਾਪਸ 10; }
+    ਜੇ release_frame(first) != 0 { ਵਾਪਸ 11; }
+    ਜੇ release_frame(first) != 0 { ਵਾਪਸ 12; }
+    ਜੇ allocate_frame() != first { ਵਾਪਸ 13; }
+    ਜੇ release_frame(first) != 0 { ਵਾਪਸ 14; }
+    ਜੇ drain_refill(capacity) != 0 { ਵਾਪਸ 15; }
+    ਬਦਲ step = 0;
+    ਜਦਤੱਕ step < 100000 {
+        ਰੱਖ action: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(next_random() % 10);
+        ਰੱਖ fr: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(next_random() % 32768);
+        ਜੇ action < 4 {
+            ਜੇ allocate_frame() < -99 { ਵਾਪਸ 16; }
+        } ਨਹੀਂਤਾਂ ਜੇ action < 9 {
+            ਜੇ release_frame(fr) != 0 { ਵਾਪਸ 17; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ਕਰਨਲਫਰੇਮ::ਪੇਸ਼(fr) != 0 { ਵਾਪਸ 18; }
+            ਜੇ ਕਰਨਲਫਰੇਮ::ਗਿਣਤੀ(0) != ਉਪਲਬਧ[0] {
+                ਵਾਪਸ 19;
+            }
+        }
+        step = step + 1;
+    }
+    ਜੇ drain_refill(capacity) != 0 { ਵਾਪਸ 20; }
+    ਵਾਪਸ 42;
+}

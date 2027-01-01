@@ -4,10 +4,13 @@
 // Pure Nirmal: instruction encoders, an emit buffer with branch
 // patching, AAPCS64 frame helpers and a sample program builder.
 // Owner direction 2026-12-31: the whole repo, Android included, is
-// to be 100% Nirmal, so the backend core lives here in Nirmal; the
-// Python file compiler/cross/aarch64_codegen.py is only the test
-// harness/reference (clang-assembler differential, ELF container,
-// semantics interpreter). Static ELF images are also built here.
+// to be 100% Nirmal, so the backend core lives here in Nirmal. The
+// Python reference (compiler/cross/aarch64_codegen.py) was retired
+// after byte-identical parity proof; frontend/IR codegen is
+// compiler/cross/frontend_aarch64.nirmal, the ELF64 shared-object
+// writer compiler/native/aarch64_so.nirmal, and the payload driver
+// compiler/cross/payload_driver.nirmal. Static ELF images are also
+// built here.
 //
 // Model mirrors compiler/native/x86-64.nirmal: every value in a
 // frame slot, x9/x10 scratch, checked signed division traps (brk)
@@ -162,6 +165,35 @@
     ਵਾਪਸ base | (bits << 15) | (u(rt2) << 10) | (u(rn) << 5) | u(rt);
 }
 
+// adrp rd, page_offset (signed, page-aligned). Fail closed.
+ਜਨਤਕ ਕੰਮ enc_adrp(rd: ਪੂਰਨ੩੨, page_offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rd) || page_offset % 4096 != 0 { ਵਾਪਸ 0; }
+    ਰੱਖ imm = page_offset / 4096;
+    ਜੇ imm < -1048576 || imm > 1048575 { ਵਾਪਸ 0; }
+    ਬਦਲ bits: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(imm + 1048576);
+    ਜੇ imm >= 0 { bits = ਜਾਂਚਬਦਲੀ(imm); }
+    ਜੇ imm < 0 { bits = bits + 1048576; }
+    ਵਾਪਸ 2415919104 | ((bits & 3) << 29)
+        | (((bits >> 2) & 524287) << 5) | u(rd); // 0x90000000
+}
+
+// kind: 0 ldr x, 1 str x, 2 ldr w, 3 str w, register offset
+// [rn, rm, lsl #shift]; shift is 0 or the access scale (3/2).
+ਜਨਤਕ ਕੰਮ enc_load_store_reg(kind: ਪੂਰਨ੩੨, rt: ਪੂਰਨ੩੨,
+        rn: ਪੂਰਨ੩੨, rm: ਪੂਰਨ੩੨, shift: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rt) || !reg_ok(rn) || !reg_ok(rm) { ਵਾਪਸ 0; }
+    ਬਦਲ scale = 3;
+    ਬਦਲ base: ਕੁਦਰਤੀ੬੪ = 4167067648; // ldr x 0xF8606800
+    ਜੇ kind == 1 { base = 4162873344; } // str x 0xF8206800
+    ਜੇ kind == 2 { base = 3093325824; scale = 2; } // ldr w
+    ਜੇ kind == 3 { base = 3089131520; scale = 2; } // str w
+    ਜੇ kind < 0 || kind > 3 { ਵਾਪਸ 0; }
+    ਜੇ shift != 0 && shift != scale { ਵਾਪਸ 0; }
+    ਬਦਲ s: ਕੁਦਰਤੀ੬੪ = 0;
+    ਜੇ shift != 0 { s = 1; }
+    ਵਾਪਸ base | (u(rm) << 16) | (s << 12) | (u(rn) << 5) | u(rt);
+}
+
 // ---------------------------------------------------------- emit buffer
 // Words are stored as i32 bit patterns: the pure-kit checker
 // currently rejects a second 64-bit global-array write in one
@@ -171,13 +203,13 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ probe_offset: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tap_offset: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ main_offset: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ main_off_store: [ਪੂਰਨ੩੨; 1];
 
 ਜਨਤਕ ਕੰਮ reset() -> ਤਰਕ {
     code_count[0] = 0;
     probe_offset[0] = -1;
     tap_offset[0] = -1;
-    main_offset[0] = -1;
+    main_off_store[0] = -1;
     ਵਾਪਸ ਸੱਚ;
 }
 ਜਨਤਕ ਕੰਮ count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ code_count[0]; }
@@ -202,7 +234,7 @@
 }
 ਜਨਤਕ ਕੰਮ sample_probe_offset() -> ਪੂਰਨ੩੨ { ਵਾਪਸ probe_offset[0]; }
 ਜਨਤਕ ਕੰਮ sample_tap_offset() -> ਪੂਰਨ੩੨ { ਵਾਪਸ tap_offset[0]; }
-ਜਨਤਕ ਕੰਮ sample_main_offset() -> ਪੂਰਨ੩੨ { ਵਾਪਸ main_offset[0]; }
+ਜਨਤਕ ਕੰਮ sample_main_offset() -> ਪੂਰਨ੩੨ { ਵਾਪਸ main_off_store[0]; }
 
 // Append one word; returns its index, or -1 on invalid/full.
 ਜਨਤਕ ਕੰਮ emit(word: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
@@ -379,7 +411,7 @@
     ਜੇ !patch_branch(to_keep, 2, 1, count()) { ਵਾਪਸ -1; } // keep:
     ਜੇ !emit_load_slot(0, 0) || !emit_epilogue_ret(48) { ਵਾਪਸ -1; }
     // main: slots n0 r1 want2 ok3 bad4, frame 64
-    main_offset[0] = count() * 4;
+    main_off_store[0] = count() * 4;
     ਜੇ !emit_prologue(64) { ਵਾਪਸ -1; }
     ਜੇ emit_load_const(9, 4) < 0 || !emit_store_slot(9, 0) { ਵਾਪਸ -1; }
     ਜੇ !emit_load_slot(0, 0) { ਵਾਪਸ -1; }

@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal conversion of kernel/spinlock.h: ticket spinlock
+// with lock-order levels (frame 10 < file 20 < console 30,
+// strictly increasing only), FIFO tickets, bounded spin
+// 1000000 tries, trylock, unlock. Real atomic cells:
+// acquire load of serving, release stores, spin hint
+// (pause) while waiting. Goldens in
+// kernel/spinlock_test.nirmal mirror
+// kernel/spinlock_test.c: order rules, trylock
+// free/held/released, and two threads x 100000
+// acquisitions totalling exactly 200000 tickets.
+// Backend atomic slice: native backend now lowers
+// atomicrmw add (lock xadd) and variable-operand
+// compare-exchange (lock cmpxchg), so ticket hand-out
+// is the same lock-free fetch-add as C, trylock is a
+// variable CAS on next, unlock is fetch-add release.
+// No guard lock remains.
+// Boundary: single instance; kernel/spinlock.h stays
+// until its C callers convert and QEMU SMP boot proof
+// runs the Nirmal lock on two CPUs. Deletion gate not met.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਟਿਕਟਤਾਲਾ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਗਲਾ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੇਵਾ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੱਧਰ: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ ਅਗਲਾਲਿਖੋ(v: ਪੂਰਨ੩੨) { ਰੱਖ z = 0; ਪਰਮਾਣੂਲਿਖੋ(ਅਗਲਾ[z], v, ਰਿਹਾਈ); }
+ਕੰਮ ਸੇਵਾਲਿਖੋ(v: ਪੂਰਨ੩੨) { ਰੱਖ z = 0; ਪਰਮਾਣੂਲਿਖੋ(ਸੇਵਾ[z], v, ਰਿਹਾਈ); }
+ਕੰਮ ਪੱਧਰਲਿਖੋ(v: ਪੂਰਨ੩੨) { ਰੱਖ z = 0; ਪਰਮਾਣੂਲਿਖੋ(ਪੱਧਰ[z], v, ਰਿਹਾਈ); }
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ(ਨਵਾਂਪੱਧਰ: ਪੂਰਨ੩੨) {
+    ਅਗਲਾਲਿਖੋ(0);
+    ਸੇਵਾਲਿਖੋ(0);
+    ਪੱਧਰਲਿਖੋ(ਨਵਾਂਪੱਧਰ);
+}
+ਜਨਤਕ ਕੰਮ ਸਪਿਨਹੱਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1000000; }
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਪੱਧਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 10; }
+ਜਨਤਕ ਕੰਮ ਫਾਇਲਪੱਧਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 20; }
+ਜਨਤਕ ਕੰਮ ਕੰਸੋਲਪੱਧਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 30; }
+ਜਨਤਕ ਕੰਮ ਮੌਜੂਦਪੱਧਰ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਪੱਧਰ[z], ਗ੍ਰਹਿਣ);
+}
+ਜਨਤਕ ਕੰਮ ਅਗਲਾਟਿਕਟ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਅਗਲਾ[z], ਗ੍ਰਹਿਣ);
+}
+ਜਨਤਕ ਕੰਮ ਸੇਵਾਟਿਕਟ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਸੇਵਾ[z], ਗ੍ਰਹਿਣ);
+}
+// C lock_order_ok: legal only when levels strictly increase.
+ਜਨਤਕ ਕੰਮ ਕ੍ਰਮਠੀਕ(ਰੱਖਿਆ: ਪੂਰਨ੩੨, ਨਵਾਂ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਨਵਾਂ > ਰੱਖਿਆ;
+}
+// C spin_lock ticket step: fetch-add relaxed, previous
+// value is the ticket. Lock-free, exactly as C.
+ਜਨਤਕ ਕੰਮ ਟਿਕਟਲਓ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਪਰਮਾਣੂਵਧਾਓ(ਅਗਲਾ[z], 1, ਢਿੱਲਾ);
+}
+ਜਨਤਕ ਕੰਮ ਤਾਲਾਲੱਗਾ(ਟਿਕਟ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਸੇਵਾ[z], ਗ੍ਰਹਿਣ) == ਟਿਕਟ;
+}
+// C spin_lock: 1 acquired, 0 bounded spin expired (fatal
+// for the caller; the ticket is consumed either way).
+ਜਨਤਕ ਕੰਮ ਬੰਦੋ() -> ਤਰਕ {
+    ਰੱਖ ਟਿਕਟ = ਟਿਕਟਲਓ();
+    ਬਦਲ ਕੋਸ਼ਿਸ਼ਾਂ = 0;
+    ਜਦਤੱਕ ਕੋਸ਼ਿਸ਼ਾਂ < 1000000 {
+        ਜੇ ਤਾਲਾਲੱਗਾ(ਟਿਕਟ) { ਵਾਪਸ ਸੱਚ; }
+        ਘੁੰਮਸੰਕੇਤ();
+        ਕੋਸ਼ਿਸ਼ਾਂ = ਕੋਸ਼ਿਸ਼ਾਂ + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+// Ticket-returning lock for tests: ticket, or -1 when
+// the bounded spin expired.
+ਜਨਤਕ ਕੰਮ ਬੰਦੋਟਿਕਟ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ਟਿਕਟ = ਟਿਕਟਲਓ();
+    ਬਦਲ ਕੋਸ਼ਿਸ਼ਾਂ = 0;
+    ਜਦਤੱਕ ਕੋਸ਼ਿਸ਼ਾਂ < 1000000 {
+        ਜੇ ਤਾਲਾਲੱਗਾ(ਟਿਕਟ) { ਵਾਪਸ ਟਿਕਟ; }
+        ਘੁੰਮਸੰਕੇਤ();
+        ਕੋਸ਼ਿਸ਼ਾਂ = ਕੋਸ਼ਿਸ਼ਾਂ + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// C spin_trylock: succeeds only when next == serving.
+ਜਨਤਕ ਕੰਮ ਕੋਸ਼ਿਸ਼ਤਾਲਾ() -> ਤਰਕ {
+    ਰੱਖ z = 0;
+    ਰੱਖ ਮੌਜੂਦਸੇਵਾ = ਸੇਵਾਟਿਕਟ();
+    ਵਾਪਸ ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ(ਅਗਲਾ[z], ਮੌਜੂਦਸੇਵਾ, ਮੌਜੂਦਸੇਵਾ + 1,
+        ਗ੍ਰਹਿਣਛੱਡ) == ਮੌਜੂਦਸੇਵਾ;
+}
+// C spin_unlock: fetch-add release advances serving.
+ਜਨਤਕ ਕੰਮ ਖੋਲ੍ਹੋ() {
+    ਰੱਖ z = 0;
+    ਪਰਮਾਣੂਵਧਾਓ(ਸੇਵਾ[z], 1, ਰਿਹਾਈ);
+}

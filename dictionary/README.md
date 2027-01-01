@@ -6,17 +6,28 @@
 - 705 alias links: 432 Roman and 273 Shahmukhi candidate spellings. These are not unique words or certified transliterations. Regional labels are unassigned rather than guessed.
 - Stable source/sense IDs, original headwords, POS, domain, English and optional Punjabi meaning, all matching forms. Distinct senses such as ਕੱਲ੍ਹ (past/future) and ਖਾਣਾ (noun/verb) are preserved.
 - All entries have editorial_draft status and executable=false. Dictionary lookup is a lexical research operation; it is not a resolver, a parser, a capability grant or an OS executor.
-- Python standard library, offline, no installation required. No changes to the Rust compiler, Nirmal grammar or kernel ABI.
+- Offline. The Python tools that originally implemented
+  this were deleted in PR #574 cont. 3 after golden-fixture
+  conversion (`dictionary/golden/`); the Nirmal tools below
+  reproduce those goldens exactly in dictionary CI.
+
+Build the Nirmal dictionary tools (kit = rebuilt pure kit,
+see `dictionary.yml` for the seed/kit route):
+
+    kit/nirmal-self build dictionary/npud.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal lib/storage/sqlite.nirmal lib/storage/sqlite_reader.nirmal dictionary/json_dom.nirmal dictionary/json_compact.nirmal --single-core -o /tmp/npud-nirmal
+    kit/nirmal-self build dictionary/npud_import.nirmal dictionary/json_dom.nirmal dictionary/json_compact.nirmal dictionary/text_norm.nirmal dictionary/npud_wikidata_project.nirmal lib/storage/sqlite.nirmal lib/storage/sqlite_reader.nirmal lib/io/binary_io.nirmal dictionary/sha256_stream.nirmal --single-core -o /tmp/npud-import
+    A="dictionary/seed.tsv dictionary/seed_pa_glosses.tsv dictionary/sources.json"
+    B="$A dictionary/expansion.tsv dictionary/form_review.tsv dictionary/expansion_sources.json"
+    C="$B dictionary/seed_pa_gloss_completion.tsv dictionary/completion_sources.json"
 
 From repository root:
 
-    python3 dictionary/npud.py summary
-    python3 dictionary/npud.py lookup 'ਕੱਲ੍ਹ'
-    python3 dictionary/npud.py lookup 'kholhna'
-    python3 dictionary/npud.py lookup 'کھولھنا'
-    python3 dictionary/npud.py export-jsonl
-    python3 dictionary/npud.py audit-corpus
-    python3 -m unittest discover -s dictionary -p 'test_*.py' -v
+    /tmp/npud-nirmal $A summary
+    /tmp/npud-nirmal $A lookup 'ਕੱਲ੍ਹ'
+    /tmp/npud-nirmal $A lookup 'kholhna'
+    /tmp/npud-nirmal $A lookup 'کھولھنا'
+    /tmp/npud-nirmal $A export-jsonl
+    /tmp/npud-nirmal $A audit-corpus compiler/tests/fixtures/dialect-forms-2752.tsv
 
 Lookup uses NFC, lexical casefold and whitespace normalization only on dictionary queries. All matching senses return; no automatic selection. Never reuse lexical normalization for filenames, raw source identifiers or quoted data. Corpus audit uses whitespace tokenization plus punctuation trimming; unmatched exact tokens are review candidates, not necessarily missing lemmas. Neither exact matches nor labels establish language accuracy.
 
@@ -43,12 +54,11 @@ grant intent, mood, referent or execution authority. Polysemy and uncertain
 regional forms are retained, not guessed. The 14 held spellings are excluded
 from active lookup and visible in the review metadata.
 
-    python3 dictionary/npud_expansion.py summary
-    python3 dictionary/npud_expansion.py lookup 'ਲੱਭ'
-    python3 dictionary/npud_expansion.py lookup 'ਕਰੇਸਾਂ'
-    python3 dictionary/npud_expansion.py export-jsonl
-    python3 dictionary/npud_expansion.py audit-corpus
-    python3 -m unittest discover -s dictionary -p 'test_*.py' -v
+    /tmp/npud-nirmal $B expansion-summary
+    /tmp/npud-nirmal $B expansion-lookup 'ਲੱਭ'
+    /tmp/npud-nirmal $B expansion-lookup 'ਕਰੇਸਾਂ'
+    /tmp/npud-nirmal $B expansion-export
+    /tmp/npud-nirmal $B expansion-audit compiler/tests/fixtures/dialect-forms-2752.tsv
 
 The expanded corpus report retains every reviewed form's observed row IDs,
 occurrences, original surfaces and candidate sense locators. It compares
@@ -67,11 +77,11 @@ keeps its own source provenance. The previous v0.2 and v0.3 interfaces remain
 available, and the 14 unresolved lexical keys and 332 corpus holdouts remain
 under review. This is not independent language certification.
 
-    python3 dictionary/npud_complete.py summary
-    python3 dictionary/npud_complete.py lookup 'ਖਾਣਾ'
-    python3 dictionary/npud_complete.py export-jsonl
-    python3 dictionary/npud_complete.py build-sqlite npud-v0.4.sqlite3
-    python3 dictionary/npud_complete.py sqlite-lookup npud-v0.4.sqlite3 'ਕੱਲ੍ਹ'
+    /tmp/npud-nirmal $C complete-summary
+    /tmp/npud-nirmal $C complete-lookup 'ਖਾਣਾ'
+    /tmp/npud-nirmal $C complete-export
+    /tmp/npud-nirmal $C complete-build-sqlite npud-v0.4.sqlite3
+    /tmp/npud-nirmal complete-sqlite-lookup npud-v0.4.sqlite3 'ਕੱਲ੍ਹ'
 
 SQLite uses indexed normalized-form lookup and separate sense/form/review
 tables. Snapshot creation refuses to overwrite existing files and publishes
@@ -84,8 +94,7 @@ No external dictionary import, formal compiler change, or execution grant.
 
 ## v0.5 — multi-source local staging
 
-The existing 341 bilingual editorial senses remain unchanged. The new
-npud_import.py stages separately acquired source files in a local indexed
+The existing 341 bilingual editorial senses remain unchanged. The Nirmal importer (`dictionary/npud_import.nirmal`) stages separately acquired source files in a local indexed
 SQLite database outside this repository. It never changes the pinned dictionary,
 command aliases or executable resolver. No external lexical dataset is committed,
 downloaded by CI or certified by this change.
@@ -99,12 +108,12 @@ evidence; the tool checks metadata and declared policy, not legal rights.
 Only explicitly allowed local-use reviews and supported licenses are accepted.
 Unknown licenses, malformed rows and hash mismatches abort atomically.
 
-    python3 dictionary/npud_import.py sha256 /local/source.jsonl
-    python3 dictionary/npud_import.py build /local/staging.sqlite3 \
+    /tmp/npud-import sha256 /local/source.jsonl
+    /tmp/npud-import build /local/staging.sqlite3 \
         --source /local/manifest-a.json /local/source-a.jsonl \
         --source /local/manifest-b.json /local/source-b.jsonl
-    python3 dictionary/npud_import.py summary /local/staging.sqlite3
-    python3 dictionary/npud_import.py lookup /local/staging.sqlite3 'ਕੱਲ੍ਹ' --language pa
+    /tmp/npud-import summary /local/staging.sqlite3
+    /tmp/npud-import lookup /local/staging.sqlite3 'ਕੱਲ੍ਹ' --language pa
 
 Normalized input record schema (synthetic example, not source data):
     {"record_id":"page-1-entry-1","language_code":"pa","headword":"ਪਰਖ","pos":"noun","senses":[{"sense_id":"1","glosses":[{"language_code":"en","text":"Synthetic test gloss"}]}],"forms":[{"text":"parakh","tags":["romanization"]}]}
@@ -148,7 +157,7 @@ audio, images, cited books or wiki prose. Use one read-only request at a time
 with a project-identifying User-Agent, fixed time/size limits and no retries
 on failure.
 
-    python3 dictionary/npud_wikidata.py /local/new-pilot-directory
+    # Nirmal route: wikidata-pilot.yml (fetch-entity/fetch-batch in dictionary/npud_wikidata_offline.nirmal)
 
 The converter preserves exact API response bytes and hashes separately from
 the canonical full-entity JSONL, retains lexeme/form/sense IDs, grammatical
@@ -182,7 +191,7 @@ lexeme language item Q58635 and retrieves at most 200 distinct lexemes,
 including the six pilot IDs. This is a deterministic bounded selection
 from a live query result, not a representative sample or full source dump.
 
-    python3 dictionary/npud_wikidata_batch.py /local/new-batch-directory --limit 200
+    # Nirmal route: wikidata-batch.yml / wikidata-pilot.yml (discover + fetch-batch)
 
 The query model follows the official Punjabi documentation:
 https://www.wikidata.org/wiki/Wikidata:Lexicographical_data/Documentation/Languages/pa/modeling .
@@ -221,7 +230,7 @@ reconciles the pinned previous payload with every saved original response
 and revision receipt before reusing it. The previous artifact must be
 available; there is no synthetic or silent fresh-data fallback.
 
-    python3 dictionary/npud_wikidata_catalog.py /local/new-catalog-directory --previous /local/previous-batch --new-limit 400
+    # Nirmal route: wikidata-catalog.yml (fetch-catalog, limit 10001 proven)
 
 Discover up to 10,001 distinct Punjabi Q58635 lexeme IDs from the official
 query endpoint. The result is a catalog of IDs, not a dictionary; reaching
@@ -257,7 +266,7 @@ checksum listing:
 https://dumps.wikimedia.org/wikidatawiki/entities/20261209/ .
 The scanner verifies the publisher's checksum and computes SHA-256 locally.
 
-    python3 dictionary/npud_wikidata_dump.py /local/wikidata-20261209-lexemes.json.bz2 /local/new-dump-output --prior-catalog /local/previous/raw/catalog.json
+    # Nirmal route: wikidata-dump.yml (dump-verify + dump-bz2, full pinned dump proven)
 
 The official one-entity-per-line JSON array is streamed through bzip2.
 Array framing and separators must be complete. All entities are counted;

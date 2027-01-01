@@ -1,0 +1,468 @@
+// SPDX-License-Identifier: Apache-2.0
+// Bounded JSON DOM for dictionary import/Wikidata
+// (100% slice C4). Nodes in flat arrays: type
+// 0 null 1 false 2 true 3 number 4 string 5 array
+// 6 object. String values and object keys are decoded
+// (escapes + \uXXXX incl. surrogate pairs) into a byte
+// pool. Duplicate object keys are rejected, matching
+// npud_import.parse. Numbers keep raw slice; integer
+// extraction only. Depth <= 64, nodes <= 32768,
+// pool <= 1 MiB. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਜੇਸਨਡੋਮ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_type: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_start: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_len: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_child: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_next: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_key_start: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_key_len: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_pool: [ਪੂਰਨ੩੨; 1048576];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jd_state: [ਪੂਰਨ੩੨; 8];
+// jd_state: 0 nodes 1 pool len 2 pos 3 root
+
+ਕੰਮ skip_ws(s: ਲਿਖਤ) {
+    ਜਦਤੱਕ jd_state[2] < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, jd_state[2]);
+        ਜੇ b == 32 || b == 9 || b == 10 || b == 13 {
+            jd_state[2] = jd_state[2] + 1;
+        } ਨਹੀਂਤਾਂ { ਵਾਪਸ; }
+    }
+}
+ਕੰਮ new_node(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ jd_state[0] >= 32768 { ਵਾਪਸ -1; }
+    ਰੱਖ at = jd_state[0];
+    jd_type[at] = kind;
+    jd_start[at] = 0;
+    jd_len[at] = 0;
+    jd_child[at] = -1;
+    jd_next[at] = -1;
+    jd_key_start[at] = 0;
+    jd_key_len[at] = 0;
+    jd_state[0] = at + 1;
+    ਵਾਪਸ at;
+}
+ਕੰਮ pool_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ jd_state[1] >= 1048576 { ਵਾਪਸ ਝੂਠ; }
+    jd_pool[jd_state[1]] = b;
+    jd_state[1] = jd_state[1] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ pool_put_cp(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp < 128 { ਵਾਪਸ pool_put(cp); }
+    ਜੇ cp < 2048 {
+        ਰੱਖ ok1 = pool_put(192 + cp / 64);
+        ਜੇ !ok1 { ਵਾਪਸ ਝੂਠ; }
+        ਵਾਪਸ pool_put(128 + cp % 64);
+    }
+    ਜੇ cp < 65536 {
+        ਰੱਖ ok1 = pool_put(224 + cp / 4096);
+        ਜੇ !ok1 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ok2 = pool_put(128 + (cp / 64) % 64);
+        ਜੇ !ok2 { ਵਾਪਸ ਝੂਠ; }
+        ਵਾਪਸ pool_put(128 + cp % 64);
+    }
+    ਰੱਖ ok1 = pool_put(240 + cp / 262144);
+    ਜੇ !ok1 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ok2 = pool_put(128 + (cp / 4096) % 64);
+    ਜੇ !ok2 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ok3 = pool_put(128 + (cp / 64) % 64);
+    ਜੇ !ok3 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ pool_put(128 + cp % 64);
+}
+ਕੰਮ hex_val(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਜੇ b >= 65 && b <= 70 { ਵਾਪਸ b - 55; }
+    ਵਾਪਸ -1;
+}
+// Parse string at pos (quote); decode into pool.
+// Sets jd_state via return node fields by caller:
+// returns pool start, length in jd_state[4], or -1.
+ਕੰਮ parse_string(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ jd_state[2] >= ਲੰਬਾਈ(s) ||
+        ਬਾਈਟ(s, jd_state[2]) != 34 { ਵਾਪਸ -1; }
+    jd_state[2] = jd_state[2] + 1;
+    ਰੱਖ start = jd_state[1];
+    ਜਦਤੱਕ jd_state[2] < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, jd_state[2]);
+        ਜੇ b == 34 {
+            jd_state[2] = jd_state[2] + 1;
+            jd_state[4] = jd_state[1] - start;
+            ਵਾਪਸ start;
+        }
+        ਜੇ b < 32 { ਵਾਪਸ -1; }
+        ਜੇ b == 92 {
+            ਜੇ jd_state[2] + 1 >= ਲੰਬਾਈ(s) {
+                ਵਾਪਸ -1;
+            }
+            ਰੱਖ e = ਬਾਈਟ(s, jd_state[2] + 1);
+            jd_state[2] = jd_state[2] + 2;
+            ਜੇ e == 34 || e == 92 || e == 47 {
+                ਰੱਖ ok = pool_put(e);
+                ਜੇ !ok { ਵਾਪਸ -1; }
+            }
+            ਜੇ e == 98 {
+                ਰੱਖ ok = pool_put(8);
+                ਜੇ !ok { ਵਾਪਸ -1; }
+            }
+            ਜੇ e == 102 {
+                ਰੱਖ ok = pool_put(12);
+                ਜੇ !ok { ਵਾਪਸ -1; }
+            }
+            ਜੇ e == 110 {
+                ਰੱਖ ok = pool_put(10);
+                ਜੇ !ok { ਵਾਪਸ -1; }
+            }
+            ਜੇ e == 114 {
+                ਰੱਖ ok = pool_put(13);
+                ਜੇ !ok { ਵਾਪਸ -1; }
+            }
+            ਜੇ e == 116 {
+                ਰੱਖ ok = pool_put(9);
+                ਜੇ !ok { ਵਾਪਸ -1; }
+            }
+            ਜੇ e == 117 {
+                ਬਦਲ cp = parse_hex4(s);
+                ਜੇ cp < 0 { ਵਾਪਸ -1; }
+                ਜੇ cp >= 55296 && cp <= 56319 {
+                    // High surrogate: need \uDC00..\uDFFF.
+                    ਜੇ jd_state[2] + 1 >= ਲੰਬਾਈ(s) ||
+                        ਬਾਈਟ(s, jd_state[2]) != 92 ||
+                        ਬਾਈਟ(s, jd_state[2] + 1) != 117 {
+                        ਵਾਪਸ -1;
+                    }
+                    jd_state[2] = jd_state[2] + 2;
+                    ਰੱਖ lo = parse_hex4(s);
+                    ਜੇ lo < 56320 || lo > 57343 {
+                        ਵਾਪਸ -1;
+                    }
+                    cp = 65536 + (cp - 55296) * 1024 +
+                        (lo - 56320);
+                }
+                ਜੇ cp >= 56320 && cp <= 57343 {
+                    ਵਾਪਸ -1;
+                }
+                ਰੱਖ ok = pool_put_cp(cp);
+                ਜੇ !ok { ਵਾਪਸ -1; }
+            }
+            ਜੇ e != 34 && e != 92 && e != 47 &&
+                e != 98 && e != 102 && e != 110 &&
+                e != 114 && e != 116 && e != 117 {
+                ਵਾਪਸ -1;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ ok = pool_put(b);
+            ਜੇ !ok { ਵਾਪਸ -1; }
+            jd_state[2] = jd_state[2] + 1;
+        }
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ parse_hex4(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ jd_state[2] + 4 > ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+    ਬਦਲ value = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਰੱਖ h = hex_val(ਬਾਈਟ(s, jd_state[2] + i));
+        ਜੇ h < 0 { ਵਾਪਸ -1; }
+        value = value * 16 + h;
+        i = i + 1;
+    }
+    jd_state[2] = jd_state[2] + 4;
+    ਵਾਪਸ value;
+}
+ਕੰਮ parse_word(s: ਲਿਖਤ, word: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ jd_state[2] + ਲੰਬਾਈ(word) > ਲੰਬਾਈ(s) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(word) {
+        ਜੇ ਬਾਈਟ(s, jd_state[2] + i) != ਬਾਈਟ(word, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    jd_state[2] = jd_state[2] + ਲੰਬਾਈ(word);
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ parse_number(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ start = jd_state[2];
+    ਜੇ jd_state[2] < ਲੰਬਾਈ(s) &&
+        ਬਾਈਟ(s, jd_state[2]) == 45 {
+        jd_state[2] = jd_state[2] + 1;
+    }
+    ਜੇ jd_state[2] >= ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+    ਜੇ ਬਾਈਟ(s, jd_state[2]) == 48 {
+        jd_state[2] = jd_state[2] + 1;
+    } ਨਹੀਂਤਾਂ ਜੇ ਬਾਈਟ(s, jd_state[2]) >= 49 &&
+        ਬਾਈਟ(s, jd_state[2]) <= 57 {
+        ਜਦਤੱਕ jd_state[2] < ਲੰਬਾਈ(s) &&
+            ਬਾਈਟ(s, jd_state[2]) >= 48 &&
+            ਬਾਈਟ(s, jd_state[2]) <= 57 {
+            jd_state[2] = jd_state[2] + 1;
+        }
+    } ਨਹੀਂਤਾਂ { ਵਾਪਸ -1; }
+    ਜੇ jd_state[2] < ਲੰਬਾਈ(s) &&
+        ਬਾਈਟ(s, jd_state[2]) == 46 {
+        jd_state[2] = jd_state[2] + 1;
+        ਜੇ jd_state[2] >= ਲੰਬਾਈ(s) ||
+            ਬਾਈਟ(s, jd_state[2]) < 48 ||
+            ਬਾਈਟ(s, jd_state[2]) > 57 { ਵਾਪਸ -1; }
+        ਜਦਤੱਕ jd_state[2] < ਲੰਬਾਈ(s) &&
+            ਬਾਈਟ(s, jd_state[2]) >= 48 &&
+            ਬਾਈਟ(s, jd_state[2]) <= 57 {
+            jd_state[2] = jd_state[2] + 1;
+        }
+    }
+    ਜੇ jd_state[2] < ਲੰਬਾਈ(s) &&
+        (ਬਾਈਟ(s, jd_state[2]) == 101 ||
+         ਬਾਈਟ(s, jd_state[2]) == 69) {
+        jd_state[2] = jd_state[2] + 1;
+        ਜੇ jd_state[2] < ਲੰਬਾਈ(s) &&
+            (ਬਾਈਟ(s, jd_state[2]) == 43 ||
+             ਬਾਈਟ(s, jd_state[2]) == 45) {
+            jd_state[2] = jd_state[2] + 1;
+        }
+        ਜੇ jd_state[2] >= ਲੰਬਾਈ(s) ||
+            ਬਾਈਟ(s, jd_state[2]) < 48 ||
+            ਬਾਈਟ(s, jd_state[2]) > 57 { ਵਾਪਸ -1; }
+        ਜਦਤੱਕ jd_state[2] < ਲੰਬਾਈ(s) &&
+            ਬਾਈਟ(s, jd_state[2]) >= 48 &&
+            ਬਾਈਟ(s, jd_state[2]) <= 57 {
+            jd_state[2] = jd_state[2] + 1;
+        }
+    }
+    ਰੱਖ node = new_node(3);
+    ਜੇ node < 0 { ਵਾਪਸ -1; }
+    jd_start[node] = start;
+    jd_len[node] = jd_state[2] - start;
+    ਵਾਪਸ node;
+}
+ਕੰਮ parse_value(s: ਲਿਖਤ, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ depth > 64 { ਵਾਪਸ -1; }
+    skip_ws(s);
+    ਜੇ jd_state[2] >= ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+    ਰੱਖ b = ਬਾਈਟ(s, jd_state[2]);
+    ਜੇ b == 34 {
+        ਰੱਖ start = parse_string(s);
+        ਜੇ start < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ node = new_node(4);
+        ਜੇ node < 0 { ਵਾਪਸ -1; }
+        jd_start[node] = start;
+        jd_len[node] = jd_state[4];
+        ਵਾਪਸ node;
+    }
+    ਜੇ b == 123 { ਵਾਪਸ parse_object(s, depth); }
+    ਜੇ b == 91 { ਵਾਪਸ parse_array(s, depth); }
+    ਜੇ b == 116 {
+        ਰੱਖ ok = parse_word(s, "true");
+        ਜੇ !ok { ਵਾਪਸ -1; }
+        ਵਾਪਸ new_node(2);
+    }
+    ਜੇ b == 102 {
+        ਰੱਖ ok = parse_word(s, "false");
+        ਜੇ !ok { ਵਾਪਸ -1; }
+        ਵਾਪਸ new_node(1);
+    }
+    ਜੇ b == 110 {
+        ਰੱਖ ok = parse_word(s, "null");
+        ਜੇ !ok { ਵਾਪਸ -1; }
+        ਵਾਪਸ new_node(0);
+    }
+    ਵਾਪਸ parse_number(s);
+}
+ਕੰਮ parse_array(s: ਲਿਖਤ, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ node = new_node(5);
+    ਜੇ node < 0 { ਵਾਪਸ -1; }
+    jd_state[2] = jd_state[2] + 1;
+    skip_ws(s);
+    ਜੇ jd_state[2] < ਲੰਬਾਈ(s) &&
+        ਬਾਈਟ(s, jd_state[2]) == 93 {
+        jd_state[2] = jd_state[2] + 1;
+        ਵਾਪਸ node;
+    }
+    ਬਦਲ last = -1;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਰੱਖ child = parse_value(s, depth + 1);
+        ਜੇ child < 0 { ਵਾਪਸ -1; }
+        ਜੇ last < 0 { jd_child[node] = child; }
+        ਜੇ last >= 0 { jd_next[last] = child; }
+        last = child;
+        skip_ws(s);
+        ਜੇ jd_state[2] >= ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+        ਜੇ ਬਾਈਟ(s, jd_state[2]) == 44 {
+            jd_state[2] = jd_state[2] + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਬਾਈਟ(s, jd_state[2]) == 93 {
+            jd_state[2] = jd_state[2] + 1;
+            done = 1;
+        } ਨਹੀਂਤਾਂ { ਵਾਪਸ -1; }
+    }
+    ਵਾਪਸ node;
+}
+ਕੰਮ key_eq_pool(a_start: ਪੂਰਨ੩੨, a_len: ਪੂਰਨ੩੨,
+        b_start: ਪੂਰਨ੩੨, b_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ a_len != b_len { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < a_len {
+        ਜੇ jd_pool[a_start + i] != jd_pool[b_start + i] {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ parse_object(s: ਲਿਖਤ, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ node = new_node(6);
+    ਜੇ node < 0 { ਵਾਪਸ -1; }
+    jd_state[2] = jd_state[2] + 1;
+    skip_ws(s);
+    ਜੇ jd_state[2] < ਲੰਬਾਈ(s) &&
+        ਬਾਈਟ(s, jd_state[2]) == 125 {
+        jd_state[2] = jd_state[2] + 1;
+        ਵਾਪਸ node;
+    }
+    ਬਦਲ last = -1;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        skip_ws(s);
+        ਰੱਖ kstart = parse_string(s);
+        ਜੇ kstart < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ klen = jd_state[4];
+        // Duplicate key check among existing children.
+        ਬਦਲ existing = jd_child[node];
+        ਜਦਤੱਕ existing >= 0 {
+            ਜੇ key_eq_pool(kstart, klen,
+                    jd_key_start[existing],
+                    jd_key_len[existing]) {
+                ਵਾਪਸ -1;
+            }
+            existing = jd_next[existing];
+        }
+        skip_ws(s);
+        ਜੇ jd_state[2] >= ਲੰਬਾਈ(s) ||
+            ਬਾਈਟ(s, jd_state[2]) != 58 { ਵਾਪਸ -1; }
+        jd_state[2] = jd_state[2] + 1;
+        ਰੱਖ child = parse_value(s, depth + 1);
+        ਜੇ child < 0 { ਵਾਪਸ -1; }
+        jd_key_start[child] = kstart;
+        jd_key_len[child] = klen;
+        ਜੇ last < 0 { jd_child[node] = child; }
+        ਜੇ last >= 0 { jd_next[last] = child; }
+        last = child;
+        skip_ws(s);
+        ਜੇ jd_state[2] >= ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+        ਜੇ ਬਾਈਟ(s, jd_state[2]) == 44 {
+            jd_state[2] = jd_state[2] + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਬਾਈਟ(s, jd_state[2]) == 125 {
+            jd_state[2] = jd_state[2] + 1;
+            done = 1;
+        } ਨਹੀਂਤਾਂ { ਵਾਪਸ -1; }
+    }
+    ਵਾਪਸ node;
+}
+ਜਨਤਕ ਕੰਮ parse(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    jd_state[0] = 0;
+    jd_state[1] = 0;
+    jd_state[2] = 0;
+    ਰੱਖ root = parse_value(s, 0);
+    ਜੇ root < 0 { ਵਾਪਸ -1; }
+    skip_ws(s);
+    ਜੇ jd_state[2] != ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+    jd_state[3] = root;
+    ਵਾਪਸ root;
+}
+ਜਨਤਕ ਕੰਮ node_type(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ node < 0 || node >= jd_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ jd_type[node];
+}
+ਜਨਤਕ ਕੰਮ child(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ node < 0 || node >= jd_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ jd_child[node];
+}
+ਜਨਤਕ ਕੰਮ next(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ node < 0 || node >= jd_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ jd_next[node];
+}
+ਜਨਤਕ ਕੰਮ str_start(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ jd_start[node];
+}
+ਜਨਤਕ ਕੰਮ str_len(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ jd_len[node];
+}
+ਜਨਤਕ ਕੰਮ key_start(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ jd_key_start[node];
+}
+ਜਨਤਕ ਕੰਮ key_len(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ jd_key_len[node];
+}
+ਜਨਤਕ ਕੰਮ pool_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= jd_state[1] { ਵਾਪਸ -1; }
+    ਵਾਪਸ jd_pool[i];
+}
+ਜਨਤਕ ਕੰਮ get(node: ਪੂਰਨ੩੨, key: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ node < 0 || jd_type[node] != 6 { ਵਾਪਸ -1; }
+    ਬਦਲ c = jd_child[node];
+    ਜਦਤੱਕ c >= 0 {
+        ਜੇ jd_key_len[c] == ਲੰਬਾਈ(key) {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < ਲੰਬਾਈ(key) {
+                ਜੇ jd_pool[jd_key_start[c] + i] !=
+                    ਬਾਈਟ(key, i) { same = ਝੂਠ; }
+                i = i + 1;
+            }
+            ਜੇ same { ਵਾਪਸ c; }
+        }
+        c = jd_next[c];
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ child_count(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ total = 0;
+    ਬਦਲ c = child(node);
+    ਜਦਤੱਕ c >= 0 {
+        total = total + 1;
+        c = jd_next[c];
+    }
+    ਵਾਪਸ total;
+}
+ਜਨਤਕ ਕੰਮ int_value(s: ਲਿਖਤ, node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ node < 0 || jd_type[node] != 3 { ਵਾਪਸ -2147483647; }
+    ਬਦਲ i = jd_start[node];
+    ਰੱਖ end = i + jd_len[node];
+    ਬਦਲ sign = 1;
+    ਜੇ i < end && ਬਾਈਟ(s, i) == 45 {
+        sign = -1;
+        i = i + 1;
+    }
+    ਬਦਲ value = 0;
+    ਜਦਤੱਕ i < end {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -2147483647; }
+        value = value * 10 + (b - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ sign * value;
+}
+
+ਜਨਤਕ ਕੰਮ int64_value(s: ਲਿਖਤ, node: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੬੪ {
+    ਜੇ node < 0 || jd_type[node] != 3 { ਵਾਪਸ -1; }
+    ਬਦਲ i = jd_start[node];
+    ਰੱਖ end = i + jd_len[node];
+    ਬਦਲ sign: ਪੂਰਨ੬੪ = 1;
+    ਜੇ i < end && ਬਾਈਟ(s, i) == 45 {
+        sign = -1;
+        i = i + 1;
+    }
+    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    ਜਦਤੱਕ i < end {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -1; }
+        value = value * 10 + ਜਾਂਚਬਦਲੀ(b - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ sign * value;
+}

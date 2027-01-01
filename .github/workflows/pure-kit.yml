@@ -1,8 +1,8 @@
-name: Nirmal pure-kit CI (seed bootstrap, 63/63, differential)
+name: Nirmal pure-kit CI (seed bootstrap, 69/69, differential)
 # Replacement gate for the Rust/C/Python compiler workflows. It has
 # NO fallback: if the pinned seed release is unpublished, a digest
 # mismatches, bootstrap generations differ, library tests are not
-# 63/63, or the seed-vs-rebuilt differential mismatches, this fails.
+# 69/69, or the seed-vs-rebuilt differential mismatches, this fails.
 # That red state is deliberate until the owner publishes the seed
 # (docs/SEED-RELEASE.md) and is what blocks premature deletion of
 # the old compiler system (PR #488 must not merge before this is
@@ -14,6 +14,8 @@ on:
       - 'compiler/native/**'
       - 'compiler/cross/**'
       - 'tools/dx/**'
+      - 'dictionary/**/*.nirmal'
+      - 'benchmarks/**/*.nirmal'
       - 'compiler/tests/fixtures/**'
       - 'compiler/tests/pure_kit_test.nirmal'
       - 'compiler/tests/emitter_locals_case.nirmal'
@@ -31,6 +33,10 @@ on:
       - 'compiler/native/**'
       - 'compiler/cross/**'
       - 'tools/dx/**'
+      - 'dictionary/**/*.nirmal'
+      - 'benchmarks/**/*.nirmal'
+      - 'compiler/tests/fixtures/**'
+      - 'compiler/tests/pure_kit_test.nirmal'
       - 'compiler/tests/emitter_locals_case.nirmal'
       - 'compiler/tests/emitter_depth_case.nirmal'
       - 'compiler/tests/emitter_fuzz_cases.nirmal'
@@ -102,10 +108,102 @@ jobs:
           done
           # Exactly the four kit executables; nothing smuggled in.
           test "$(find seed -type f | wc -l)" -eq 4
-      - name: Bootstrap byte-identical + library 63/63 + differential
+      - name: Bootstrap byte-identical + library 69/69 + differential
         run: |
           set -euo pipefail
-          sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
+          # The pinned seed predates the driver ci command, so
+          # seed tools build a current-source gen1 kit here
+          # (emitter, then tools, then driver: the exact
+          # rebuild recipe, no shell/Python files in repo).
+          # gen1 then runs the whole gate: ci command.
+          stage=gen1-init
+          trap 'echo "::error::bootstrap stage=$stage rc=$?"' ERR
+          seed="$PWD/seed"
+          out="$PWD/bootstrap"
+          repo="$PWD"
+          test ! -e "$out"
+          mkdir -p "$out/work"
+          w="$out/work"
+          emit() {
+            status=0
+            "$@" || status=$?
+            if test "$status" != 42; then echo "::error::emit stage=$stage status=$status cmd=$*" >&2; fi
+            test "$status" = 42
+          }
+          stage=gen1-emitter
+          # emitter (seed emitter + seed backend/linker)
+          emit "$seed/nirmal-emitter" "$repo/compiler/selfhost/emitter.nirmal" > "$w/emitter.ll"
+          emit "$seed/nirmal-emitter" "$repo/compiler/native/utf8-memory.nirmal" "$repo/compiler/native/emitter-linux.nirmal" "$repo/compiler/native/emitter-main-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol emitter_entry=native_hosted_entry --extern-symbol linux_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_unmap=emitter_unmap --extern-symbol native_block_sigpipe=emitter_block_sigpipe --extern-symbol native_map=native_map --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer --extern-symbol copy_bytes=memcpy > "$w/emitter-linux.ll"
+          stage=gen1-cmd1
+          "$seed/nirmal-native" "$w/emitter.ll" --emit-object --hosted-entry > "$w/emitter.o"
+          stage=gen1-cmd2
+          "$seed/nirmal-native" "$w/emitter-linux.ll" --emit-object --emitter-runtime > "$w/emitter-linux.o"
+          stage=gen1-cmd3
+          "$seed/nirmal-native" --write-native-runtime > "$w/emitter-start.o"
+          stage=gen1-cmd4
+          "$seed/nirmal-native" --write-emitter-system > "$w/emitter-system.o"
+          stage=gen1-cmd5
+          "$seed/nirmal-link" "$w/emitter-start.o" "$w/emitter-system.o" "$w/emitter-linux.o" "$w/emitter.o" > "$out/nirmal-emitter"
+          stage=gen1-cmd6
+          chmod u+x "$out/nirmal-emitter"
+          stage=gen1-tools
+          # tools (rebuilt emitter, seed backend/linker)
+          emit "$out/nirmal-emitter" "$repo/compiler/native/guest-elf.nirmal" "$repo/compiler/native/link-x86-64.nirmal" --driver-strict --single-core --driver-library --extern-symbol link_buffer=link_linux_buffer --extern-symbol link_arg_at=link_linux_arg --extern-symbol link_open=link_linux_open --extern-symbol link_read=link_linux_read --extern-symbol link_write=link_linux_write --extern-symbol link_close=link_linux_close > "$w/native-link.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/native/decimal-float.nirmal" "$repo/compiler/native/x86-64.nirmal" "$repo/compiler/native/kernel-shims-x86-64.nirmal" "$repo/compiler/native/hosted-runtime.nirmal" "$repo/compiler/native/backend-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol native_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_map=native_map --extern-symbol native_text=native_text --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer > "$w/native.ll"
+          stage=gen1-cmd7
+          "$seed/nirmal-native" --write-link-runtime > "$w/native-link-runtime.o"
+          stage=gen1-cmd8
+          "$seed/nirmal-native" --write-native-runtime > "$w/native-runtime.o"
+          stage=gen1-cmd9
+          "$seed/nirmal-native" "$w/native-link.ll" --emit-object --driver-library > "$w/native-link.o"
+          stage=gen1-cmd10
+          # two-stage backend: seed storage limit is 1024 globals;
+          # intermediate (stub shims, raised capacity) compiles full unit
+          stage=gen1-sub-emit
+          emit "$out/nirmal-emitter" "$repo/compiler/native/decimal-float.nirmal" "$repo/compiler/native/x86-64.nirmal" "$repo/compiler/native/kernel-shims-stub.nirmal" "$repo/compiler/native/hosted-runtime.nirmal" "$repo/compiler/native/backend-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol native_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_map=native_map --extern-symbol native_text=native_text --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer > "$w/native-sub.ll"
+          stage=gen1-sub-native
+          "$seed/nirmal-native" "$w/native-sub.ll" --emit-object --driver-library > "$w/native-sub.o"
+          stage=gen1-sub-link
+          "$seed/nirmal-link" "$w/native-runtime.o" "$w/native-sub.o" > "$w/intermediate-native"
+          chmod u+x "$w/intermediate-native"
+          stage=gen1-full-native
+          "$w/intermediate-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o"
+          stage=gen1-cmd11
+          "$seed/nirmal-link" "$w/native-link-runtime.o" "$w/native-link.o" > "$out/nirmal-link"
+          stage=gen1-cmd12
+          "$seed/nirmal-link" "$w/native-runtime.o" "$w/native.o" > "$out/nirmal-native"
+          stage=gen1-cmd13
+          chmod u+x "$out/nirmal-link" "$out/nirmal-native"
+          stage=gen1-driver
+          # driver (rebuilt emitter/backend/linker)
+          emit "$out/nirmal-emitter" "$repo/compiler/selfhost/compiler.nirmal" "$repo/compiler/selfhost/fmt.nirmal" "$repo/tools/dx/dx_readonly.nirmal" --driver-strict --single-core > "$w/driver.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/native/utf8-memory.nirmal" "$repo/compiler/native/emitter-linux.nirmal" "$repo/compiler/native/driver-main-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_entry=native_hosted_entry --extern-symbol linux_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_unmap=emitter_unmap --extern-symbol native_block_sigpipe=emitter_block_sigpipe --extern-symbol native_map=native_map --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer --extern-symbol copy_bytes=memcpy > "$w/driver-host.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/native/driver-arguments-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol arguments_map=native_map --extern-symbol arguments_unmap=emitter_unmap --extern-symbol arguments_address=native_address --extern-symbol arguments_pointer=native_pointer --extern-symbol driver_store_pointer=driver_store_pointer --extern-symbol driver_self_exe=driver_self_exe > "$w/driver-arguments.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/native/driver-process-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_fcntl=driver_fcntl --extern-symbol driver_pipe2=driver_pipe2 --extern-symbol driver_fork=driver_fork --extern-symbol driver_dup2=driver_dup2 --extern-symbol driver_execve=driver_execve --extern-symbol driver_exit=driver_exit --extern-symbol driver_wait4=driver_wait4 --extern-symbol driver_kill=driver_kill --extern-symbol driver_nanosleep=driver_nanosleep --extern-symbol process_map=native_map --extern-symbol process_unmap=emitter_unmap --extern-symbol process_close=link_linux_close --extern-symbol process_read=link_linux_read --extern-symbol process_write=link_linux_write > "$w/driver-process.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/native/driver-files-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_fcntl=driver_fcntl --extern-symbol file_openat=file_openat --extern-symbol file_mkdirat=file_mkdirat --extern-symbol file_unlinkat=file_unlinkat --extern-symbol file_linkat=file_linkat --extern-symbol file_fstat=file_fstat --extern-symbol file_statat=file_statat --extern-symbol file_pread=file_pread --extern-symbol file_random=file_random --extern-symbol file_euid=file_euid --extern-symbol file_getdents=file_getdents --extern-symbol file_ftruncate=file_ftruncate --extern-symbol file_fsync=file_fsync --extern-symbol driver_fork=driver_fork --extern-symbol driver_execve=driver_execve --extern-symbol driver_dup2=driver_dup2 --extern-symbol driver_pipe2=driver_pipe2 --extern-symbol driver_wait4=driver_wait4 --extern-symbol driver_exit=driver_exit --extern-symbol driver_kill=driver_kill --extern-symbol driver_nanosleep=driver_nanosleep --extern-symbol driver_clock=driver_clock --extern-symbol driver_poll=driver_poll --extern-symbol driver_store_pointer=driver_store_pointer --extern-symbol file_map=native_map --extern-symbol file_address=native_address --extern-symbol file_pointer=native_pointer --extern-symbol file_argv_at=link_linux_arg --extern-symbol file_env_at=driver_argv_offset --extern-symbol file_close=link_linux_close --extern-symbol file_read=link_linux_read --extern-symbol file_write=link_linux_write > "$w/driver-files.ll"
+          stage=gen1-cmd14
+          "$out/nirmal-native" "$w/driver.ll" --emit-object --hosted-entry > "$w/driver.o"
+          stage=gen1-cmd15
+          "$out/nirmal-native" "$w/driver-host.ll" --emit-object --emitter-runtime > "$w/driver-host.o"
+          for part in arguments process files; do
+          stage=gen1-cmd16
+            "$out/nirmal-native" "$w/driver-$part.ll" --emit-object --driver-library > "$w/driver-$part.o"
+          done
+          stage=gen1-cmd17
+          "$out/nirmal-native" --write-native-runtime > "$w/driver-start.o"
+          stage=gen1-cmd18
+          "$out/nirmal-native" --write-emitter-system > "$w/driver-host-system.o"
+          stage=gen1-cmd19
+          "$out/nirmal-native" --write-driver-process-system > "$w/driver-process-system.o"
+          stage=gen1-cmd20
+          "$out/nirmal-native" --write-driver-file-system > "$w/driver-file-system.o"
+          stage=gen1-cmd21
+          "$out/nirmal-link" "$w/driver-start.o" "$w/driver-host-system.o" "$w/driver-process-system.o" "$w/driver-file-system.o" "$w/driver-host.o" "$w/driver.o" "$w/driver-arguments.o" "$w/driver-process.o" "$w/driver-files.o" > "$out/nirmal-self"
+          stage=gen1-cmd22
+          chmod u+x "$out/nirmal-self"
+          rm -rf "$w"
+          stage=driver-ci
+          "$out/nirmal-self" ci "$seed" "$PWD/results"
       - name: Validate the gate manifest in Nirmal with the rebuilt kit
         run: |
           set -euo pipefail
@@ -116,6 +214,16 @@ jobs:
           rc=0
           ./results/pure-kit-gate-test || rc=$?
           test "$rc" = 42
+      - name: Security traps and formatter differential in Nirmal
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" trap-test "$PWD/results/gen2"
+          "$N" build compiler/selfhost/fmt_differential_test.nirmal compiler/selfhost/fmt.nirmal --single-core -o results/fmt-differential-test
+          rc=0
+          ./results/fmt-differential-test || rc=$?
+          test "$rc" = 42
+          "$N" rebuild-test "$PWD/results/gen2" "$PWD/compiler" "$PWD/results/rebuild-test"
       - name: Check the Android sample without an SDK or toolchain on PATH
         run: |
           set -euo pipefail
@@ -164,27 +272,62 @@ jobs:
           results/android-build-test apk | xxd -r -p > results/nirmal-built.apk
           echo "1722c290dc7b7454e120197184bc1a211b4d6caf7f1a1a639a0dd3e2f7954afc  results/nirmal-built.apk" | sha256sum -c -
           python3 -B - <<'PYEOF'
-          from mobile.android.apk_pack import build_manifest, verify_apk
-          import zipfile
-          ok, report = verify_apk("results/nirmal-built.apk")
-          print("\n".join(report))
-          assert ok, report
+          import hashlib, zipfile
           with zipfile.ZipFile("results/nirmal-built.apk") as zf:
               info = zf.getinfo("AndroidManifest.xml")
               assert info.compress_type == zipfile.ZIP_DEFLATED, info
               assert info.compress_size < info.file_size, info
               manifest = zf.read("AndroidManifest.xml")
-          assert manifest == build_manifest(
-              "au.parmtech.nirmal.mobile", "Nirmal Muse",
-              "nirmal_shell", 2, "0.2.0", 26, 34)
+          # Golden manifest bytes (1524 B) pinned by sha256;
+          # apk_pack.py oracle caller retired.
+          assert len(manifest) == 1524, len(manifest)
+          assert hashlib.sha256(manifest).hexdigest() == \
+              "8411711e0da75ba6683e8b14a27b1aacd500af3a05d80f98b661cd963f957a54"
           PYEOF
           # Nirmal verify_apk parity: valid passes, mutated
           # CRC/attr/pool/date fail (Python mutation tests in
-          # test_apk_pack.py are the oracle, run below).
+          # mutation cases are covered in the Nirmal test).
           "$N" build mobile/android_verify_test.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/android-verify-test
           rc=0
           results/android-verify-test || rc=$?
           test "$rc" = 42
+          # Nirmal verify driver report, including the sha256
+          # line (100% slice C), plus binary-file apk_pack_cli
+          # build/verify parity (apk_pack.py caller retired).
+          "$N" build mobile/android/apk_verify_driver.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal dictionary/sha256_stream.nirmal --single-core -o results/apk-verify-driver
+          xxd -p -c 0 results/nirmal-built.apk > results/nirmal-built.apk.hex
+          results/apk-verify-driver results/nirmal-built.apk.hex > results/nirmal-verify.txt
+          grep -Fx 'VERIFY_OK' results/nirmal-verify.txt
+          "$N" build mobile/android/apk_pack_cli.nirmal mobile/android/apk_build.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal --single-core -o results/apk-pack-cli
+          results/apk-pack-cli verify --apk results/nirmal-built.apk > results/cli-verify.txt
+          diff -u results/nirmal-verify.txt results/cli-verify.txt
+          python3 -B - <<'PYEOF'
+          import zipfile
+          with zipfile.ZipFile("results/nirmal-built.apk") as zf:
+              open("results/shell-lib.so","wb").write(
+                  zf.read("lib/arm64-v8a/libnirmal_shell.so"))
+          PYEOF
+          results/apk-pack-cli build --so results/shell-lib.so --out results/cli-built.apk --package au.parmtech.nirmal.hello --label 'Nirmal Hello' --lib-name nirmal_mobile > results/cli-build.txt
+          grep -Fx 'built unsigned APK: results/cli-built.apk' results/cli-build.txt
+          grep -Fx 'VERIFY_OK' results/cli-build.txt
+          results/apk-pack-cli verify --apk results/cli-built.apk > results/cli-built-verify.txt
+          grep -Fx 'VERIFY_OK' results/cli-built-verify.txt
+          # Mutated lib byte: both verifiers must fail.
+          python3 -B - <<'PYEOF'
+          import pathlib
+          data = bytearray(pathlib.Path("results/nirmal-built.apk").read_bytes())
+          data[16484] ^= 0xFF
+          pathlib.Path("results/mutated.apk").write_bytes(data)
+          pathlib.Path("results/mutated.apk.hex").write_text(data.hex())
+          PYEOF
+          rc=0
+          results/apk-verify-driver results/mutated.apk.hex > results/nirmal-verify-mut.txt || rc=$?
+          test "$rc" = 1
+          grep -Fx 'VERIFY_FAIL' results/nirmal-verify-mut.txt
+          rc=0
+          results/apk-pack-cli verify --apk results/mutated.apk > results/cli-verify-mut.txt || rc=$?
+          test "$rc" = 1
+          grep -Fx 'VERIFY_FAIL' results/cli-verify-mut.txt
           # Host lifecycle only -- NOT an emulator/device run
           # (no /dev/kvm/adb on this runner class either):
           # 64 taps, Home, Back, restart, persisted count.
@@ -193,6 +336,94 @@ jobs:
           results/android-lifecycle-test > results/lifecycle.log || rc=$?
           test "$rc" = 42
           grep -Fx 'HOST_LIFECYCLE_NOT_EMULATOR' results/lifecycle.log
+      - name: Verify ARM64 NativeActivity DT_NEEDED PLT
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          echo "::notice title=arm64 stage::start"
+          # ARM64 NativeActivity encoder + .so (100% slice C2+C3):
+          # encoder goldens + ET_DYN + DT_NEEDED/PLT parse.
+          # Host proof only, NOT an emulator/device run.
+          if ! "$N" build mobile/android/arm64_activity_test.nirmal mobile/android/arm64_activity.nirmal compiler/native/aarch64_so.nirmal --single-core -o results/arm64-activity-test > results/arm64-build.log 2>&1; then
+            echo "::notice title=arm64 build fail::$(tail -c 1500 results/arm64-build.log | tr '\n' ' ')"
+            exit 1
+          fi
+          rc=0
+          results/arm64-activity-test > results/arm64.out 2>&1 || rc=$?
+          echo "arm64 rc=$rc out=$(head -c 100 results/arm64.out)"
+          if [ "$rc" != 42 ]; then
+            echo "::notice title=arm64 run fail::rc=$rc out=$(head -c 500 results/arm64.out | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "::notice title=arm64 stage::run ok"
+          grep -Fx 'ARM64_ACTIVITY_OK' results/arm64.out
+          echo "::notice title=arm64 stage::grep ok"
+          tail -n 1 results/arm64.out | xxd -r -p > results/libnirmal_shell.so
+          python3 -B - <<'PY'
+          try:
+              import struct
+              data = open("results/libnirmal_shell.so", "rb").read()
+              assert data[:4] == b"\x7fELF" and struct.unpack_from("<H", data, 18)[0] == 183
+              phoff = struct.unpack_from("<Q", data, 32)[0]
+              phnum = struct.unpack_from("<H", data, 56)[0]
+              dyn = None
+              for i in range(phnum):
+                  p_type, _flags, p_off, _va, _pa, p_filesz = struct.unpack_from("<IIQQQQ", data, phoff + i * 56)
+                  if p_type == 2:
+                      dyn = (p_off, p_filesz)
+              assert dyn, "no PT_DYNAMIC"
+              tags = {}
+              for off in range(dyn[0], dyn[0] + dyn[1], 16):
+                  tag, val = struct.unpack_from("<qQ", data, off)
+                  tags.setdefault(tag, []).append(val)
+                  if tag == 0:
+                      break
+              strtab = tags[5][0]
+              def dynstr(off):
+                  end = data.index(b"\0", strtab + off)
+                  return data[strtab + off:end].decode()
+              assert [dynstr(o) for o in tags[1]] == ["libandroid.so", "liblog.so", "libnirmal_mobile.so"], tags.get(1)
+              assert dynstr(tags[14][0]) == "libnirmal_shell.so", tags.get(14)
+              assert tags[3][0] == 32856, tags.get(3)
+              assert tags[20][0] == 7 and tags[2][0] == 960
+              jmprel = tags[23][0]
+              symtab = tags[6][0]
+              names = []
+              for i in range(40):
+                  r_off, r_info, _add = struct.unpack_from("<QQq", data, jmprel + i * 24)
+                  assert r_off == 32856 + i * 8, r_off
+                  assert r_info & 0xFFFFFFFF == 1026, r_info
+                  sym = r_info >> 32
+                  st_name = struct.unpack_from("<I", data, symtab + sym * 24)[0]
+                  names.append(dynstr(st_name))
+              assert names == ["ANativeWindow_lock", "ANativeWindow_unlockAndPost", "ANativeWindow_setBuffersGeometry", "__android_log_print", "AInputQueue_attachLooper", "AInputQueue_detachLooper", "ALooper_prepare", "AInputQueue_getEvent", "AInputQueue_preDispatchEvent", "AInputQueue_finishEvent", "AInputEvent_getType", "AMotionEvent_getAction", "ANativeWindow_getWidth", "ANativeWindow_getHeight", "AMotionEvent_getX", "AMotionEvent_getY", "AKeyEvent_getKeyCode", "AKeyEvent_getAction", "ANativeActivity_finish", "nirmal_shell_on_create", "nirmal_shell_lifecycle_to", "nirmal_shell_window_created", "nirmal_shell_window_destroyed", "nirmal_shell_input_created", "nirmal_shell_input_destroyed", "nirmal_shell_frame_valid", "nirmal_shell_frame_posted", "nirmal_shell_motion", "nirmal_shell_key", "nirmal_shell_cleanup_count", "nirmal_hello_taps", "nirmal_hello_bars", "nirmal_hello_color_rgba", "nirmal_mobile_event_count", "nirmal_mobile_lifecycle_state", "nirmal_mobile_queue_capacity", "nirmal_mobile_bounds_valid", "nirmal_hello_rejected_taps", "nirmal_mobile_dropped_count", "nirmal_shell_redraw_needed"], names
+              print("arm64 payload shell .so: DT_NEEDED libandroid+liblog+libnirmal_mobile, SONAME libnirmal_shell.so, 40 PLTGOT/JMPREL jump slots exact")
+          except Exception as exc:
+              print(f"::notice title=arm64 ELF parse fail::{exc!r} tags={tags if 'tags' in dir() else None}")
+              raise
+          PY
+      - name: Verify Android build_driver gate (shell scripts deleted, cont. 3)
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build mobile/android/build_driver.nirmal lib/io/binary_io.nirmal --single-core -o results/build-driver
+          results/build-driver plan payload > results/plan-payload.txt
+          grep -Fx '2 shell .so from Nirmal arm64_activity' results/plan-payload.txt
+          grep -Fx 'BLOCKER: signing needs SDK apksigner + owner approval; not performed' results/plan-payload.txt
+          results/build-driver plan signed-test > results/plan-signed.txt
+          grep -Fx '1 host core logic test (exit 42 required)' results/plan-signed.txt
+          results/build-driver plan sample > results/plan-sample.txt
+          grep -Fx '3 apk_pack_cli build unsigned APK + verify' results/plan-sample.txt
+          rc=0
+          env -u ANDROID_SDK_ROOT -u ANDROID_NDK_ROOT results/build-driver check-env > results/check-env.txt || rc=$?
+          test "$rc" = 3
+          grep -Fx 'ANDROID_SDK_ROOT: MISSING' results/check-env.txt
+          grep -Fx 'ANDROID_NDK_ROOT: MISSING' results/check-env.txt
+          results/build-driver run-tool /bin/true
+          rc=0
+          results/build-driver run-tool relative/path || rc=$?
+          test "$rc" = 2
+          echo "build_driver plan/check-env/run-tool gate ok (hello_core_test exit 42 via extra_test manifest)"
       - name: Check entry selection and run library, sample, kernel and mobile tests
         run: |
           set -euo pipefail
@@ -202,7 +433,8 @@ jobs:
           status=0
           ./results/sum42 || status=$?
           test "$status" = 42
-          python3 -u compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD" | tee results/aggregate.log
+          "$N" library-test "$PWD/results/gen2" | tee results/aggregate.log
+          awk '$1 != "PASS" && $2 != 42 {print "::error::AGGREGATE-FAIL " $0}' results/aggregate.log
           sed -n 's/^extra_test=//p' compiler/selfhost/pure-kit-gate-manifest.txt > results/expected-extra
           awk '$1 ~ /^(kernel|samples|mobile)\// && $2 == 42 {print $1}' results/aggregate.log > results/actual-extra
           diff -u results/expected-extra results/actual-extra
@@ -210,7 +442,13 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
-          bash kernel/smoke.sh --native-boot "$PWD/results/gen2" "$PWD/results/kernel-native"
+          status=0
+          "$PWD/results/gen2/nirmal-self" kernel-smoke "$PWD/results/gen2" "$PWD/results/kernel-native" > results/smoke.log 2>&1 || status=$?
+          tail -n 20 results/smoke.log
+          if test "$status" != 0; then
+            echo "::error::QEMU smoke failed status=$status $(tail -n 8 results/smoke.log 2>/dev/null | tr '\n' ' ')"
+            exit "$status"
+          fi
       - name: Verify Nirmal ARM64 static ELF images and run on qemu-aarch64
         run: |
           set -euo pipefail
@@ -231,6 +469,7 @@ jobs:
           echo "11f56d8e65459cf4ec5abe6401aca3c491c6c7f495c93a4626494bb23cdbe7a0  results/arm64" | sha256sum -c -
           echo "0dfdc65f5606b159ccf25115a70d2faebc6c1364fa6f995a7723a0fae3ae8a59  results/arm64-bss" | sha256sum -c -
           for probe in results/arm64 results/arm64-bss; do
+          stage=gen1-cmd23
             chmod u+x "$probe"
             readelf -lW "$probe"
             rc=0
@@ -302,24 +541,36 @@ jobs:
           rc=0
           timeout 15 "$N" lint "$work/missing.nirmal" || rc=$?
           test "$rc" = 3
-          (cd compiler/cross && python3 -B -m unittest test_aarch64_codegen test_mobile_payload)
-          (cd mobile/android && python3 -B -m unittest test_apk_pack)
+          "$N" build compiler/cross/frontend_aarch64_test.nirmal compiler/cross/frontend_aarch64.nirmal compiler/native/aarch64.nirmal --single-core -o results/frontend-aarch64-test
+          rc=0
+          timeout 30 results/frontend-aarch64-test || rc=$?
+          test "$rc" = 42
       - name: Link the Android ARM64 payload and exercise both mobile suites
         run: |
           set -euo pipefail
+          trap 'echo "::error title=link step failed::line=$LINENO cmd=$BASH_COMMAND rc=$?"' ERR
           out=$(mktemp -d "$RUNNER_TEMP/mobile-check.XXXXXXXX")
           repeat=$(mktemp -d "$RUNNER_TEMP/mobile-repeat.XXXXXXXX")
           bad=$(mktemp -d "$RUNNER_TEMP/mobile-negative.XXXXXXXX")
-          python3 -B compiler/cross/build_mobile_payload.py "$out"
-          python3 -B compiler/cross/build_mobile_payload.py "$repeat"
+          echo "::notice title=link stage::payload-build"
+          "$PWD/results/gen2/nirmal-self" build compiler/cross/payload_driver.nirmal compiler/native/aarch64_so.nirmal compiler/cross/frontend_aarch64.nirmal compiler/native/aarch64.nirmal --single-core -o results/payload-driver
+          echo "::notice title=link stage::verify-build"
           "$PWD/results/gen2/nirmal-self" build compiler/cross/verify_mobile_payload.nirmal --single-core -o results/verify-mobile-payload
           pairs=()
-          for artifact in libnirmal_mobile.so hello_mobile_aarch64 mobile_test_aarch64 android_test_aarch64; do
-            xxd -p "$out/$artifact" > "$out/$artifact.hex"
-            xxd -p "$repeat/$artifact" > "$repeat/$artifact.hex"
-            pairs+=("$out/$artifact.hex" "$repeat/$artifact.hex")
+          for pair in "so libnirmal_mobile.so" "hello hello_mobile_aarch64" "mobile_test mobile_test_aarch64" "android_test android_test_aarch64"; do
+            set -- $pair
+            results/payload-driver "$1" > "$out/$2.hex"
+            results/payload-driver "$1" > "$repeat/$2.hex"
+            xxd -r -p "$out/$2.hex" > "$out/$2"
+            pairs+=("$out/$2.hex" "$repeat/$2.hex")
           done
+          sha256sum "$out/libnirmal_mobile.so" "$out/mobile_test_aarch64" "$out/hello_mobile_aarch64" "$out/android_test_aarch64"
+          echo "f9398bf02a095862c5c0226cfc6d3af15ab6333cd8aa3c240eaf4367e86a0497  $out/libnirmal_mobile.so" | sha256sum -c -
+          echo "c7503322ea4e88472f2c3ef407fec53820de4348af71506c0510bdf3c495d250  $out/mobile_test_aarch64" | sha256sum -c -
+          echo "7456da75a2f96b50e3f46ffc65fef6b6d6bcb8aa62b1990bbfa9c1cfd4142eac  $out/hello_mobile_aarch64" | sha256sum -c -
+          echo "09c84b294254ab16b9880304daa57041f52f6f697e326eb030652c57ef64c270  $out/android_test_aarch64" | sha256sum -c -
           rc=0
+          echo "::notice title=link stage::verify-run"
           results/verify-mobile-payload "${pairs[@]}" || rc=$?
           test "$rc" = 42
           for damage in missing truncated different; do
@@ -334,57 +585,36 @@ jobs:
             results/verify-mobile-payload "$bad/libnirmal_mobile.so.hex" "${pairs[@]:1}" || rc=$?
             test "$rc" = 1
           done
+          echo "::notice title=link stage::qemu"
           for t in mobile_test_aarch64 android_test_aarch64; do
             chmod +x "$out/$t"
             rc=0
             timeout 30 qemu-aarch64 "$out/$t" || rc=$?
             test "$rc" = 42
           done
-          ndk="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
-          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --target=aarch64-linux-android26 \
-            -std=c11 -Wall -Wextra -Werror -O2 -fPIC -shared -Wl,-z,defs \
-            -Wl,-z,max-page-size=16384 mobile/android/payload/payload_shell.c \
-            -o "$out/libnirmal_shell.so" -L"$out" -lnirmal_mobile -landroid -llog
-          python3 -B - "$out" <<'PYAPK'
-          from pathlib import Path
-          import sys
-          from mobile.android.apk_pack import build_apk, verify_apk
-          out = Path(sys.argv[1])
-          apk = str(out / "Nirmal-Muse-unsigned.apk")
-          build_apk((out / "libnirmal_shell.so").read_bytes(), apk,
-                    package="au.parmtech.nirmal.mobile", label="Nirmal Muse",
-                    lib_name="nirmal_shell", version_code=2, version_name="0.2.0",
-                    extra_libs=[("nirmal_mobile", (out / "libnirmal_mobile.so").read_bytes())])
-          ok, report = verify_apk(apk)
-          print("\n".join(report))
-          if not ok:
-              raise SystemExit(1)
-          PYAPK
-          sha256sum "$out/Nirmal-Muse-unsigned.apk"
+          # Payload shell is the Nirmal-built arm64_activity
+          # .so from the ARM64 step above (payload_shell.c
+          # caller retired; no NDK clang shell).
+          cp results/libnirmal_shell.so "$out/libnirmal_shell.so"
           # General source-to-APK driver in Nirmal: same libs,
-          # DEFLATEd manifest, Python verify; label and lib
-          # mutations change the APK and still verify.
+          # DEFLATEd manifest, apk_pack_cli verify; label and
+          # lib mutations change the APK and still verify.
+          echo "::notice title=link stage::driver-build"
           "$PWD/results/gen2/nirmal-self" build mobile/android/apk_driver.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/apk-driver
           xxd -p "$out/libnirmal_shell.so" > "$out/shell.hex"
           xxd -p "$out/libnirmal_mobile.so" > "$out/mobile.hex"
+          echo "::notice title=link stage::driver-run"
           results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-unsigned.apk"
           results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse 2" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-label-mut.apk"
-          python3 -B - "$out" <<'PYDRV'
-          from pathlib import Path
-          import hashlib, sys
-          from mobile.android.apk_pack import verify_apk
-          out = Path(sys.argv[1])
-          hashes = set()
-          for name in ("driver-unsigned.apk", "driver-label-mut.apk"):
-              path = str(out / name)
-              ok, report = verify_apk(path)
-              print(name, "\n".join(report))
-              assert ok, report
-              hashes.add(hashlib.sha256((out / name).read_bytes()).hexdigest())
-          assert len(hashes) == 2, "label mutation must change the APK"
-          PYDRV
+          echo "::notice title=link stage::cli-build"
+          rm -f results/apk-pack-cli
+          "$PWD/results/gen2/nirmal-self" build mobile/android/apk_pack_cli.nirmal mobile/android/apk_build.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal --single-core -o results/apk-pack-cli
+          echo "::notice title=link stage::cli-verify"
+          results/apk-pack-cli verify --apk "$out/driver-unsigned.apk"
+          results/apk-pack-cli verify --apk "$out/driver-label-mut.apk"
+          test "$(sha256sum < "$out/driver-unsigned.apk")" != "$(sha256sum < "$out/driver-label-mut.apk")"
           cp "$out/driver-unsigned.apk" "$RUNNER_TEMP/Nirmal-driver-unsigned.apk"
-          cp "$out/Nirmal-Muse-unsigned.apk" "$RUNNER_TEMP/Nirmal-Muse-unsigned.apk"
+          cp "$out/driver-unsigned.apk" "$RUNNER_TEMP/Nirmal-Muse-unsigned.apk"
       - name: Retain unsigned ARM64 sample for device checks
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -491,6 +721,22 @@ jobs:
           test "$rc" = 42
           timeout 30 results/diagnostic_cases > results/diagnostic.out
           echo "f3ad03f1cb89754c51f90642518ee1f13d3c4e623615d2a5c91d1c50d684039b  results/diagnostic.out" | sha256sum -c -
+      - name: Check six optimized workloads with the Nirmal runner
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build benchmarks/bench_runner.nirmal --single-core -o results/bench-runner
+          for spec in workload:226 call:175 branch:94 divmod:154 array:8 float:107; do
+            name="${spec%:*}"
+            program="$PWD/results/bench-$name"
+            "$N" build "benchmarks/src/$name.nirmal" --single-core -o "$program"
+            echo "workload=$name bytes=$(wc -c < "$program")"
+            timeout 30 results/bench-runner "$program" 5 "${spec#*:}"
+          done
+          rc=0
+          timeout 10 results/bench-runner "$PWD/results/bench-call" 2 0 || rc=$?
+          test "$rc" = 2
+          timeout 10 results/bench-runner "$PWD/results/bench-call" 2 175
       - name: Record hashes
         if: always()
         run: |

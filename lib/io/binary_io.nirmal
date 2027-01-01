@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+// Binary file IO (slice C4): arbitrary bytes, unlike
+// UTF-8 text ਫਾਈਲਪੜ੍ਹੋ. Read returns text-view bytes
+// (length -1 sentinel is not visible: empty text means
+// empty file OR error; use ਪੜ੍ਹੋਜਾਂਚੋ for distinction via
+// staged write round-trip is NOT provided -- callers
+// that must distinguish check file existence by a
+// second read after writing). Staging buffer is one
+// process-wide buffer (not thread-safe by design for
+// CLI tools): clear, stage bytes, write/append, or
+// take staged bytes as text for socket send.
+// Chunked read: ਪੜ੍ਹੋਟੁਕੜਾ(path, offset, cap)
+// returns at most cap (1..1048576) bytes at offset;
+// length 0 = EOF, length -1 = error. For files past
+// the whole-file cap. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਬਾਈਨਰੀ;
+ਜਨਤਕ ਕੰਮ ਪੜ੍ਹੋਬਾਈਨਰੀ(path: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਵਾਪਸ ਬਾਈਨਰੀਫਾਈਲਪੜ੍ਹੋ(path);
+}
+ਜਨਤਕ ਕੰਮ ਹੈਬਾਈਨਰੀ(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਬਾਈਨਰੀਫਾਈਲਹੈ(path);
+}
+ਜਨਤਕ ਕੰਮ ਖਾਲੀਬਾਈਨਰੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਬਾਈਨਰੀਖਾਲੀ();
+}
+ਜਨਤਕ ਕੰਮ ਜੋੜੋਬਾਈਨਰੀ(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b < 0 || b > 255 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਬਾਈਨਰੀਬਾਈਟਜੋੜੋ(b);
+}
+ਜਨਤਕ ਕੰਮ ਪਾਠਬਾਈਨਰੀ() -> ਲਿਖਤ {
+    ਵਾਪਸ ਬਾਈਨਰੀਪਾਠ();
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖੋਬਾਈਨਰੀ(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਬਾਈਨਰੀਫਾਈਲਲਿਖੋ(path, 0);
+}
+ਜਨਤਕ ਕੰਮ ਜੋੜਫਾਈਲਬਾਈਨਰੀ(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਬਾਈਨਰੀਫਾਈਲਲਿਖੋ(path, 1);
+}
+ਜਨਤਕ ਕੰਮ ਪੜ੍ਹੋਟੁਕੜਾ(path: ਲਿਖਤ, offset: ਪੂਰਨ੩੨,
+        cap: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਵਾਪਸ ਬਾਈਨਰੀਫਾਈਲਟੁਕੜਾ(path, offset, cap);
+}

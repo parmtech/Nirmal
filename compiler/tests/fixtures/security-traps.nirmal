@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Security trap proofs (NIR-QA-01 / NIR-CORE-05 slice, 2026-12-31).
 // Every entry except in_bounds/shift_ok must trap with SIGILL at
-// both -O0 and -O2 (checked arithmetic, bounds, shift width).
-// Run via compiler/tests/security_traps.py; not in manifest.tsv
+// the native codegen path (checked arithmetic, bounds, shift).
+// Run via: nirmal-self trap-test KIT_DIR (from repo root).
+// Not in manifest.tsv
 // because storage entries need --single-core.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਲ: [ਪੂਰਨ੩੨; 4];
 

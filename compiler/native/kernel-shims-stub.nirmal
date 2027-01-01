@@ -1,0 +1,25 @@
+// Bootstrap stub for the kernel shim writers.
+//
+// The combined backend unit (x86-64 + kernel-shims + hosted
+// runtime) has more than 1024 storage globals, which the pinned
+// seed backend cannot compile (its storage table holds 1024).
+// Bootstrap therefore builds an intermediate backend from this
+// stub (subset unit stays under the seed limit; the intermediate
+// carries the raised 4096 storage capacity) and uses it to
+// compile the full backend unit. The stub writers are never in
+// the shipped backend: the full unit uses kernel-shims-x86-64.
+ਕੰਮ write_kernel_switch() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_kernel_rings() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_ap_trampoline() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_user_start() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_rings_tables() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_memory_surface() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_cpu_surface() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_embed_user() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_embed_apps() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_task_surface() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_ap_symbols() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_enforce_shim() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_wire_shim() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_pt_shim() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਕੰਮ write_kernel_start(variant: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }

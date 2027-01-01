@@ -1,0 +1,101 @@
+{
+  "execution_authority": false,
+  "form_review": {
+    "candidate_ids": [
+      "npud-d73c704d566f87551ee68fc4"
+    ],
+    "candidate_locators": [
+      "seed:40"
+    ],
+    "corpus_sha256": "504807e1f16ba2475abd7a5f7d9c0919e85ed93c2681e51dbfd0aacfbb181507",
+    "decision": "candidate_link",
+    "executable": false,
+    "form_kind": "inflected_form",
+    "normalized": "bana",
+    "note": "Observed bare verb stem; mood and action require context.",
+    "regional_labels": [],
+    "review_status": "editorial_draft",
+    "source_id": "npud_corpus_form_review_v03",
+    "surface": "bana"
+  },
+  "matches": [
+    {
+      "entry": {
+        "domain": "action",
+        "executable": false,
+        "forms": [
+          {
+            "kind": "headword",
+            "script": "Guru",
+            "text": "ਬਣਾਉਣਾ"
+          },
+          {
+            "kind": "editorial_candidate",
+            "script": "Latn",
+            "text": "banauna"
+          },
+          {
+            "kind": "editorial_candidate",
+            "script": "Latn",
+            "text": "banaona"
+          },
+          {
+            "kind": "editorial_candidate",
+            "script": "Arab",
+            "text": "بناؤنا"
+          },
+          {
+            "executable": false,
+            "kind": "inflected_form",
+            "review_key": "bana",
+            "review_status": "editorial_draft",
+            "script": "Latn",
+            "source_id": "npud_corpus_form_review_v03",
+            "text": "bana"
+          },
+          {
+            "executable": false,
+            "kind": "inflected_form",
+            "review_key": "بنا",
+            "review_status": "editorial_draft",
+            "script": "Arab",
+            "source_id": "npud_corpus_form_review_v03",
+            "text": "بنا"
+          },
+          {
+            "executable": false,
+            "kind": "inflected_form",
+            "review_key": "ਬਣਾ",
+            "review_status": "editorial_draft",
+            "script": "Guru",
+            "source_id": "npud_corpus_form_review_v03",
+            "text": "ਬਣਾ"
+          }
+        ],
+        "gloss_en": "make or create",
+        "gloss_pa": "ਕੋਈ ਨਵੀਂ ਚੀਜ਼ ਤਿਆਰ ਕਰਨੀ।",
+        "headword": "ਬਣਾਉਣਾ",
+        "id": "npud-d73c704d566f87551ee68fc4",
+        "language_code": "pa",
+        "lemma": "ਬਣਾਉਣਾ",
+        "locator": "seed:40",
+        "pos": "verb",
+        "regional_labels": [],
+        "review_status": "editorial_draft",
+        "source_id": "npud_seed"
+      },
+      "matched_forms": [
+        {
+          "executable": false,
+          "kind": "inflected_form",
+          "review_key": "bana",
+          "review_status": "editorial_draft",
+          "script": "Latn",
+          "source_id": "npud_corpus_form_review_v03",
+          "text": "bana"
+        }
+      ]
+    }
+  ],
+  "query": "bana"
+}

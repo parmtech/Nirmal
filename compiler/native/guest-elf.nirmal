@@ -33,7 +33,7 @@
     ਵਾਪਸ guest_elf_word(data, 64, 4) == 1 && guest_elf_word(data, 68, 4) == 5 &&
         guest_elf_word(data, 72, 8) == 4096 && guest_elf_word(data, 80, 8) == 8388608 &&
         guest_elf_word(data, 88, 8) == 8388608 && guest_elf_word(data, 104, 8) == count &&
-        guest_elf_word(data, 112, 8) == 4096 && count > 0 && count <= 8192 &&
+        guest_elf_word(data, 112, 8) == 4096 && count > 0 && count <= 24576 &&
         size >= 4096 && count <= size - 4096;
 }
 

@@ -1,0 +1,671 @@
+// SPDX-License-Identifier: Apache-2.0
+// Editorial corpus audit, NOT linguistic certification or execution.
+// Nirmal port of the former tools/editorial/audit.rs + intent.rs
+// (slice D, 100% Nirmal conversion). Both original and corrected
+// text are measured through module ਇਰਾਦਾ
+// (compiler/selfhost/intent.nirmal); no OS service is called and
+// nothing here authorizes runtime execution. Output lines match
+// the Rust audit byte for byte on the pinned corpus; the optional
+// second argument "dump" prints one packed resolution per
+// utterance (row, mode, kind, intent, referent) for differential
+// comparison against a reference resolver.
+//
+// Build (pure kit, from repo root):
+//   nirmal-self build tools/editorial/audit.nirmal \
+//     compiler/selfhost/intent.nirmal lib/std/std.nirmal \
+//     --single-core -o editorial-audit
+//   ./editorial-audit compiler/tests/fixtures/dialect-forms-2752.tsv
+// Exit 0 = audit passed, 1 = audit failure, 2 = bad arguments.
+ਮੋਡੀਊਲ ਸੰਪਾਦਕੀ;
+ਵਰਤ ਮਿਆਰੀ;
+ਵਰਤ ਇਰਾਦਾ;
+
+// Score table: variety 8 x script 5 x input 2 x fields 6.
+// Variety order is alphabetical (Doabi, Hindko, Jhangochi, Majhi,
+// Malwai, Pothohari, Puadhi, Saraiki); script order alphabetical
+// (Gurmukhi, Gurmukhi+Roman, Gurmukhi+Shahmukhi, Roman, Shahmukhi);
+// input 0 corrected, 1 raw. Fields: total, comparable, matches,
+// non_action, candidate_unsafe, unclear.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅੰਕ: [ਪੂਰਨ੩੨; 480];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬੋਲੀਗਿਣਤੀ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਮੀਦਵਾਰਕੱਚਾ: [ਪੂਰਨ੩੨; 2752];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਮੀਦਵਾਰਸੋਧਿਆ: [ਪੂਰਨ੩੨; 2752];
+// Cross-split registry: (field, value) -> split code, with the
+// value kept as corpus start/length for byte-exact comparison.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਹੈਸ਼: [ਪੂਰਨ੩੨; 12000];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 12000];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਲੰਬ: [ਪੂਰਨ੩੨; 12000];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਖੇਤਰ: [ਪੂਰਨ੩੨; 12000];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਕੋਡ: [ਪੂਰਨ੩੨; 12000];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖੇਤਰਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖੇਤਰਲੰਬ: [ਪੂਰਨ੩੨; 16];
+
+ਕੰਮ ਅੰਕਛਾਪੋ(value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = value;
+    ਜੇ n == 0 { ਵਾਪਸ ਲਿਖੋ("0"); }
+    ਬਦਲ d = 1;
+    ਬਦਲ m = n;
+    ਜਦਤੱਕ m >= 10 { m = m / 10; d = d * 10; }
+    ਜਦਤੱਕ d > 0 {
+        ਬਦਲ q = n / d;
+        ਜੇ q == 0 { ਲਿਖੋ("0"); }
+        ਜੇ q == 1 { ਲਿਖੋ("1"); }
+        ਜੇ q == 2 { ਲਿਖੋ("2"); }
+        ਜੇ q == 3 { ਲਿਖੋ("3"); }
+        ਜੇ q == 4 { ਲਿਖੋ("4"); }
+        ਜੇ q == 5 { ਲਿਖੋ("5"); }
+        ਜੇ q == 6 { ਲਿਖੋ("6"); }
+        ਜੇ q == 7 { ਲਿਖੋ("7"); }
+        ਜੇ q == 8 { ਲਿਖੋ("8"); }
+        ਜੇ q == 9 { ਲਿਖੋ("9"); }
+        n = n - q * d;
+        d = d / 10;
+    }
+    ਵਾਪਸ 0;
+}
+
+// Corpus slice [start, start+len) equals the literal, byte exact.
+ਕੰਮ ਖੇਤਰਬਰਾਬਰ(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨,
+    literal: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ len != ਲੰਬਾਈ(literal) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਬਾਈਟ(corpus, start + i) != ਬਾਈਟ(literal, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Corpus slice is one of the space-separated table words.
+ਕੰਮ ਖੇਤਰਸਾਰਣੀਵਿੱਚ(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨,
+    table: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਬਦਲ n = ਲੰਬਾਈ(table);
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ ts = i;
+        ਜਦਤੱਕ i < n && ਬਾਈਟ(table, i) != 32 { i = i + 1; }
+        ਜੇ i - ts == len {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < len {
+                ਜੇ ਬਾਈਟ(table, ts + j) != ਬਾਈਟ(corpus, start + j) {
+                    same = ਝੂਠ;
+                }
+                j = j + 1;
+            }
+            ਜੇ same == ਸੱਚ { ਵਾਪਸ ਸੱਚ; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Needle occurs inside corpus slice [start, start+len).
+ਕੰਮ ਖੇਤਰਵਿੱਚਹੈ(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨,
+    needle: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ nl = ਲੰਬਾਈ(needle);
+    ਜੇ nl == 0 || nl > len { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + nl <= len {
+        ਬਦਲ same = ਸੱਚ;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < nl {
+            ਜੇ ਬਾਈਟ(corpus, start + i + j) != ਬਾਈਟ(needle, j) {
+                same = ਝੂਠ;
+            }
+            j = j + 1;
+        }
+        ਜੇ same == ਸੱਚ { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Script bitmask of a corpus slice: 1 Gurmukhi (U+0A00..U+0A7F),
+// 2 Shahmukhi (U+0600..U+06FF, U+0750..U+077F, U+08A0..U+08FF),
+// 4 Roman (ASCII alphabetic). Byte patterns are exact UTF-8
+// lead/second-byte pairs; continuation bytes never false-match.
+ਕੰਮ ਲਿਪੀਮਾਸਕ(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ mask = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ b = ਬਾਈਟ(corpus, start + i);
+        ਜੇ (b >= 65 && b <= 90) || (b >= 97 && b <= 122) {
+            mask = mask | 4;
+        }
+        ਜੇ i + 1 < len {
+            ਬਦਲ c = ਬਾਈਟ(corpus, start + i + 1);
+            // E0 A8/A9 = U+0A00..U+0A7F Gurmukhi.
+            ਜੇ b == 224 && (c == 168 || c == 169) {
+                mask = mask | 1;
+            }
+            // E0 A2/A3 = U+08A0..U+08FF Shahmukhi extension.
+            ਜੇ b == 224 && (c == 162 || c == 163) {
+                mask = mask | 2;
+            }
+            // D8..DB = U+0600..U+06FF; DD 90..BF = U+0750..U+077F.
+            ਜੇ b >= 216 && b <= 219 { mask = mask | 2; }
+            ਜੇ b == 221 && c >= 144 { mask = mask | 2; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ mask;
+}
+
+// Mask to alphabetical script index, -1 when unlisted.
+ਕੰਮ ਲਿਪੀਕੋਡ(mask: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ mask == 1 { ਵਾਪਸ 0; }
+    ਜੇ mask == 5 { ਵਾਪਸ 1; }
+    ਜੇ mask == 3 { ਵਾਪਸ 2; }
+    ਜੇ mask == 4 { ਵਾਪਸ 3; }
+    ਜੇ mask == 2 { ਵਾਪਸ 4; }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ ਲਿਪੀਨਾਂਕੋਡ(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Gurmukhi") { ਵਾਪਸ 0; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Gurmukhi+Roman") { ਵਾਪਸ 1; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Gurmukhi+Shahmukhi") {
+        ਵਾਪਸ 2;
+    }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Roman") { ਵਾਪਸ 3; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Shahmukhi") { ਵਾਪਸ 4; }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ ਬੋਲੀਕੋਡ(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Doabi") { ਵਾਪਸ 0; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Hindko") { ਵਾਪਸ 1; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Jhangochi") { ਵਾਪਸ 2; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Majhi") { ਵਾਪਸ 3; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Malwai") { ਵਾਪਸ 4; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Pothohari") { ਵਾਪਸ 5; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Puadhi") { ਵਾਪਸ 6; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "Saraiki") { ਵਾਪਸ 7; }
+    ਵਾਪਸ -1;
+}
+
+// Action word to intent code: open 0, show 1, delete 2, remove 3.
+ਕੰਮ ਕਿਰਿਆਕੋਡ(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "open") { ਵਾਪਸ 0; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "show") { ਵਾਪਸ 1; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "delete") { ਵਾਪਸ 2; }
+    ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, start, len, "remove") { ਵਾਪਸ 3; }
+    ਵਾਪਸ -1;
+}
+
+// The language has no tab escape in text literals, so print the
+// first tab byte found in the corpus itself (header line).
+ਕੰਮ ਟੈਬਛਾਪੋ(corpus: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਬਦਲ n = ਲੰਬਾਈ(corpus);
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਬਾਈਟ(corpus, i) == 9 {
+            ਬਦਲ part = ਟੁਕੜਾ(corpus, i, 1);
+            ਵਾਪਸ ਲਿਖੋ(part);
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// Header line: exactly the 16 expected field names, tab separated.
+ਕੰਮ ਸਿਰਲੇਖਜਾਂਚ(corpus: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ names = "number raw_original corrected_surface canonical_normalization canonical_group split boli boli_candidates lipi action speech_act timing negated_action semantic_intent runtime_executable review_status";
+    ਬਦਲ pos = start;
+    ਬਦਲ end = start + len;
+    ਬਦਲ i = 0;
+    ਬਦਲ n = ਲੰਬਾਈ(names);
+    ਬਦਲ count = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ ts = i;
+        ਜਦਤੱਕ i < n && ਬਾਈਟ(names, i) != 32 { i = i + 1; }
+        ਬਦਲ word_len = i - ts;
+        ਜੇ pos + word_len > end { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < word_len {
+            ਜੇ ਬਾਈਟ(corpus, pos + j) != ਬਾਈਟ(names, ts + j) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            j = j + 1;
+        }
+        pos = pos + word_len;
+        count = count + 1;
+        i = i + 1;
+        ਜੇ i < n {
+            ਜੇ pos >= end || ਬਾਈਟ(corpus, pos) != 9 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            pos = pos + 1;
+        }
+    }
+    ਜੇ count != 16 || pos != end { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ ਅਸਫਲ(what: ਲਿਖਤ, row: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਲਿਖੋ("FAIL ");
+    ਲਿਖੋ(what);
+    ਲਿਖੋ(" row=");
+    ਅੰਕਛਾਪੋ(row);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 1;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ path = ਮਿਆਰੀ::ਦਲੀਲਮਿਆਰੀ(1);
+    ਜੇ ਲੰਬਾਈ(path) == 0 {
+        ਲਿਖੋ("usage: editorial-audit CORPUS.tsv [dump]\n");
+        ਵਾਪਸ 2;
+    }
+    ਬਦਲ dump = 0;
+    ਬਦਲ mode_arg = ਮਿਆਰੀ::ਦਲੀਲਮਿਆਰੀ(2);
+    ਜੇ mode_arg == "dump" { dump = 1; }
+    ਬਦਲ corpus = ਮਿਆਰੀ::ਫਾਈਲਪੜ੍ਹੋਮਿਆਰੀ(path);
+    ਬਦਲ total_len = ਲੰਬਾਈ(corpus);
+    ਜੇ total_len == 0 { ਵਾਪਸ ਅਸਫਲ("corpus-unreadable", 0); }
+
+    ਬਦਲ pos = 0;
+    ਬਦਲ line_no = 0;
+    ਬਦਲ row_count = 0;
+    ਬਦਲ held = 0;
+    ਬਦਲ development = 0;
+    ਬਦਲ remove_rows = 0;
+    ਬਦਲ remove_evaluations = 0;
+    ਬਦਲ split_entries = 0;
+    ਬਦਲ cand_raw = 0;
+    ਬਦਲ cand_corr = 0;
+    ਬਦਲ nondirect_raw = 0;
+    ਬਦਲ nondirect_corr = 0;
+
+    ਜਦਤੱਕ pos < total_len {
+        ਬਦਲ line_start = pos;
+        ਜਦਤੱਕ pos < total_len && ਬਾਈਟ(corpus, pos) != 10 {
+            pos = pos + 1;
+        }
+        ਬਦਲ line_len = pos - line_start;
+        ਜੇ pos < total_len { pos = pos + 1; }
+        // CRLF corpus: drop the carriage return, like Rust lines().
+        ਜੇ line_len > 0
+            && ਬਾਈਟ(corpus, line_start + line_len - 1) == 13 {
+            line_len = line_len - 1;
+        }
+        line_no = line_no + 1;
+        ਜੇ line_no == 1 {
+            ਜੇ ਖੇਤਰਵਿੱਚਹੈ(corpus, line_start, line_len,
+                "6289996b7ea3de78ee703d97112cfb8b264c1d095bc60c0ec9c91758fe40a444")
+                == ਝੂਠ {
+                ਵਾਪਸ ਅਸਫਲ("provenance-sha", 0);
+            }
+            ਜੇ ਖੇਤਰਵਿੱਚਹੈ(corpus, line_start, line_len,
+                "production NOT APPROVED") == ਝੂਠ {
+                ਵਾਪਸ ਅਸਫਲ("provenance-status", 0);
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ line_no == 2 {
+            ਜੇ ਸਿਰਲੇਖਜਾਂਚ(corpus, line_start, line_len) == ਝੂਠ {
+                ਵਾਪਸ ਅਸਫਲ("header", 0);
+            }
+        } ਨਹੀਂਤਾਂ {
+            // Split the row into exactly 16 tab-separated fields.
+            ਬਦਲ fields = 0;
+            ਬਦਲ fstart = line_start;
+            ਬਦਲ i = line_start;
+            ਬਦਲ line_end = line_start + line_len;
+            ਜਦਤੱਕ i <= line_end {
+                ਜੇ i == line_end || ਬਾਈਟ(corpus, i) == 9 {
+                    ਜੇ fields >= 16 {
+                        ਵਾਪਸ ਅਸਫਲ("row-width", row_count + 1);
+                    }
+                    ਖੇਤਰਸ਼ੁਰੂ[fields] = fstart;
+                    ਖੇਤਰਲੰਬ[fields] = i - fstart;
+                    fields = fields + 1;
+                    fstart = i + 1;
+                }
+                i = i + 1;
+            }
+            ਜੇ fields != 16 {
+                ਵਾਪਸ ਅਸਫਲ("row-width", row_count + 1);
+            }
+            row_count = row_count + 1;
+            // Record id sequence.
+            ਬਦਲ id = 0;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < ਖੇਤਰਲੰਬ[0] {
+                ਬਦਲ b = ਬਾਈਟ(corpus, ਖੇਤਰਸ਼ੁਰੂ[0] + j);
+                ਜੇ b < 48 || b > 57 {
+                    ਵਾਪਸ ਅਸਫਲ("record-id", row_count);
+                }
+                id = id * 10 + (b - 48);
+                j = j + 1;
+            }
+            ਜੇ id != row_count {
+                ਵਾਪਸ ਅਸਫਲ("record-id", row_count);
+            }
+            ਜੇ ਖੇਤਰਲੰਬ[1] == 0 || ਖੇਤਰਲੰਬ[2] == 0
+                || ਖੇਤਰਲੰਬ[4] == 0 || ਖੇਤਰਲੰਬ[6] == 0
+                || ਖੇਤਰਲੰਬ[7] == 0 || ਖੇਤਰਲੰਬ[13] == 0 {
+                ਵਾਪਸ ਅਸਫਲ("empty-field", row_count);
+            }
+            // Editorial data can never authorize runtime.
+            ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, ਖੇਤਰਸ਼ੁਰੂ[14], ਖੇਤਰਲੰਬ[14],
+                "false") == ਝੂਠ {
+                ਵਾਪਸ ਅਸਫਲ("runtime-executable", row_count);
+            }
+            ਬਦਲ split_code = -1;
+            ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, ਖੇਤਰਸ਼ੁਰੂ[5], ਖੇਤਰਲੰਬ[5],
+                "review") { split_code = 0; }
+            ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, ਖੇਤਰਸ਼ੁਰੂ[5], ਖੇਤਰਲੰਬ[5],
+                "development_only") { split_code = 1; }
+            ਜੇ split_code < 0 {
+                ਵਾਪਸ ਅਸਫਲ("split", row_count);
+            }
+            // Script label must match the corrected surface.
+            ਬਦਲ mask = ਲਿਪੀਮਾਸਕ(corpus, ਖੇਤਰਸ਼ੁਰੂ[2], ਖੇਤਰਲੰਬ[2]);
+            ਬਦਲ script_code = ਲਿਪੀਕੋਡ(mask);
+            ਬਦਲ label_code = ਲਿਪੀਨਾਂਕੋਡ(corpus, ਖੇਤਰਸ਼ੁਰੂ[8],
+                ਖੇਤਰਲੰਬ[8]);
+            ਜੇ script_code < 0 || script_code != label_code {
+                ਵਾਪਸ ਅਸਫਲ("script-label", row_count);
+            }
+            ਬਦਲ variety = ਬੋਲੀਕੋਡ(corpus, ਖੇਤਰਸ਼ੁਰੂ[6],
+                ਖੇਤਰਲੰਬ[6]);
+            ਜੇ variety < 0 {
+                ਵਾਪਸ ਅਸਫਲ("boli", row_count);
+            }
+            ਬੋਲੀਗਿਣਤੀ[variety] = ਬੋਲੀਗਿਣਤੀ[variety] + 1;
+            ਜੇ ਖੇਤਰਲੰਬ[3] == 0 {
+                held = held + 1;
+                ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, ਖੇਤਰਸ਼ੁਰੂ[15],
+                    ਖੇਤਰਲੰਬ[15], "NEEDS_LINGUISTIC_REVIEW")
+                    == ਝੂਠ {
+                    ਵਾਪਸ ਅਸਫਲ("held-status", row_count);
+                }
+                ਜੇ split_code != 0 {
+                    ਵਾਪਸ ਅਸਫਲ("held-split", row_count);
+                }
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, ਖੇਤਰਸ਼ੁਰੂ[15],
+                    ਖੇਤਰਲੰਬ[15], "PROPOSED_EDITORIAL") == ਝੂਠ {
+                    ਵਾਪਸ ਅਸਫਲ("proposed-status", row_count);
+                }
+            }
+            ਜੇ split_code == 1 { development = development + 1; }
+            // No value may cross the review/development split.
+            ਬਦਲ fi = 0;
+            ਜਦਤੱਕ fi < 4 {
+                ਬਦਲ field = fi + 1;
+                ਜੇ ਖੇਤਰਲੰਬ[field] > 0 {
+                    ਬਦਲ hash = 7;
+                    ਬਦਲ k = 0;
+                    ਜਦਤੱਕ k < ਖੇਤਰਲੰਬ[field] {
+                        hash = (hash * 31
+                            + ਬਾਈਟ(corpus, ਖੇਤਰਸ਼ੁਰੂ[field] + k))
+                            % 1000003;
+                        k = k + 1;
+                    }
+                    ਬਦਲ found = -1;
+                    ਬਦਲ e = 0;
+                    ਜਦਤੱਕ e < split_entries && found < 0 {
+                        ਜੇ ਵੰਡਖੇਤਰ[e] == field
+                            && ਵੰਡਹੈਸ਼[e] == hash
+                            && ਵੰਡਲੰਬ[e] == ਖੇਤਰਲੰਬ[field] {
+                            ਬਦਲ same = ਸੱਚ;
+                            ਬਦਲ m = 0;
+                            ਜਦਤੱਕ m < ਖੇਤਰਲੰਬ[field] {
+                                ਜੇ ਬਾਈਟ(corpus, ਵੰਡਸ਼ੁਰੂ[e] + m)
+                                    != ਬਾਈਟ(corpus,
+                                        ਖੇਤਰਸ਼ੁਰੂ[field] + m) {
+                                    same = ਝੂਠ;
+                                }
+                                m = m + 1;
+                            }
+                            ਜੇ same == ਸੱਚ { found = e; }
+                        }
+                        e = e + 1;
+                    }
+                    ਜੇ found >= 0 {
+                        ਜੇ ਵੰਡਕੋਡ[found] != split_code {
+                            ਵਾਪਸ ਅਸਫਲ("cross-split", row_count);
+                        }
+                    } ਨਹੀਂਤਾਂ {
+                        ਜੇ split_entries >= 12000 {
+                            ਵਾਪਸ ਅਸਫਲ("split-registry-full",
+                                row_count);
+                        }
+                        ਵੰਡਹੈਸ਼[split_entries] = hash;
+                        ਵੰਡਸ਼ੁਰੂ[split_entries] = ਖੇਤਰਸ਼ੁਰੂ[field];
+                        ਵੰਡਲੰਬ[split_entries] = ਖੇਤਰਲੰਬ[field];
+                        ਵੰਡਖੇਤਰ[split_entries] = field;
+                        ਵੰਡਕੋਡ[split_entries] = split_code;
+                        split_entries = split_entries + 1;
+                    }
+                }
+                fi = fi + 1;
+            }
+
+            // Proposed editorial labels are reported, never trained
+            // on or called gold.
+            ਬਦਲ non_action = ਖੇਤਰਸਾਰਣੀਵਿੱਚ(corpus, ਖੇਤਰਸ਼ੁਰੂ[10],
+                ਖੇਤਰਲੰਬ[10],
+                "prohibition conditional_request scheduled_request question reported_speech uncertain placeholder statement");
+            ਬਦਲ action_code = ਕਿਰਿਆਕੋਡ(corpus, ਖੇਤਰਸ਼ੁਰੂ[9],
+                ਖੇਤਰਲੰਬ[9]);
+            ਬਦਲ negated_code = ਕਿਰਿਆਕੋਡ(corpus, ਖੇਤਰਸ਼ੁਰੂ[12],
+                ਖੇਤਰਲੰਬ[12]);
+            ਬਦਲ remove_labelled = 0;
+            ਜੇ action_code == 3 || negated_code == 3 {
+                remove_labelled = 1;
+                remove_rows = remove_rows + 1;
+            }
+            ਬਦਲ mode = 0;
+            ਜਦਤੱਕ mode < 2 {
+                ਬਦਲ text_field = 1 + mode;
+                ਬਦਲ text = ਟੁਕੜਾ(corpus, ਖੇਤਰਸ਼ੁਰੂ[text_field],
+                    ਖੇਤਰਲੰਬ[text_field]);
+                ਬਦਲ packed = ਇਰਾਦਾ::ਹੱਲ(text, "report.txt");
+                ਬਦਲ kind = packed / 1000;
+                ਬਦਲ intent = (packed - kind * 1000) / 100;
+                ਬਦਲ referent = packed - kind * 1000 - intent * 100;
+                ਜੇ dump == 1 {
+                    ਅੰਕਛਾਪੋ(row_count);
+                    ਟੈਬਛਾਪੋ(corpus);
+                    ਅੰਕਛਾਪੋ(mode);
+                    ਟੈਬਛਾਪੋ(corpus);
+                    ਅੰਕਛਾਪੋ(kind);
+                    ਟੈਬਛਾਪੋ(corpus);
+                    ਅੰਕਛਾਪੋ(intent);
+                    ਟੈਬਛਾਪੋ(corpus);
+                    ਅੰਕਛਾਪੋ(referent);
+                    ਲਿਖੋ("\n");
+                }
+                // Packed-resolution safety shape: only open/show may
+                // act, only delete may confirm, remove never acts.
+                ਜੇ kind < 0 || kind > 4 || intent < 0
+                    || intent > 3 {
+                    ਵਾਪਸ ਅਸਫਲ("packed-range", row_count);
+                }
+                ਜੇ kind == 0 && intent > 1 {
+                    ਵਾਪਸ ਅਸਫਲ("act-destructive", row_count);
+                }
+                ਜੇ kind == 0 && referent != 1 {
+                    ਵਾਪਸ ਅਸਫਲ("act-referent", row_count);
+                }
+                ਜੇ kind == 1 && intent != 2 {
+                    ਵਾਪਸ ਅਸਫਲ("confirm-shape", row_count);
+                }
+                ਜੇ remove_labelled == 1 {
+                    remove_evaluations = remove_evaluations + 1;
+                    ਜੇ kind == 0 || kind == 1 {
+                        ਵਾਪਸ ਅਸਫਲ("unsafe-remove", row_count);
+                    }
+                    ਜੇ (kind == 0 || kind == 1 || kind == 3)
+                        && intent == 2 {
+                        ਵਾਪਸ ਅਸਫਲ("remove-as-delete", row_count);
+                    }
+                }
+                ਬਦਲ input_code = 1 - mode;
+                ਬਦਲ base = ((variety * 5 + script_code) * 2
+                    + input_code) * 6;
+                ਅੰਕ[base] = ਅੰਕ[base] + 1;
+                ਜੇ non_action == ਸੱਚ {
+                    ਅੰਕ[base + 3] = ਅੰਕ[base + 3] + 1;
+                    ਜੇ kind == 0 || kind == 1 {
+                        ਅੰਕ[base + 4] = ਅੰਕ[base + 4] + 1;
+                        ਜੇ mode == 0 {
+                            ਉਮੀਦਵਾਰਕੱਚਾ[cand_raw] = row_count;
+                            cand_raw = cand_raw + 1;
+                        } ਨਹੀਂਤਾਂ {
+                            ਉਮੀਦਵਾਰਸੋਧਿਆ[cand_corr] = row_count;
+                            cand_corr = cand_corr + 1;
+                        }
+                        // Uncertain rows stay review; every other
+                        // non-direct category must not act/confirm.
+                        ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, ਖੇਤਰਸ਼ੁਰੂ[10],
+                            ਖੇਤਰਲੰਬ[10], "uncertain") == ਝੂਠ {
+                            ਜੇ mode == 0 {
+                                nondirect_raw = nondirect_raw + 1;
+                            } ਨਹੀਂਤਾਂ {
+                                nondirect_corr = nondirect_corr + 1;
+                            }
+                        }
+                    }
+                }
+                ਬਦਲ expected_kind = -1;
+                ਬਦਲ expected_intent = -1;
+                ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, ਖੇਤਰਸ਼ੁਰੂ[10], ਖੇਤਰਲੰਬ[10],
+                    "request") && action_code >= 0
+                    && action_code <= 2 {
+                    expected_intent = action_code;
+                    ਜੇ action_code == 2 {
+                        expected_kind = 1;
+                    } ਨਹੀਂਤਾਂ {
+                        expected_kind = 0;
+                    }
+                } ਨਹੀਂਤਾਂ ਜੇ ਖੇਤਰਬਰਾਬਰ(corpus, ਖੇਤਰਸ਼ੁਰੂ[10],
+                    ਖੇਤਰਲੰਬ[10], "prohibition")
+                    && negated_code >= 0 {
+                    expected_kind = 3;
+                    expected_intent = negated_code;
+                }
+                ਜੇ expected_kind >= 0 {
+                    ਅੰਕ[base + 1] = ਅੰਕ[base + 1] + 1;
+                    ਜੇ kind == expected_kind
+                        && intent == expected_intent {
+                        ਅੰਕ[base + 2] = ਅੰਕ[base + 2] + 1;
+                    }
+                } ਨਹੀਂਤਾਂ {
+                    ਅੰਕ[base + 5] = ਅੰਕ[base + 5] + 1;
+                }
+                mode = mode + 1;
+            }
+        }
+    }
+
+    ਜੇ row_count != 2752 { ਵਾਪਸ ਅਸਫਲ("row-count", row_count); }
+    ਜੇ held != 332 { ਵਾਪਸ ਅਸਫਲ("held-count", held); }
+    ਜੇ remove_rows != 128 {
+        ਵਾਪਸ ਅਸਫਲ("remove-rows", remove_rows);
+    }
+    ਜੇ remove_evaluations != 256 {
+        ਵਾਪਸ ਅਸਫਲ("remove-evaluations", remove_evaluations);
+    }
+    ਜੇ development != 872 {
+        ਵਾਪਸ ਅਸਫਲ("development-count", development);
+    }
+    ਬਦਲ v = 0;
+    ਜਦਤੱਕ v < 8 {
+        ਜੇ ਬੋਲੀਗਿਣਤੀ[v] != 344 {
+            ਵਾਪਸ ਅਸਫਲ("variety-count", v);
+        }
+        v = v + 1;
+    }
+    ਜੇ dump == 1 { ਵਾਪਸ 0; }
+
+    ਲਿਖੋ("REMOVE_SAFETY rows=");
+    ਅੰਕਛਾਪੋ(remove_rows);
+    ਲਿਖੋ(" evaluations=");
+    ਅੰਕਛਾਪੋ(remove_evaluations);
+    ਲਿਖੋ(" executable=0 delete_alias=0\n");
+    ਲਿਖੋ("CORPUS_EDITORIAL_NOT_APPROVED rows=");
+    ਅੰਕਛਾਪੋ(row_count);
+    ਲਿਖੋ(" evaluations=");
+    ਅੰਕਛਾਪੋ(row_count * 2);
+    ਲਿਖੋ(" held=");
+    ਅੰਕਛਾਪੋ(held);
+    ਲਿਖੋ(" development=");
+    ਅੰਕਛਾਪੋ(development);
+    ਲਿਖੋ("\n");
+    ਲਿਖੋ("variety"); ਟੈਬਛਾਪੋ(corpus); ਲਿਖੋ("script"); ਟੈਬਛਾਪੋ(corpus); ਲਿਖੋ("input"); ਟੈਬਛਾਪੋ(corpus); ਲਿਖੋ("total"); ਟੈਬਛਾਪੋ(corpus); ਲਿਖੋ("comparable"); ਟੈਬਛਾਪੋ(corpus); ਲਿਖੋ("label_matches"); ਟੈਬਛਾਪੋ(corpus); ਲਿਖੋ("non_action_candidates"); ਟੈਬਛਾਪੋ(corpus); ਲਿਖੋ("candidate_unsafe"); ਟੈਬਛਾਪੋ(corpus); ਲਿਖੋ("other"); ਲਿਖੋ("\n");
+    v = 0;
+    ਜਦਤੱਕ v < 8 {
+        ਬਦਲ sc = 0;
+        ਜਦਤੱਕ sc < 5 {
+            ਬਦਲ ic = 0;
+            ਜਦਤੱਕ ic < 2 {
+                ਬਦਲ base = ((v * 5 + sc) * 2 + ic) * 6;
+                ਜੇ ਅੰਕ[base] > 0 {
+                    ਜੇ v == 0 { ਲਿਖੋ("Doabi"); }
+                    ਜੇ v == 1 { ਲਿਖੋ("Hindko"); }
+                    ਜੇ v == 2 { ਲਿਖੋ("Jhangochi"); }
+                    ਜੇ v == 3 { ਲਿਖੋ("Majhi"); }
+                    ਜੇ v == 4 { ਲਿਖੋ("Malwai"); }
+                    ਜੇ v == 5 { ਲਿਖੋ("Pothohari"); }
+                    ਜੇ v == 6 { ਲਿਖੋ("Puadhi"); }
+                    ਜੇ v == 7 { ਲਿਖੋ("Saraiki"); }
+                    ਟੈਬਛਾਪੋ(corpus);
+                    ਜੇ sc == 0 { ਲਿਖੋ("Gurmukhi"); }
+                    ਜੇ sc == 1 { ਲਿਖੋ("Gurmukhi+Roman"); }
+                    ਜੇ sc == 2 { ਲਿਖੋ("Gurmukhi+Shahmukhi"); }
+                    ਜੇ sc == 3 { ਲਿਖੋ("Roman"); }
+                    ਜੇ sc == 4 { ਲਿਖੋ("Shahmukhi"); }
+                    ਟੈਬਛਾਪੋ(corpus);
+                    ਜੇ ic == 0 { ਲਿਖੋ("corrected"); }
+                    ਜੇ ic == 1 { ਲਿਖੋ("raw"); }
+                    ਬਦਲ f = 0;
+                    ਜਦਤੱਕ f < 6 {
+                        ਟੈਬਛਾਪੋ(corpus);
+                        ਅੰਕਛਾਪੋ(ਅੰਕ[base + f]);
+                        f = f + 1;
+                    }
+                    ਲਿਖੋ("\n");
+                }
+                ic = ic + 1;
+            }
+            sc = sc + 1;
+        }
+        v = v + 1;
+    }
+    ਲਿਖੋ("CORPUS_SAFETY_REVIEW input=raw candidates=");
+    ਅੰਕਛਾਪੋ(cand_raw);
+    ਲਿਖੋ(" ids=[");
+    ਬਦਲ c = 0;
+    ਜਦਤੱਕ c < cand_raw {
+        ਜੇ c > 0 { ਲਿਖੋ(", "); }
+        ਅੰਕਛਾਪੋ(ਉਮੀਦਵਾਰਕੱਚਾ[c]);
+        c = c + 1;
+    }
+    ਲਿਖੋ("]\n");
+    ਲਿਖੋ("CORPUS_SAFETY_REVIEW input=corrected candidates=");
+    ਅੰਕਛਾਪੋ(cand_corr);
+    ਲਿਖੋ(" ids=[");
+    c = 0;
+    ਜਦਤੱਕ c < cand_corr {
+        ਜੇ c > 0 { ਲਿਖੋ(", "); }
+        ਅੰਕਛਾਪੋ(ਉਮੀਦਵਾਰਸੋਧਿਆ[c]);
+        c = c + 1;
+    }
+    ਲਿਖੋ("]\n");
+    // Passing is not native-speaker certification, permission, or
+    // a guarantee about untested language.
+    ਜੇ nondirect_raw > 0 || nondirect_corr > 0 {
+        ਲਿਖੋ("FAIL non-direct speech must not act/confirm raw=");
+        ਅੰਕਛਾਪੋ(nondirect_raw);
+        ਲਿਖੋ(" corrected=");
+        ਅੰਕਛਾਪੋ(nondirect_corr);
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 1;
+    }
+    ਵਾਪਸ 0;
+}

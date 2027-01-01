@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: Apache-2.0
+// Decision parity for kernel/tasks.c, kernel/migrate.c,
+// kernel/smp.c, kernel/ap.c, kernel/console.c and
+// kernel/memory.c: task weights/order, migration
+// budget/tag/state, SMP job batching, LAPIC register
+// and IPI command values, console line byte classes,
+// shell syscall numbers and memory-probe slot bounds.
+// Pure decisions only: context switch, LAPIC MMIO, port
+// I/O, PIT waits and page-table writes stay with the
+// C/boot surface, so no C file is deleted. PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਪ੍ਰਬੰਧ;
+
+// tasks.c: weights and lap order, weighted or plain.
+ਜਨਤਕ ਕੰਮ ਭਾਰ(id: ਪੂਰਨ੩੨, weighted: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ id < 1 || id > 3 { ਵਾਪਸ -1; }
+    ਜੇ weighted { ਵਾਪਸ id; }
+    ਵਾਪਸ 1;
+}
+ਜਨਤਕ ਕੰਮ ਕ੍ਰਮ(at: ਪੂਰਨ੩੨, weighted: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ weighted {
+        ਜੇ at == 0 { ਵਾਪਸ 1; }
+        ਜੇ at == 1 || at == 2 { ਵਾਪਸ 2; }
+        ਜੇ at >= 3 && at <= 5 { ਵਾਪਸ 3; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ at >= 0 && at <= 2 { ਵਾਪਸ at + 1; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਧਮਾਕਾ(weighted: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ weighted { ਵਾਪਸ 36; }
+    ਵਾਪਸ 18;
+}
+// migrate.c: budget 5 for ids 1..3 else 2, tag, and
+// owner states READY=2 RUNNING=4 TRANSIT=6 EXITED=8.
+// A claim is a compare-exchange from one valid state
+// to a different valid state; EXITED is terminal.
+ਜਨਤਕ ਕੰਮ ਬਜਟ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ id < 1 || id > 6 { ਵਾਪਸ -1; }
+    ਜੇ id <= 3 { ਵਾਪਸ 5; }
+    ਵਾਪਸ 2;
+}
+ਜਨਤਕ ਕੰਮ ਟੈਗ(id: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ id < 1 || id > 6 { ਵਾਪਸ 0; }
+    ਰੱਖ i: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(id);
+    ਵਾਪਸ 1795162112 + i;
+}
+ਜਨਤਕ ਕੰਮ ਹਾਲਤਬਦਲੀ(from: ਪੂਰਨ੩੨, to: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ from == to { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ from == 8 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ from != 2 && from != 4 && from != 6 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ to == 2 || to == 4 || to == 6 || to == 8;
+}
+// smp.c: 128 jobs per round, 32 rounds, 4096 jobs.
+ਜਨਤਕ ਕੰਮ ਕੰਮਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 4096; }
+ਜਨਤਕ ਕੰਮ ਕੰਮਗੇੜ(job: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ job < 0 || job >= 4096 { ਵਾਪਸ -1; }
+    ਵਾਪਸ job / 128;
+}
+ਜਨਤਕ ਕੰਮ ਕੰਮਖਾਨਾ(job: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ job < 0 || job >= 4096 { ਵਾਪਸ -1; }
+    ਵਾਪਸ job - (job / 128) * 128;
+}
+// ap.c LAPIC: register byte offsets, xAPIC base low
+// word per CPU, SVR enable value, masked timer value,
+// IPI commands INIT/SIPI/deassert and arm count.
+ਜਨਤਕ ਕੰਮ ਲੈਪਿਕਆਫਸੈੱਟ(reg: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ reg == 0 { ਵਾਪਸ 32; }
+    ਜੇ reg == 1 { ਵਾਪਸ 128; }
+    ਜੇ reg == 2 { ਵਾਪਸ 176; }
+    ਜੇ reg == 3 { ਵਾਪਸ 240; }
+    ਜੇ reg == 4 { ਵਾਪਸ 768; }
+    ਜੇ reg == 5 { ਵਾਪਸ 784; }
+    ਜੇ reg == 6 { ਵਾਪਸ 800; }
+    ਜੇ reg == 7 { ਵਾਪਸ 896; }
+    ਜੇ reg == 8 { ਵਾਪਸ 992; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਐਕਸਏਪਿਕਹੇਠ(cpu: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ cpu == 0 { ਵਾਪਸ 4276095232; }
+    ਜੇ cpu == 1 { ਵਾਪਸ 4276094976; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਐਸਵੀਆਰਮੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 511; }
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਬੰਦਮੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 65600; }
+ਜਨਤਕ ਕੰਮ ਆਈਪੀਆਈਕਮਾਂਡ(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind == 0 { ਵਾਪਸ 50432; }
+    ਜੇ kind == 1 { ਵਾਪਸ 34048; }
+    ਜੇ kind == 2 { ਵਾਪਸ 17928; }
+    ਜੇ kind == 3 { ਵਾਪਸ 65; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 200000; }
+ਜਨਤਕ ਕੰਮ ਏਪੀਪੰਨਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8; }
+// console.c line byte classes: 0 end (CR/LF), 1 erase
+// (BS/DEL), 2 reject control, 3 ordinary byte. Serial
+// error bits (state & 0x1e) mark the line bad.
+ਜਨਤਕ ਕੰਮ ਲਾਈਨਵਰਗ(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ byte < 0 || byte > 255 { ਵਾਪਸ -1; }
+    ਜੇ byte == 13 || byte == 10 { ਵਾਪਸ 0; }
+    ਜੇ byte == 8 || byte == 127 { ਵਾਪਸ 1; }
+    ਜੇ byte < 32 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 3;
+}
+ਜਨਤਕ ਕੰਮ ਲਾਈਨਖ਼ਰਾਬ(state: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ (state & 30) != 0;
+}
+// shell.h syscall numbers and request layout; files.h
+// operation numbers and bounds.
+ਜਨਤਕ ਕੰਮ ਸ਼ੈੱਲਕਾਲ(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind == 0 { ਵਾਪਸ 1; }
+    ਜੇ kind == 1 { ਵਾਪਸ 3; }
+    ਜੇ kind == 2 { ਵਾਪਸ 4; }
+    ਜੇ kind == 3 { ਵਾਪਸ 5; }
+    ਜੇ kind == 4 { ਵਾਪਸ 6; }
+    ਜੇ kind == 5 { ਵਾਪਸ 7; }
+    ਜੇ kind == 6 { ਵਾਪਸ 8; }
+    ਜੇ kind == 7 { ਵਾਪਸ 9; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਫਾਈਲਕਾਰਵਾਈ(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind >= 0 && kind <= 5 { ਵਾਪਸ kind + 1; }
+    ਜੇ kind == 6 { ਵਾਪਸ 10; }
+    ਜੇ kind == 7 { ਵਾਪਸ 11; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਬੇਨਤੀਆਕਾਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 196; }
+// memory.c probe: allocator window starts at 2 MiB;
+// a slot page address is window base + slot*4096 and
+// slots stay inside the 512-entry window table.
+ਜਨਤਕ ਕੰਮ ਖਿੜਕੀਪਤਾ(slot: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ slot < 0 || slot >= 512 { ਵਾਪਸ 0; }
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(slot);
+    ਵਾਪਸ 4194304 + s * 4096;
+}
+ਜਨਤਕ ਕੰਮ ਏਪਿਕਖਿੜਕੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 64; }

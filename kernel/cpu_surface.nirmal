@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: Apache-2.0
+// Shared CPU/port/storage surface for the Nirmal kernel
+// drivers behind their twins. The exact CPU boundary is
+// the --write-cpu-surface shim object (port I/O, flags,
+// int 48, IDT/CR/MSR/CPUID, fxsave, invlpg, pause,
+// rdtsc, GS words, QEMU exit, four 64 KiB storage
+// slots, window_pt/gate65 addresses). Everything above
+// it -- serial text, decimal, page mapping, task stack
+// construction -- is Nirmal here and in the drivers.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਸੀਪੀਯੂ;
+ਵਰਤ ਭੌਤਿਕਯਾਦ;
+ਵਰਤ ਕਰਨਲਸ਼ੁਰੂ;
+
+ਬਾਹਰੀ ਕੰਮ cpu_in8(port: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ cpu_out8(port: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨);
+ਬਾਹਰੀ ਕੰਮ cpu_in16(port: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ cpu_out16(port: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨);
+ਬਾਹਰੀ ਕੰਮ cpu_flags() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_cli();
+ਬਾਹਰੀ ਕੰਮ cpu_sti_hlt_cli();
+ਬਾਹਰੀ ਕੰਮ cpu_int48(event: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ cpu_sidt_base() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_sidt_limit() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ cpu_lidt(base: ਕੁਦਰਤੀ੬੪, limit: ਪੂਰਨ੩੨);
+ਬਾਹਰੀ ਕੰਮ cpu_cr2() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_cr3() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_set_cr3(root: ਕੁਦਰਤੀ੬੪);
+ਬਾਹਰੀ ਕੰਮ cpu_cpuid_a(leaf: ਪੂਰਨ੩੨, sub: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ cpu_cpuid_b(leaf: ਪੂਰਨ੩੨, sub: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ cpu_cpuid_c(leaf: ਪੂਰਨ੩੨, sub: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ cpu_cpuid_d(leaf: ਪੂਰਨ੩੨, sub: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ cpu_rdmsr(msr: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_wrmsr(msr: ਪੂਰਨ੩੨, value: ਕੁਦਰਤੀ੬੪);
+ਬਾਹਰੀ ਕੰਮ cpu_fxsave(address: ਕੁਦਰਤੀ੬੪);
+ਬਾਹਰੀ ਕੰਮ cpu_invlpg(address: ਕੁਦਰਤੀ੬੪);
+ਬਾਹਰੀ ਕੰਮ cpu_pause();
+ਬਾਹਰੀ ਕੰਮ cpu_rdtsc() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_gs_inc16();
+ਬਾਹਰੀ ਕੰਮ cpu_gs_read0() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_exit(code: ਪੂਰਨ੩੨);
+ਬਾਹਰੀ ਕੰਮ cpu_hlt_loop();
+ਬਾਹਰੀ ਕੰਮ cpu_storage(slot: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_window_pt() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_gate65() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_lidt_window_sti();
+
+ਜਨਤਕ ਕੰਮ ਪੋਰਟਪੜ੍ਹੋ(port: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ cpu_in8(port) & 255;
+}
+ਜਨਤਕ ਕੰਮ ਪੋਰਟਲਿਖੋ(port: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    cpu_out8(port, value & 255);
+}
+ਜਨਤਕ ਕੰਮ ਪੋਰਟਪੜ੍ਹੋ੧੬(port: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ cpu_in16(port) & 65535;
+}
+ਜਨਤਕ ਕੰਮ ਪੋਰਟਲਿਖੋ੧੬(port: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    cpu_out16(port, value & 65535);
+}
+ਜਨਤਕ ਕੰਮ ਝੰਡੇ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ cpu_flags(); }
+ਜਨਤਕ ਕੰਮ ਵਿਘਨਬੰਦ() { cpu_cli(); }
+ਜਨਤਕ ਕੰਮ ਸੌਂਜਾਓ() { cpu_sti_hlt_cli(); }
+ਜਨਤਕ ਕੰਮ ਬੇਨਤੀ(event: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ cpu_int48(event);
+}
+ਜਨਤਕ ਕੰਮ ਆਈਡੀਟੀਅਧਾਰ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ cpu_sidt_base(); }
+ਜਨਤਕ ਕੰਮ ਆਈਡੀਟੀਹੱਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ cpu_sidt_limit(); }
+ਜਨਤਕ ਕੰਮ ਆਈਡੀਟੀਲਾਓ(base: ਕੁਦਰਤੀ੬੪, limit: ਪੂਰਨ੩੨) {
+    cpu_lidt(base, limit);
+}
+ਜਨਤਕ ਕੰਮ ਫਾਲਟਪਤਾ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ cpu_cr2(); }
+ਜਨਤਕ ਕੰਮ ਜੜ੍ਹਪੜ੍ਹੋ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ cpu_cr3(); }
+ਜਨਤਕ ਕੰਮ ਜੜ੍ਹਲਾਓ(root: ਕੁਦਰਤੀ੬੪) { cpu_set_cr3(root); }
+ਜਨਤਕ ਕੰਮ ਸੀਪੀਯੂਪਛਾਣ(leaf: ਪੂਰਨ੩੨, sub: ਪੂਰਨ੩੨,
+                       which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ which == 0 { ਵਾਪਸ cpu_cpuid_a(leaf, sub); }
+    ਜੇ which == 1 { ਵਾਪਸ cpu_cpuid_b(leaf, sub); }
+    ਜੇ which == 2 { ਵਾਪਸ cpu_cpuid_c(leaf, sub); }
+    ਜੇ which == 3 { ਵਾਪਸ cpu_cpuid_d(leaf, sub); }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਐਮਐਸਆਰਪੜ੍ਹੋ(msr: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ cpu_rdmsr(msr);
+}
+ਜਨਤਕ ਕੰਮ ਐਮਐਸਆਰਲਿਖੋ(msr: ਪੂਰਨ੩੨, value: ਕੁਦਰਤੀ੬੪) {
+    cpu_wrmsr(msr, value);
+}
+ਜਨਤਕ ਕੰਮ ਐਫਐਕਸਸੰਭਾਲੋ(address: ਕੁਦਰਤੀ੬੪) { cpu_fxsave(address); }
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਖਾਲੀ(address: ਕੁਦਰਤੀ੬੪) { cpu_invlpg(address); }
+ਜਨਤਕ ਕੰਮ ਠਹਿਰੋ() { cpu_pause(); }
+ਜਨਤਕ ਕੰਮ ਘੜੀਚੱਕਰ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ cpu_rdtsc(); }
+ਜਨਤਕ ਕੰਮ ਜੀਐਸਵਧਾਓ() { cpu_gs_inc16(); }
+ਜਨਤਕ ਕੰਮ ਜੀਐਸਪੜ੍ਹੋ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ cpu_gs_read0(); }
+ਜਨਤਕ ਕੰਮ ਬਾਹਰਜਾਓ(code: ਪੂਰਨ੩੨) { cpu_exit(code); }
+ਜਨਤਕ ਕੰਮ ਰੁਕੋ() { cpu_hlt_loop(); }
+ਜਨਤਕ ਕੰਮ ਭੰਡਾਰ(slot: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ checked = ਕਰਨਲਸ਼ੁਰੂ::ਭੰਡਾਰਖਾਨਾ(slot);
+    ਜੇ checked < 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ cpu_storage(checked);
+}
+ਜਨਤਕ ਕੰਮ ਖਿੜਕੀਮੇਜ਼() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ cpu_window_pt(); }
+ਜਨਤਕ ਕੰਮ ਗੇਟ੬੫() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ cpu_gate65(); }
+ਜਨਤਕ ਕੰਮ ਖਿੜਕੀਆਈਡੀਟੀ() { cpu_lidt_window_sti(); }
+
+// COM1 serial text and decimal, as context.h say/decimal.
+ਜਨਤਕ ਕੰਮ ਸੀਰੀਅਲਬਾਈਟ(value: ਪੂਰਨ੩੨) {
+    ਜਦਤੱਕ (ਪੋਰਟਪੜ੍ਹੋ(1021) & 32) == 0 { }
+    ਪੋਰਟਲਿਖੋ(1016, value);
+}
+ਜਨਤਕ ਕੰਮ ਕਹੋ(s: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਸੀਰੀਅਲਬਾਈਟ(ਬਾਈਟ(s, i));
+        i = i + 1;
+    }
+}
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਗਿਣਤੀ(n: ਕੁਦਰਤੀ੬੪) {
+    ਰੱਖ count = ਕਰਨਲਸ਼ੁਰੂ::ਅੰਕਗਿਣਤੀ(n);
+    ਬਦਲ place = count;
+    ਜਦਤੱਕ place > 0 {
+        place = place - 1;
+        ਸੀਰੀਅਲਬਾਈਟ(ਕਰਨਲਸ਼ੁਰੂ::ਅੰਕਬਾਈਟ(n, place));
+    }
+}
+ਜਨਤਕ ਕੰਮ ਗਿਣਤੀ(n: ਪੂਰਨ੩੨) {
+    ਰੱਖ wide: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(n);
+    ਵੱਡੀਗਿਣਤੀ(wide);
+}
+// context.h map_page: write window_pt[slot], invlpg.
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਬਦਲੋ(slot: ਪੂਰਨ੩੨, entry: ਕੁਦਰਤੀ੬੪) {
+    ਰੱਖ address = ਕਰਨਲਸ਼ੁਰੂ::ਖਿੜਕੀਪਤਾ(slot);
+    ਜੇ address == 0 { ਵਾਪਸ; }
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(slot);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(cpu_window_pt() + s * 8, entry);
+    cpu_invlpg(address);
+}
+ਜਨਤਕ ਕੰਮ ਖਿੜਕੀਪੀਟੀਈ(slot: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ ਕਰਨਲਸ਼ੁਰੂ::ਖਿੜਕੀਪਤਾ(slot) == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(slot);
+    ਵਾਪਸ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(cpu_window_pt() + s * 8);
+}
+// context.h install: one IDT gate at idt + vector*16.
+ਜਨਤਕ ਕੰਮ ਗੇਟਲਾਓ(idt: ਕੁਦਰਤੀ੬੪, vector: ਪੂਰਨ੩੨,
+                  entry: ਕੁਦਰਤੀ੬੪) {
+    ਜੇ vector < 0 || vector > 255 { ਵਾਪਸ; }
+    ਰੱਖ v: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(vector);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(idt + v * 16,
+                           ਕਰਨਲਸ਼ੁਰੂ::ਗੇਟਹੇਠ(entry));
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(idt + v * 16 + 8,
+                           ਕਰਨਲਸ਼ੁਰੂ::ਗੇਟਉੱਤੇ(entry));
+}
+// context.h new_stack: guard slots empty, PAGES frames
+// mapped RW, stack zeroed, context frame at high-688
+// with fxsave image, cs/ss/flags/rsp/rip/rdi set.
+// Returns the context address, 0 on any refusal; the
+// stack top is written to top_cell (a u64 cell address).
+ਜਨਤਕ ਕੰਮ ਨਵਾਂਸਟੈਕ(id: ਪੂਰਨ੩੨, worker: ਕੁਦਰਤੀ੬੪,
+                    top_cell: ਕੁਦਰਤੀ੬੪,
+                    frames: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ start = ਕਰਨਲਸ਼ੁਰੂ::ਰਾਖਵਾਂਖਾਨਾ(id);
+    ਜੇ start < 0 || worker == 0 || top_cell == 0 ||
+        frames == 0 { ਵਾਪਸ 0; }
+    ਜੇ ਖਿੜਕੀਪੀਟੀਈ(start) != 0 { ਵਾਪਸ 0; }
+    ਜੇ ਖਿੜਕੀਪੀਟੀਈ(start + 5) != 0 { ਵਾਪਸ 0; }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i <= 4 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i - 1);
+        ਰੱਖ frame = ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੩੨(frames + at * 4);
+        ਜੇ frame < 512 || frame >= 32768 { ਵਾਪਸ 0; }
+        ਜੇ ਖਿੜਕੀਪੀਟੀਈ(start + i) != 0 { ਵਾਪਸ 0; }
+        ਰੱਖ f: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(frame);
+        ਪੰਨਾਬਦਲੋ(start + i, (f << 12) | 3);
+        i = i + 1;
+    }
+    ਰੱਖ high = ਕਰਨਲਸ਼ੁਰੂ::ਖਿੜਕੀਪਤਾ(start + 5);
+    ਬਦਲ at = high - 16384;
+    ਜਦਤੱਕ at < high {
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(at, 0);
+        at = at + 8;
+    }
+    ਰੱਖ ctx = high - 688;
+    cpu_fxsave(ctx);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(ctx + 640, 8);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(ctx + 664, 16);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(ctx + 648, 2);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(ctx + 656, high - 8);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(ctx + 632, worker);
+    ਰੱਖ wide_id: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(id);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(ctx + 584, wide_id);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(top_cell, high);
+    ਵਾਪਸ ctx;
+}

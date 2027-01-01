@@ -1,0 +1,1613 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal frontend + IR codegen for the AArch64 payload
+// (NIR-CODE-04), replacing compiler/cross/nirmal_frontend.py
+// and the compile_program_ex half of aarch64_codegen.py.
+// Encoders live in compiler/native/aarch64.nirmal; the ELF64
+// shared-object writer in compiler/native/aarch64_so.nirmal.
+//
+// Supported subset, fail closed (anything else is an error
+// code, never a guess), identical to the Python original:
+//   ਮੋਡੀਊਲ / ਵਰਤ declarations
+//   ਅਸੁਰੱਖਿਅਤ ਬਦਲ globals: fixed i32 arrays [ਪੂਰਨ੩੨; N]
+//   [ਜਨਤਕ] ਕੰਮ functions, ਪੂਰਨ੩੨ / ਤਰਕ params and result,
+//     at most 8 params, body must end in ਵਾਪਸ
+//   ਰੱਖ / ਬਦਲ locals, assignment, global-array index read/write
+//   ਜੇ / ਨਹੀਂਤਾਂ, ਜਦਤੱਕ, ਵਾਪਸ
+//   integer literals (ASCII or Gurmukhi digits), ਸੱਚ / ਝੂਠ
+//   + - * / % (checked division traps brk #1), comparisons,
+//     short-circuit && / ||, unary ! and -, calls
+//     (same-module or module::name), parentheses
+// All values are i32 slots sign-extended from the low 32 bits
+// (wrap), exactly as the Python lowering emitted: same ops,
+// same temp/slot allocation order, same frame layout, so the
+// generated code words are byte-identical for identical
+// sources (golden hashes in frontend_aarch64_test.nirmal and
+// the payload driver). Global index bounds are the source
+// program's contract; no bounds trap is inserted.
+//
+// Export naming: the caller registers qualified-or-bare name
+// -> ASCII symbol pairs (ਨਿਰਯਾਤਰੱਖੋ). A public function with a
+// registered symbol is exported under it; with require_mapped
+// a public function without one is an error, so a new mobile
+// function can never silently vanish from the .so.
+//
+// Bounded buffers fail closed with a negative error code
+// where Python was unbounded: 8 files, 32768 tokens, 256
+// functions, 64 globals, 128 export pairs, 32768 IR ops,
+// 16384 code words. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਆਰਮ੬੪ਮੂਹਰਾ;
+ਵਰਤ ਆਰਮ੬੪;
+
+// Byte pool: every token/name/symbol text lives here as bytes
+// (hosted Nirmal has no text-array storage in the native
+// backend), referenced by (offset, length).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_pool: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_pool_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_tok_off: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_tok_len: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_tok_line: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_tok_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_file_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_file_mod_off: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_file_mod_len: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_file: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_name_off: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_name_len: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_public: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_params: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_param_off: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_param_len: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_body: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_body_end: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_offset: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_export: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_slots: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_op_start: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fn_op_end: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_gl_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_gl_file: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_gl_name_off: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_gl_name_len: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_gl_elems: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_gl_offset: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_ex_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_ex_qual_off: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_ex_qual_len: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_ex_sym_off: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_ex_sym_len: [ਪੂਰਨ੩੨; 128];
+// IR ops. kind: 1 const, 2 param, 3 bin, 4 cmp, 5 copy,
+// 6 call, 7 label, 8 goto, 9 branch_if, 10 ret, 11 sxtw,
+// 12 gload, 13 gstore. imm: bin op / cond / param index /
+// const low-32 pattern. target: fn / global / label id.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_op_kind: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_op_dst: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_op_a: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_op_b: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_op_imm: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_op_target: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_op_arg_start: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_op_arg_count: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_op_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_arg_slots: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_arg_count: [ਪੂਰਨ੩੨; 1];
+// Lowering state for the function being compiled.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_pos: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_end: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_err: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_cur_fn: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_zero: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_slot_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_label_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_local_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_local_off: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_local_len: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_local_slot: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_label_word: [ਪੂਰਨ੩੨; 512];
+// Generated code words as i32 bit patterns + deferred fixups
+// (kind: 1 bl fn, 4 adrp global, 5 gaddr_add global).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_code: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_code_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fix_pos: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fix_kind: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fix_target: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_fix_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_res_bss: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_res_data_vaddr: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_res_text_vaddr: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_err_line: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਸ਼ੁਰੂਕਰੋ() {
+    fe_pool_len[0] = 0;
+    fe_tok_count[0] = 0;
+    fe_file_count[0] = 0;
+    fe_fn_count[0] = 0;
+    fe_gl_count[0] = 0;
+    fe_ex_count[0] = 0;
+    fe_op_count[0] = 0;
+    fe_arg_count[0] = 0;
+    fe_code_count[0] = 0;
+    fe_fix_count[0] = 0;
+    fe_err[0] = 0;
+    fe_err_line[0] = 0;
+    fe_res_bss[0] = 0;
+    fe_res_data_vaddr[0] = -1;
+    fe_res_text_vaddr[0] = 0;
+    fe_node_count[0] = 0;
+    fe_node_arg_total[0] = 0;
+}
+
+ਕੰਮ pool_put_text(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ at = fe_pool_len[0];
+    ਜੇ at + ਲੰਬਾਈ(s) > 262144 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        fe_pool[at + i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    fe_pool_len[0] = at + ਲੰਬਾਈ(s);
+    ਵਾਪਸ at;
+}
+ਕੰਮ pool_eq_text(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ len != ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ fe_pool[off + i] != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ pool_eq(a_off: ਪੂਰਨ੩੨, a_len: ਪੂਰਨ੩੨,
+        b_off: ਪੂਰਨ੩੨, b_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ a_len != b_len { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < a_len {
+        ਜੇ fe_pool[a_off + i] != fe_pool[b_off + i] {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Qualified "module::name" (pool parts) equals pooled text.
+ਕੰਮ qual_eq(mod_off: ਪੂਰਨ੩੨, mod_len: ਪੂਰਨ੩੨,
+        nm_off: ਪੂਰਨ੩੨, name_len: ਪੂਰਨ੩੨,
+        off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ len != mod_len + 2 + name_len { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < mod_len {
+        ਜੇ fe_pool[off + i] != fe_pool[mod_off + i] {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਜੇ fe_pool[off + mod_len] != 58
+        || fe_pool[off + mod_len + 1] != 58 { ਵਾਪਸ ਝੂਠ; }
+    i = 0;
+    ਜਦਤੱਕ i < name_len {
+        ਜੇ fe_pool[off + mod_len + 2 + i]
+            != fe_pool[nm_off + i] { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਜਨਤਕ ਕੰਮ ਨਿਰਯਾਤਰੱਖੋ(qualified: ਲਿਖਤ, symbol: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ fe_ex_count[0] >= 128 || ਲੰਬਾਈ(qualified) == 0
+        || ਲੰਬਾਈ(symbol) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ i = fe_ex_count[0];
+    ਰੱਖ q = pool_put_text(qualified);
+    ਜੇ q < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ s = pool_put_text(symbol);
+    ਜੇ s < 0 { ਵਾਪਸ ਝੂਠ; }
+    fe_ex_qual_off[i] = q;
+    fe_ex_qual_len[i] = ਲੰਬਾਈ(qualified);
+    fe_ex_sym_off[i] = s;
+    fe_ex_sym_len[i] = ਲੰਬਾਈ(symbol);
+    fe_ex_count[0] = i + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ---------------------------------------------------------- tokens
+ਕੰਮ is_space(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ b == 32 || b == 9 || b == 10 || b == 13;
+}
+ਕੰਮ is_delim(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // Python _TOKEN_RE single-char operators + & | separators.
+    ਵਾਪਸ b == 40 || b == 41 || b == 123 || b == 125
+        || b == 91 || b == 93 || b == 59 || b == 44
+        || b == 58 || b == 43 || b == 45 || b == 42
+        || b == 47 || b == 37 || b == 60 || b == 62
+        || b == 61 || b == 33 || b == 38 || b == 124;
+}
+ਕੰਮ tok_push(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, line: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ fe_tok_count[0] >= 32768 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ i = fe_tok_count[0];
+    fe_tok_off[i] = off;
+    fe_tok_len[i] = len;
+    fe_tok_line[i] = line;
+    fe_tok_count[0] = i + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Tokenize one source into the pool. Returns 0 or negative:
+// -1 buffer full, -2 unexpected character.
+ਕੰਮ tokenize(source: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = 0;
+    ਬਦਲ line = 1;
+    ਰੱਖ n = ਲੰਬਾਈ(source);
+    ਜਦਤੱਕ at < n {
+        ਰੱਖ b = ਬਾਈਟ(source, at);
+        ਜੇ is_space(b) {
+            ਜੇ b == 10 { line = line + 1; }
+            at = at + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ b == 47 && at + 1 < n
+            && ਬਾਈਟ(source, at + 1) == 47 {
+            ਜਦਤੱਕ at < n && ਬਾਈਟ(source, at) != 10 {
+                at = at + 1;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ len = 0;
+            ਜੇ at + 1 < n {
+                ਰੱਖ c = ਬਾਈਟ(source, at + 1);
+                ਜੇ (b == 45 && c == 62) || (b == 58 && c == 58)
+                    || (b == 61 && c == 61)
+                    || (b == 33 && c == 61)
+                    || (b == 60 && c == 61)
+                    || (b == 62 && c == 61)
+                    || (b == 38 && c == 38)
+                    || (b == 124 && c == 124) {
+                    len = 2;
+                }
+            }
+            ਜੇ len == 0 && is_delim(b) {
+                ਜੇ b == 38 || b == 124 {
+                    fe_err_line[0] = line;
+                    ਵਾਪਸ -2;
+                }
+                len = 1;
+            }
+            ਜੇ len == 0 {
+                ਜਦਤੱਕ at + len < n
+                    && !is_space(ਬਾਈਟ(source, at + len))
+                    && !is_delim(ਬਾਈਟ(source, at + len)) {
+                    len = len + 1;
+                }
+            }
+            ਰੱਖ off = pool_put_text(ਟੁਕੜਾ(source, at, len));
+            ਜੇ off < 0 { ਵਾਪਸ -1; }
+            ਜੇ !tok_push(off, len, line) { ਵਾਪਸ -1; }
+            at = at + len;
+        }
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ tok_is(at: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ at < 0 || at >= fe_tok_count[0] { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ pool_eq_text(fe_tok_off[at], fe_tok_len[at], s);
+}
+ਕੰਮ is_keyword(at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ tok_is(at, "ਮੋਡੀਊਲ") || tok_is(at, "ਵਰਤ")
+        || tok_is(at, "ਅਸੁਰੱਖਿਅਤ") || tok_is(at, "ਬਦਲ")
+        || tok_is(at, "ਰੱਖ") || tok_is(at, "ਜਨਤਕ")
+        || tok_is(at, "ਕੰਮ") || tok_is(at, "ਜੇ")
+        || tok_is(at, "ਨਹੀਂਤਾਂ") || tok_is(at, "ਜਦਤੱਕ")
+        || tok_is(at, "ਵਾਪਸ") || tok_is(at, "ਸੱਚ")
+        || tok_is(at, "ਝੂਠ");
+}
+ਕੰਮ is_type(at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ tok_is(at, "ਪੂਰਨ੩੨") || tok_is(at, "ਤਰਕ");
+}
+// Decimal value of a token (ASCII or Gurmukhi digits), or -1
+// when not a plain non-negative integer. Capped above the
+// i32 literal bound so overflow fails closed, never wraps.
+ਕੰਮ tok_int(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ at < 0 || at >= fe_tok_count[0] { ਵਾਪਸ -1; }
+    ਰੱਖ off = fe_tok_off[at];
+    ਰੱਖ len = fe_tok_len[at];
+    ਜੇ len == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b = fe_pool[off + i];
+        ਬਦਲ digit = -1;
+        ਜੇ b >= 48 && b <= 57 { digit = b - 48; i = i + 1; }
+        ਨਹੀਂਤਾਂ ਜੇ b == 224 && i + 2 < len
+            && fe_pool[off + i + 1] == 169
+            && fe_pool[off + i + 2] >= 166
+            && fe_pool[off + i + 2] <= 175 {
+            digit = fe_pool[off + i + 2] - 166;
+            i = i + 3;
+        }
+        ਜੇ digit < 0 { ਵਾਪਸ -1; }
+        value = value * 10 + ਜਾਂਚਬਦਲੀ(digit);
+        ਜੇ value > 2147483648 { ਵਾਪਸ 2147483649; }
+    }
+    ਵਾਪਸ value;
+}
+ਕੰਮ is_ident(at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ at < 0 || at >= fe_tok_count[0] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ is_keyword(at) || is_type(at) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ tok_int(at) < 0;
+}
+
+// ---------------------------------------------------- top level
+// Add one source file: tokenize and record module, globals
+// and function headers + body token ranges. Bodies are
+// lowered in ਸੰਕਲਨ once every signature is known.
+// Returns 0, or negative: -1 full, -2 tokenize, -3 syntax,
+// -4 missing/duplicate module, -5 bad global, -6 bad params.
+ਜਨਤਕ ਕੰਮ ਸਰੋਤਪਾਓ(source: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ fe_file_count[0] >= 8 || ਲੰਬਾਈ(source) == 0 {
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ file = fe_file_count[0];
+    ਰੱਖ start = fe_tok_count[0];
+    ਰੱਖ rc = tokenize(source);
+    ਜੇ rc != 0 { ਵਾਪਸ rc; }
+    ਬਦਲ at = start;
+    ਬਦਲ have_module = 0;
+    fe_file_mod_off[file] = -1;
+    fe_file_mod_len[file] = 0;
+    ਜਦਤੱਕ at < fe_tok_count[0] {
+        ਜੇ tok_is(at, "ਮੋਡੀਊਲ") {
+            ਜੇ have_module == 1 { ਵਾਪਸ -4; }
+            ਜੇ !is_ident(at + 1) || !tok_is(at + 2, ";") {
+                ਵਾਪਸ -3;
+            }
+            fe_file_mod_off[file] = fe_tok_off[at + 1];
+            fe_file_mod_len[file] = fe_tok_len[at + 1];
+            have_module = 1;
+            at = at + 3;
+        } ਨਹੀਂਤਾਂ ਜੇ tok_is(at, "ਵਰਤ") {
+            ਜੇ !is_ident(at + 1) || !tok_is(at + 2, ";") {
+                ਵਾਪਸ -3;
+            }
+            at = at + 3;
+        } ਨਹੀਂਤਾਂ ਜੇ tok_is(at, "ਅਸੁਰੱਖਿਅਤ") {
+            ਜੇ fe_gl_count[0] >= 64 { ਵਾਪਸ -1; }
+            ਜੇ !tok_is(at + 1, "ਬਦਲ") || !is_ident(at + 2)
+                || !tok_is(at + 3, ":") || !tok_is(at + 4, "[")
+                || !is_type(at + 5) || !tok_is(at + 6, ";") {
+                ਵਾਪਸ -5;
+            }
+            ਰੱਖ count = tok_int(at + 7);
+            ਜੇ count <= 0 || count > 1048576
+                || !tok_is(at + 8, "]")
+                || !tok_is(at + 9, ";") { ਵਾਪਸ -5; }
+            ਰੱਖ g = fe_gl_count[0];
+            fe_gl_file[g] = file;
+            fe_gl_name_off[g] = fe_tok_off[at + 2];
+            fe_gl_name_len[g] = fe_tok_len[at + 2];
+            fe_gl_elems[g] = ਜਾਂਚਬਦਲੀ(count);
+            fe_gl_offset[g] = 0;
+            fe_gl_count[0] = g + 1;
+            at = at + 10;
+        } ਨਹੀਂਤਾਂ ਜੇ tok_is(at, "ਜਨਤਕ") || tok_is(at, "ਕੰਮ") {
+            ਜੇ fe_fn_count[0] >= 256 { ਵਾਪਸ -1; }
+            ਰੱਖ f = fe_fn_count[0];
+            ਬਦਲ public = 0;
+            ਜੇ tok_is(at, "ਜਨਤਕ") {
+                public = 1;
+                at = at + 1;
+            }
+            ਜੇ !tok_is(at, "ਕੰਮ") || !is_ident(at + 1)
+                || !tok_is(at + 2, "(") { ਵਾਪਸ -3; }
+            fe_fn_file[f] = file;
+            fe_fn_name_off[f] = fe_tok_off[at + 1];
+            fe_fn_name_len[f] = fe_tok_len[at + 1];
+            fe_fn_public[f] = public;
+            fe_fn_export[f] = -1;
+            fe_fn_offset[f] = -1;
+            at = at + 3;
+            ਬਦਲ params = 0;
+            ਜੇ !tok_is(at, ")") {
+                ਬਦਲ done = 0;
+                ਜਦਤੱਕ done == 0 {
+                    ਜੇ !is_ident(at) || !tok_is(at + 1, ":")
+                        || !is_type(at + 2) { ਵਾਪਸ -6; }
+                    ਜੇ params >= 8 { ਵਾਪਸ -6; }
+                    fe_fn_param_off[f * 8 + params]
+                        = fe_tok_off[at];
+                    fe_fn_param_len[f * 8 + params]
+                        = fe_tok_len[at];
+                    params = params + 1;
+                    at = at + 3;
+                    ਜੇ tok_is(at, ",") {
+                        at = at + 1;
+                    } ਨਹੀਂਤਾਂ {
+                        done = 1;
+                    }
+                }
+            }
+            ਜੇ !tok_is(at, ")") { ਵਾਪਸ -6; }
+            at = at + 1;
+            // duplicate parameter names
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < params {
+                ਬਦਲ j = i + 1;
+                ਜਦਤੱਕ j < params {
+                    ਜੇ pool_eq(fe_fn_param_off[f * 8 + i],
+                        fe_fn_param_len[f * 8 + i],
+                        fe_fn_param_off[f * 8 + j],
+                        fe_fn_param_len[f * 8 + j]) {
+                        ਵਾਪਸ -6;
+                    }
+                    j = j + 1;
+                }
+                i = i + 1;
+            }
+            fe_fn_params[f] = params;
+            ਜੇ !tok_is(at, "->") || !is_type(at + 1)
+                || !tok_is(at + 2, "{") { ਵਾਪਸ -3; }
+            fe_fn_body[f] = at + 2;
+            ਬਦਲ depth = 0;
+            ਬਦਲ scan = at + 2;
+            ਬਦਲ closed = 0;
+            ਜਦਤੱਕ scan < fe_tok_count[0] && closed == 0 {
+                ਜੇ tok_is(scan, "{") { depth = depth + 1; }
+                ਜੇ tok_is(scan, "}") {
+                    depth = depth - 1;
+                    ਜੇ depth == 0 { closed = 1; }
+                }
+                scan = scan + 1;
+            }
+            ਜੇ closed == 0 { ਵਾਪਸ -3; }
+            fe_fn_body_end[f] = scan - 1;
+            fe_fn_count[0] = f + 1;
+            at = scan;
+        } ਨਹੀਂਤਾਂ {
+            fe_err_line[0] = fe_tok_line[at];
+            ਵਾਪਸ -3;
+        }
+    }
+    ਜੇ have_module == 0 { ਵਾਪਸ -4; }
+    fe_file_count[0] = file + 1;
+    ਵਾਪਸ 0;
+}
+
+// ------------------------------------------------------ lowering
+ਕੰਮ fail(code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fe_err[0] == 0 {
+        fe_err[0] = code;
+        ਜੇ fe_pos[0] < fe_tok_count[0] {
+            fe_err_line[0] = fe_tok_line[fe_pos[0]];
+        }
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ peek_is(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ fe_pos[0] >= fe_end[0] { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ tok_is(fe_pos[0], s);
+}
+ਕੰਮ expect(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !peek_is(s) {
+        fail(-10);
+        ਵਾਪਸ ਝੂਠ;
+    }
+    fe_pos[0] = fe_pos[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ new_slot() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = fe_slot_count[0];
+    ਜੇ slot >= 4096 {
+        ਵਾਪਸ fail(-11);
+    }
+    fe_slot_count[0] = slot + 1;
+    ਵਾਪਸ slot;
+}
+ਕੰਮ emit_op(kind: ਪੂਰਨ੩੨, dst: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨,
+        b: ਪੂਰਨ੩੨, imm: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fe_err[0] != 0 { ਵਾਪਸ -1; }
+    ਜੇ fe_op_count[0] >= 32768 { ਵਾਪਸ fail(-11); }
+    ਰੱਖ i = fe_op_count[0];
+    fe_op_kind[i] = kind;
+    fe_op_dst[i] = dst;
+    fe_op_a[i] = a;
+    fe_op_b[i] = b;
+    fe_op_imm[i] = imm;
+    fe_op_target[i] = target;
+    fe_op_arg_start[i] = 0;
+    fe_op_arg_count[i] = 0;
+    fe_op_count[0] = i + 1;
+    ਵਾਪਸ i;
+}
+ਕੰਮ local_find(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < fe_local_count[0] {
+        ਜੇ pool_eq(fe_local_off[i], fe_local_len[i], off, len) {
+            ਵਾਪਸ fe_local_slot[i];
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ local_add(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨,
+        slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ fe_local_count[0] >= 512 {
+        fail(-11);
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ i = fe_local_count[0];
+    fe_local_off[i] = off;
+    fe_local_len[i] = len;
+    fe_local_slot[i] = slot;
+    fe_local_count[0] = i + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ fresh_label() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ label = fe_label_count[0];
+    ਜੇ label >= 512 { ਵਾਪਸ fail(-11); }
+    fe_label_count[0] = label + 1;
+    ਵਾਪਸ label;
+}
+ਕੰਮ const_op(value: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ dst = new_slot();
+    ਜੇ dst < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ pattern = 0;
+    ਜੇ value >= 2147483648 {
+        pattern = -2147483647 - 1;
+    } ਨਹੀਂਤਾਂ {
+        pattern = ਜਾਂਚਬਦਲੀ(value);
+    }
+    emit_op(1, dst, 0, 0, pattern, 0);
+    emit_op(11, dst, dst, 0, 0, 0);
+    ਵਾਪਸ dst;
+}
+ਕੰਮ find_fn(mod_off: ਪੂਰਨ੩੨, mod_len: ਪੂਰਨ੩੨,
+        nm_off: ਪੂਰਨ੩੨, name_len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < fe_fn_count[0] {
+        ਰੱਖ file = fe_fn_file[i];
+        ਜੇ pool_eq(fe_file_mod_off[file],
+                fe_file_mod_len[file], mod_off, mod_len)
+            && pool_eq(fe_fn_name_off[i], fe_fn_name_len[i],
+                nm_off, name_len) {
+            ਵਾਪਸ i;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ find_global(mod_off: ਪੂਰਨ੩੨, mod_len: ਪੂਰਨ੩੨,
+        nm_off: ਪੂਰਨ੩੨, name_len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < fe_gl_count[0] {
+        ਰੱਖ file = fe_gl_file[i];
+        ਜੇ pool_eq(fe_file_mod_off[file],
+                fe_file_mod_len[file], mod_off, mod_len)
+            && pool_eq(fe_gl_name_off[i], fe_gl_name_len[i],
+                nm_off, name_len) {
+            ਵਾਪਸ i;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ cur_mod_off() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ fe_file_mod_off[fe_fn_file[fe_cur_fn[0]]];
+}
+ਕੰਮ cur_mod_len() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ fe_file_mod_len[fe_fn_file[fe_cur_fn[0]]];
+}
+
+// Expression AST, lowered after parsing so temp/slot
+// allocation order matches the Python _Lower exactly
+// (notably && / || allocate their result slot before the
+// left operand is lowered). Node kinds: 1 const, 2 var,
+// 3 index, 4 call, 5 unary, 6 bin, 7 cmp, 8 and, 9 or.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_kind: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_a: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_b: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_imm: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_off: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_len: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_mod_off: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_mod_len: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_arg_start: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_arg_count: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_args: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fe_node_arg_total: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ node_new(kind: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨,
+        imm: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fe_err[0] != 0 { ਵਾਪਸ -1; }
+    ਜੇ fe_node_count[0] >= 32768 { ਵਾਪਸ fail(-11); }
+    ਰੱਖ i = fe_node_count[0];
+    fe_node_kind[i] = kind;
+    fe_node_a[i] = a;
+    fe_node_b[i] = b;
+    fe_node_imm[i] = imm;
+    fe_node_off[i] = -1;
+    fe_node_len[i] = 0;
+    fe_node_mod_off[i] = -1;
+    fe_node_mod_len[i] = 0;
+    fe_node_arg_start[i] = 0;
+    fe_node_arg_count[i] = 0;
+    fe_node_count[0] = i + 1;
+    ਵਾਪਸ i;
+}
+ਕੰਮ parse_expr() -> ਪੂਰਨ੩੨ { ਵਾਪਸ parse_or(); }
+ਕੰਮ parse_or() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ node = parse_and();
+    ਜੇ node < 0 { ਵਾਪਸ -1; }
+    ਜਦਤੱਕ peek_is("||") {
+        fe_pos[0] = fe_pos[0] + 1;
+        ਰੱਖ right = parse_and();
+        ਜੇ right < 0 { ਵਾਪਸ -1; }
+        node = node_new(9, node, right, 0);
+        ਜੇ node < 0 { ਵਾਪਸ -1; }
+    }
+    ਵਾਪਸ node;
+}
+ਕੰਮ parse_and() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ node = parse_cmp();
+    ਜੇ node < 0 { ਵਾਪਸ -1; }
+    ਜਦਤੱਕ peek_is("&&") {
+        fe_pos[0] = fe_pos[0] + 1;
+        ਰੱਖ right = parse_cmp();
+        ਜੇ right < 0 { ਵਾਪਸ -1; }
+        node = node_new(8, node, right, 0);
+        ਜੇ node < 0 { ਵਾਪਸ -1; }
+    }
+    ਵਾਪਸ node;
+}
+ਕੰਮ parse_cmp() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ node = parse_add();
+    ਜੇ node < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ more = 1;
+    ਜਦਤੱਕ more == 1 {
+        ਬਦਲ cond = -1;
+        ਜੇ peek_is("==") { cond = 0; }
+        ਜੇ peek_is("!=") { cond = 1; }
+        ਜੇ peek_is("<") { cond = 11; }
+        ਜੇ peek_is("<=") { cond = 13; }
+        ਜੇ peek_is(">") { cond = 12; }
+        ਜੇ peek_is(">=") { cond = 10; }
+        ਜੇ cond < 0 {
+            more = 0;
+        } ਨਹੀਂਤਾਂ {
+            fe_pos[0] = fe_pos[0] + 1;
+            ਰੱਖ right = parse_add();
+            ਜੇ right < 0 { ਵਾਪਸ -1; }
+            node = node_new(7, node, right, cond);
+            ਜੇ node < 0 { ਵਾਪਸ -1; }
+        }
+    }
+    ਵਾਪਸ node;
+}
+ਕੰਮ parse_add() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ node = parse_mul();
+    ਜੇ node < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ more = 1;
+    ਜਦਤੱਕ more == 1 {
+        ਬਦਲ op = -1;
+        ਜੇ peek_is("+") { op = 0; }
+        ਜੇ peek_is("-") { op = 1; }
+        ਜੇ op < 0 {
+            more = 0;
+        } ਨਹੀਂਤਾਂ {
+            fe_pos[0] = fe_pos[0] + 1;
+            ਰੱਖ right = parse_mul();
+            ਜੇ right < 0 { ਵਾਪਸ -1; }
+            node = node_new(6, node, right, op);
+            ਜੇ node < 0 { ਵਾਪਸ -1; }
+        }
+    }
+    ਵਾਪਸ node;
+}
+ਕੰਮ parse_mul() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ node = parse_unary();
+    ਜੇ node < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ more = 1;
+    ਜਦਤੱਕ more == 1 {
+        ਬਦਲ op = -1;
+        ਜੇ peek_is("*") { op = 2; }
+        ਜੇ peek_is("/") { op = 3; }
+        ਜੇ peek_is("%") { op = 4; }
+        ਜੇ op < 0 {
+            more = 0;
+        } ਨਹੀਂਤਾਂ {
+            fe_pos[0] = fe_pos[0] + 1;
+            ਰੱਖ right = parse_unary();
+            ਜੇ right < 0 { ਵਾਪਸ -1; }
+            node = node_new(6, node, right, op);
+            ਜੇ node < 0 { ਵਾਪਸ -1; }
+        }
+    }
+    ਵਾਪਸ node;
+}
+ਕੰਮ parse_unary() -> ਪੂਰਨ੩੨ {
+    ਜੇ peek_is("!") || peek_is("-") {
+        ਬਦਲ op = 0;
+        ਜੇ peek_is("-") { op = 1; }
+        fe_pos[0] = fe_pos[0] + 1;
+        ਰੱਖ child = parse_unary();
+        ਜੇ child < 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ node_new(5, child, 0, op);
+    }
+    ਵਾਪਸ parse_primary();
+}
+ਕੰਮ parse_args(node: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !expect("(") { ਵਾਪਸ ਝੂਠ; }
+    fe_node_arg_start[node] = fe_node_arg_total[0];
+    ਬਦਲ count = 0;
+    ਜੇ !peek_is(")") {
+        ਬਦਲ done = 0;
+        ਜਦਤੱਕ done == 0 {
+            ਰੱਖ arg = parse_expr();
+            ਜੇ arg < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ fe_node_arg_total[0] >= 8192 {
+                fail(-11);
+                ਵਾਪਸ ਝੂਠ;
+            }
+            fe_node_args[fe_node_arg_total[0]] = arg;
+            fe_node_arg_total[0] = fe_node_arg_total[0] + 1;
+            count = count + 1;
+            ਜੇ peek_is(",") {
+                fe_pos[0] = fe_pos[0] + 1;
+            } ਨਹੀਂਤਾਂ {
+                done = 1;
+            }
+        }
+    }
+    fe_node_arg_count[node] = count;
+    ਵਾਪਸ expect(")");
+}
+ਕੰਮ parse_primary() -> ਪੂਰਨ੩੨ {
+    ਜੇ fe_pos[0] >= fe_end[0] { ਵਾਪਸ fail(-10); }
+    ਜੇ peek_is("(") {
+        fe_pos[0] = fe_pos[0] + 1;
+        ਰੱਖ node = parse_expr();
+        ਜੇ node < 0 { ਵਾਪਸ -1; }
+        ਜੇ !expect(")") { ਵਾਪਸ -1; }
+        ਵਾਪਸ node;
+    }
+    ਜੇ peek_is("ਸੱਚ") || peek_is("ਝੂਠ") {
+        ਬਦਲ value = 0;
+        ਜੇ peek_is("ਸੱਚ") { value = 1; }
+        fe_pos[0] = fe_pos[0] + 1;
+        ਵਾਪਸ node_new(1, 0, 0, value);
+    }
+    ਰੱਖ value = tok_int(fe_pos[0]);
+    ਜੇ value >= 0 {
+        ਜੇ value > 2147483648 { ਵਾਪਸ fail(-12); }
+        fe_pos[0] = fe_pos[0] + 1;
+        ਬਦਲ pattern = 0;
+        ਜੇ value >= 2147483648 {
+            pattern = -2147483647 - 1;
+        } ਨਹੀਂਤਾਂ {
+            pattern = ਜਾਂਚਬਦਲੀ(value);
+        }
+        ਵਾਪਸ node_new(1, 0, 0, pattern);
+    }
+    ਜੇ !is_ident(fe_pos[0]) { ਵਾਪਸ fail(-10); }
+    ਰੱਖ nm_off = fe_tok_off[fe_pos[0]];
+    ਰੱਖ name_len = fe_tok_len[fe_pos[0]];
+    fe_pos[0] = fe_pos[0] + 1;
+    ਜੇ peek_is("::") {
+        fe_pos[0] = fe_pos[0] + 1;
+        ਜੇ !is_ident(fe_pos[0]) { ਵਾਪਸ fail(-10); }
+        ਰੱਖ node = node_new(4, 0, 0, 0);
+        ਜੇ node < 0 { ਵਾਪਸ -1; }
+        fe_node_mod_off[node] = nm_off;
+        fe_node_mod_len[node] = name_len;
+        fe_node_off[node] = fe_tok_off[fe_pos[0]];
+        fe_node_len[node] = fe_tok_len[fe_pos[0]];
+        fe_pos[0] = fe_pos[0] + 1;
+        ਜੇ !peek_is("(") { ਵਾਪਸ fail(-10); }
+        ਜੇ !parse_args(node) { ਵਾਪਸ -1; }
+        ਵਾਪਸ node;
+    }
+    ਜੇ peek_is("(") {
+        ਰੱਖ node = node_new(4, 0, 0, 0);
+        ਜੇ node < 0 { ਵਾਪਸ -1; }
+        fe_node_off[node] = nm_off;
+        fe_node_len[node] = name_len;
+        ਜੇ !parse_args(node) { ਵਾਪਸ -1; }
+        ਵਾਪਸ node;
+    }
+    ਜੇ peek_is("[") {
+        fe_pos[0] = fe_pos[0] + 1;
+        ਰੱਖ index = parse_expr();
+        ਜੇ index < 0 { ਵਾਪਸ -1; }
+        ਜੇ !expect("]") { ਵਾਪਸ -1; }
+        ਰੱਖ node = node_new(3, index, 0, 0);
+        ਜੇ node < 0 { ਵਾਪਸ -1; }
+        fe_node_off[node] = nm_off;
+        fe_node_len[node] = name_len;
+        ਵਾਪਸ node;
+    }
+    ਰੱਖ node = node_new(2, 0, 0, 0);
+    ਜੇ node < 0 { ਵਾਪਸ -1; }
+    fe_node_off[node] = nm_off;
+    fe_node_len[node] = name_len;
+    ਵਾਪਸ node;
+}
+
+// Lower one AST node; returns value slot or -1.
+ਕੰਮ lower(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fe_err[0] != 0 || node < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ kind = fe_node_kind[node];
+    ਜੇ kind == 1 {
+        ਰੱਖ dst = new_slot();
+        ਜੇ dst < 0 { ਵਾਪਸ -1; }
+        emit_op(1, dst, 0, 0, fe_node_imm[node], 0);
+        emit_op(11, dst, dst, 0, 0, 0);
+        ਵਾਪਸ dst;
+    }
+    ਜੇ kind == 2 {
+        ਰੱਖ slot = local_find(fe_node_off[node],
+            fe_node_len[node]);
+        ਜੇ slot < 0 { ਵਾਪਸ fail(-13); }
+        ਵਾਪਸ slot;
+    }
+    ਜੇ kind == 3 {
+        ਰੱਖ g = find_global(cur_mod_off(), cur_mod_len(),
+            fe_node_off[node], fe_node_len[node]);
+        ਜੇ g < 0 { ਵਾਪਸ fail(-14); }
+        ਰੱਖ index = lower(fe_node_a[node]);
+        ਜੇ index < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ dst = new_slot();
+        ਜੇ dst < 0 { ਵਾਪਸ -1; }
+        emit_op(12, dst, index, 0, 0, g);
+        ਵਾਪਸ dst;
+    }
+    ਜੇ kind == 4 {
+        ਬਦਲ mod_off = fe_node_mod_off[node];
+        ਬਦਲ mod_len = fe_node_mod_len[node];
+        ਜੇ mod_off < 0 {
+            mod_off = cur_mod_off();
+            mod_len = cur_mod_len();
+        }
+        ਰੱਖ callee = find_fn(mod_off, mod_len,
+            fe_node_off[node], fe_node_len[node]);
+        ਜੇ callee < 0 { ਵਾਪਸ fail(-15); }
+        ਜੇ fe_node_arg_count[node] != fe_fn_params[callee] {
+            ਵਾਪਸ fail(-16);
+        }
+        ਰੱਖ arg_start = fe_arg_count[0];
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < fe_node_arg_count[node] {
+            ਰੱਖ slot = lower(
+                fe_node_args[fe_node_arg_start[node] + i]);
+            ਜੇ slot < 0 { ਵਾਪਸ -1; }
+            ਜੇ fe_arg_count[0] >= 8192 {
+                ਵਾਪਸ fail(-11);
+            }
+            fe_arg_slots[fe_arg_count[0]] = slot;
+            fe_arg_count[0] = fe_arg_count[0] + 1;
+            i = i + 1;
+        }
+        ਰੱਖ dst = new_slot();
+        ਜੇ dst < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ op = emit_op(6, dst, 0, 0, 0, callee);
+        ਜੇ op < 0 { ਵਾਪਸ -1; }
+        fe_op_arg_start[op] = arg_start;
+        fe_op_arg_count[op] = fe_node_arg_count[node];
+        emit_op(11, dst, dst, 0, 0, 0);
+        ਵਾਪਸ dst;
+    }
+    ਜੇ kind == 5 {
+        ਰੱਖ value = lower(fe_node_a[node]);
+        ਜੇ value < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ dst = new_slot();
+        ਜੇ dst < 0 { ਵਾਪਸ -1; }
+        ਜੇ fe_node_imm[node] == 0 {
+            emit_op(4, dst, value, fe_zero[0], 0, 0);
+        } ਨਹੀਂਤਾਂ {
+            emit_op(3, dst, fe_zero[0], value, 1, 0);
+            emit_op(11, dst, dst, 0, 0, 0);
+        }
+        ਵਾਪਸ dst;
+    }
+    ਜੇ kind == 6 || kind == 7 {
+        ਰੱਖ left = lower(fe_node_a[node]);
+        ਜੇ left < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ right = lower(fe_node_b[node]);
+        ਜੇ right < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ dst = new_slot();
+        ਜੇ dst < 0 { ਵਾਪਸ -1; }
+        ਜੇ kind == 6 {
+            emit_op(3, dst, left, right, fe_node_imm[node], 0);
+            emit_op(11, dst, dst, 0, 0, 0);
+        } ਨਹੀਂਤਾਂ {
+            emit_op(4, dst, left, right, fe_node_imm[node], 0);
+        }
+        ਵਾਪਸ dst;
+    }
+    ਜੇ kind == 8 || kind == 9 {
+        ਰੱਖ dst = new_slot();
+        ਜੇ dst < 0 { ਵਾਪਸ -1; }
+        ਬਦਲ init = 0;
+        ਜੇ kind == 9 { init = 1; }
+        emit_op(1, dst, 0, 0, init, 0);
+        ਰੱਖ end = fresh_label();
+        ਜੇ end < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ left = lower(fe_node_a[node]);
+        ਜੇ left < 0 { ਵਾਪਸ -1; }
+        ਬਦਲ decide = 0;
+        ਜੇ kind == 9 { decide = 1; }
+        emit_op(9, 0, left, fe_zero[0], decide, end);
+        ਰੱਖ right = lower(fe_node_b[node]);
+        ਜੇ right < 0 { ਵਾਪਸ -1; }
+        emit_op(4, dst, right, fe_zero[0], 1, 0);
+        emit_op(7, 0, 0, 0, 0, end);
+        ਵਾਪਸ dst;
+    }
+    ਵਾਪਸ fail(-10);
+}
+ਕੰਮ expr_lower() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ node = parse_expr();
+    ਜੇ node < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ lower(node);
+}
+
+// ---------------------------------------------------- statements
+// Returns statement kind: 1 if, 2 while, 3 return, 4 decl,
+// 5 assign, 6 index_assign, 7 expr_stmt; -1 on error.
+ਕੰਮ stmt() -> ਪੂਰਨ੩੨ {
+    ਜੇ fe_err[0] != 0 { ਵਾਪਸ -1; }
+    ਜੇ peek_is("ਜੇ") {
+        fe_pos[0] = fe_pos[0] + 1;
+        ਰੱਖ cond = expr_lower();
+        ਜੇ cond < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ else_label = fresh_label();
+        ਰੱਖ end_label = fresh_label();
+        ਜੇ else_label < 0 || end_label < 0 { ਵਾਪਸ -1; }
+        emit_op(9, 0, cond, fe_zero[0], 0, else_label);
+        ਜੇ block() < 0 { ਵਾਪਸ -1; }
+        emit_op(8, 0, 0, 0, 0, end_label);
+        emit_op(7, 0, 0, 0, 0, else_label);
+        ਜੇ peek_is("ਨਹੀਂਤਾਂ") {
+            fe_pos[0] = fe_pos[0] + 1;
+            ਜੇ block() < 0 { ਵਾਪਸ -1; }
+        }
+        emit_op(7, 0, 0, 0, 0, end_label);
+        ਵਾਪਸ 1;
+    }
+    ਜੇ peek_is("ਜਦਤੱਕ") {
+        fe_pos[0] = fe_pos[0] + 1;
+        ਰੱਖ top = fresh_label();
+        ਰੱਖ end = fresh_label();
+        ਜੇ top < 0 || end < 0 { ਵਾਪਸ -1; }
+        emit_op(7, 0, 0, 0, 0, top);
+        ਰੱਖ cond = expr_lower();
+        ਜੇ cond < 0 { ਵਾਪਸ -1; }
+        emit_op(9, 0, cond, fe_zero[0], 0, end);
+        ਜੇ block() < 0 { ਵਾਪਸ -1; }
+        emit_op(8, 0, 0, 0, 0, top);
+        emit_op(7, 0, 0, 0, 0, end);
+        ਵਾਪਸ 2;
+    }
+    ਜੇ peek_is("ਵਾਪਸ") {
+        fe_pos[0] = fe_pos[0] + 1;
+        ਰੱਖ value = expr_lower();
+        ਜੇ value < 0 { ਵਾਪਸ -1; }
+        ਜੇ !expect(";") { ਵਾਪਸ -1; }
+        emit_op(10, 0, value, 0, 0, 0);
+        ਵਾਪਸ 3;
+    }
+    ਜੇ peek_is("ਰੱਖ") || peek_is("ਬਦਲ") {
+        fe_pos[0] = fe_pos[0] + 1;
+        ਜੇ !is_ident(fe_pos[0]) { ਵਾਪਸ fail(-10); }
+        ਰੱਖ nm_off = fe_tok_off[fe_pos[0]];
+        ਰੱਖ name_len = fe_tok_len[fe_pos[0]];
+        fe_pos[0] = fe_pos[0] + 1;
+        ਜੇ local_find(nm_off, name_len) >= 0 {
+            ਵਾਪਸ fail(-17);
+        }
+        ਜੇ !expect("=") { ਵਾਪਸ -1; }
+        ਰੱਖ value = expr_lower();
+        ਜੇ value < 0 { ਵਾਪਸ -1; }
+        ਜੇ !expect(";") { ਵਾਪਸ -1; }
+        ਰੱਖ slot = new_slot();
+        ਜੇ slot < 0 { ਵਾਪਸ -1; }
+        ਜੇ !local_add(nm_off, name_len, slot) {
+            ਵਾਪਸ -1;
+        }
+        emit_op(5, slot, value, 0, 0, 0);
+        ਵਾਪਸ 4;
+    }
+    // assignment / index-assign / expression statement
+    ਰੱਖ save = fe_pos[0];
+    ਜੇ is_ident(fe_pos[0]) {
+        ਰੱਖ nm_off = fe_tok_off[fe_pos[0]];
+        ਰੱਖ name_len = fe_tok_len[fe_pos[0]];
+        fe_pos[0] = fe_pos[0] + 1;
+        ਜੇ peek_is("=") {
+            ਰੱਖ slot = local_find(nm_off, name_len);
+            ਜੇ slot < 0 { ਵਾਪਸ fail(-13); }
+            fe_pos[0] = fe_pos[0] + 1;
+            ਰੱਖ value = expr_lower();
+            ਜੇ value < 0 { ਵਾਪਸ -1; }
+            ਜੇ !expect(";") { ਵਾਪਸ -1; }
+            emit_op(5, slot, value, 0, 0, 0);
+            ਵਾਪਸ 5;
+        }
+        ਜੇ peek_is("[") {
+            fe_pos[0] = fe_pos[0] + 1;
+            ਰੱਖ index_node = parse_expr();
+            ਜੇ index_node < 0 { ਵਾਪਸ -1; }
+            ਜੇ !expect("]") { ਵਾਪਸ -1; }
+            ਜੇ peek_is("=") {
+                ਰੱਖ g = find_global(cur_mod_off(),
+                    cur_mod_len(), nm_off, name_len);
+                ਜੇ g < 0 { ਵਾਪਸ fail(-14); }
+                fe_pos[0] = fe_pos[0] + 1;
+                ਰੱਖ value_node = parse_expr();
+                ਜੇ value_node < 0 { ਵਾਪਸ -1; }
+                ਜੇ !expect(";") { ਵਾਪਸ -1; }
+                // Python lowers index then value.
+                ਰੱਖ index = lower(index_node);
+                ਜੇ index < 0 { ਵਾਪਸ -1; }
+                ਰੱਖ value = lower(value_node);
+                ਜੇ value < 0 { ਵਾਪਸ -1; }
+                emit_op(13, 0, index, value, 0, g);
+                ਵਾਪਸ 6;
+            }
+            fe_pos[0] = save;
+        } ਨਹੀਂਤਾਂ {
+            fe_pos[0] = save;
+        }
+    }
+    ਰੱਖ value = expr_lower();
+    ਜੇ value < 0 { ਵਾਪਸ -1; }
+    ਜੇ !expect(";") { ਵਾਪਸ -1; }
+    ਵਾਪਸ 7;
+}
+// Parse "{" stmt* "}"; returns last statement kind (0 empty)
+// or -1. Python requires the function body to end in ਵਾਪਸ.
+ਕੰਮ block() -> ਪੂਰਨ੩੨ {
+    ਜੇ !expect("{") { ਵਾਪਸ -1; }
+    ਬਦਲ last = 0;
+    ਜਦਤੱਕ !peek_is("}") {
+        ਜੇ fe_pos[0] >= fe_end[0] { ਵਾਪਸ fail(-10); }
+        last = stmt();
+        ਜੇ last < 0 { ਵਾਪਸ -1; }
+    }
+    fe_pos[0] = fe_pos[0] + 1;
+    ਵਾਪਸ last;
+}
+ਕੰਮ lower_fn(f: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    fe_cur_fn[0] = f;
+    fe_pos[0] = fe_fn_body[f];
+    fe_end[0] = fe_fn_body_end[f] + 1;
+    fe_slot_count[0] = 0;
+    fe_label_count[0] = 0;
+    fe_local_count[0] = 0;
+    fe_fn_op_start[f] = fe_op_count[0];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < fe_fn_params[f] {
+        ਰੱਖ slot = new_slot();
+        ਜੇ slot < 0 { ਵਾਪਸ -1; }
+        ਜੇ !local_add(fe_fn_param_off[f * 8 + i],
+                fe_fn_param_len[f * 8 + i], slot) {
+            ਵਾਪਸ -1;
+        }
+        emit_op(2, slot, 0, 0, i, 0);
+        i = i + 1;
+    }
+    ਰੱਖ zero = new_slot();
+    ਜੇ zero < 0 { ਵਾਪਸ -1; }
+    fe_zero[0] = zero;
+    emit_op(1, zero, 0, 0, 0, 0);
+    ਰੱਖ last = block();
+    ਜੇ last < 0 { ਵਾਪਸ -1; }
+    ਜੇ last != 3 { ਵਾਪਸ fail(-18); }
+    ਜੇ fe_pos[0] != fe_end[0] { ਵਾਪਸ fail(-10); }
+    fe_fn_slots[f] = fe_slot_count[0];
+    fe_fn_op_end[f] = fe_op_count[0];
+    ਵਾਪਸ 0;
+}
+
+// ------------------------------------------------------- codegen
+ਕੰਮ word_pattern(word: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ word >= 2147483648 {
+        ਵਾਪਸ ਜਾਂਚਬਦਲੀ(word - 2147483648) - 2147483647 - 1;
+    }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(word);
+}
+ਕੰਮ pattern_word(pattern: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ pattern == -2147483647 - 1 { ਵਾਪਸ 2147483648; }
+    ਜੇ pattern < 0 {
+        ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(pattern + 2147483647);
+        ਵਾਪਸ hi + 2147483649;
+    }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(pattern);
+}
+ਕੰਮ emit_word(word: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ word == 0 || word > 4294967295 { ਵਾਪਸ fail(-20); }
+    ਜੇ fe_code_count[0] >= 16384 { ਵਾਪਸ fail(-11); }
+    ਰੱਖ at = fe_code_count[0];
+    fe_code[at] = word_pattern(word);
+    fe_code_count[0] = at + 1;
+    ਵਾਪਸ at;
+}
+ਕੰਮ emit_fix(kind: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ at = emit_word(3573751839);
+    ਜੇ at < 0 { ਵਾਪਸ -1; }
+    ਜੇ fe_fix_count[0] >= 8192 { ਵਾਪਸ fail(-11); }
+    ਰੱਖ i = fe_fix_count[0];
+    fe_fix_pos[i] = at;
+    fe_fix_kind[i] = kind;
+    fe_fix_target[i] = target;
+    fe_fix_count[0] = i + 1;
+    ਵਾਪਸ at;
+}
+ਕੰਮ load_slot(reg: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ emit_word(ਆਰਮ੬੪::enc_load_store(0, reg, 29,
+        16 + slot * 8));
+}
+ਕੰਮ store_slot(reg: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ emit_word(ਆਰਮ੬੪::enc_load_store(1, reg, 29,
+        16 + slot * 8));
+}
+// Shortest movz/movn + movk sequence (Python load_const).
+ਕੰਮ emit_const(reg: ਪੂਰਨ੩੨, pattern: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ value = pattern_word(pattern);
+    ਬਦਲ nz = 0;
+    ਬਦਲ inz = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਰੱਖ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i * 16);
+        ਜੇ ((value >> shift) & 65535) != 0 { nz = nz + 1; }
+        ਜੇ (((~value) >> shift) & 65535) != 0 {
+            inz = inz + 1;
+        }
+        i = i + 1;
+    }
+    ਜੇ inz == 0 {
+        ਵਾਪਸ emit_word(ਆਰਮ੬੪::enc_mov_wide(reg, 0, 0, 2));
+    }
+    ਜੇ nz == 0 {
+        ਵਾਪਸ emit_word(ਆਰਮ੬੪::enc_mov_wide(reg, 0, 0, 0));
+    }
+    ਬਦਲ use_inv = 0;
+    ਜੇ inz < nz { use_inv = 1; }
+    ਬਦਲ src = value;
+    ਜੇ use_inv == 1 { src = ~value; }
+    ਬਦਲ emitted = 0;
+    i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਰੱਖ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i * 16);
+        ਰੱਖ chunk: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ((src >> shift) & 65535);
+        ਜੇ chunk != 0 {
+            ਬਦਲ kind = 1;
+            ਜੇ emitted == 0 && use_inv == 1 { kind = 2; }
+            ਜੇ emitted == 0 && use_inv == 0 { kind = 0; }
+            ਜੇ emit_word(ਆਰਮ੬੪::enc_mov_wide(reg, chunk,
+                    i * 16, kind)) < 0 {
+                ਵਾਪਸ -1;
+            }
+            emitted = emitted + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ emitted;
+}
+ਕੰਮ codegen_fn(f: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slots = fe_fn_slots[f];
+    ਰੱਖ frame = (16 + 8 * slots + 15) / 16 * 16;
+    ਰੱਖ small = frame <= 512;
+    fe_fn_offset[f] = fe_code_count[0] * 4;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 512 {
+        fe_label_word[i] = -1;
+        i = i + 1;
+    }
+    // prologue
+    ਜੇ small {
+        ਜੇ emit_word(ਆਰਮ੬੪::enc_pair(0, 29, 30, 31,
+                -frame)) < 0 { ਵਾਪਸ -1; }
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ emit_word(ਆਰਮ੬੪::enc_add_imm(31, 31, frame,
+                1)) < 0 { ਵਾਪਸ -1; }
+        ਜੇ emit_word(ਆਰਮ੬੪::enc_pair(2, 29, 30, 31,
+                0)) < 0 { ਵਾਪਸ -1; }
+    }
+    ਜੇ emit_word(ਆਰਮ੬੪::enc_add_imm(29, 31, 0, 0)) < 0 {
+        ਵਾਪਸ -1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < fe_fn_params[f] {
+        ਜੇ emit_word(ਆਰਮ੬੪::enc_sxtw(9, i)) < 0 {
+            ਵਾਪਸ -1;
+        }
+        // param slot is i: params allocate first, in order
+        ਜੇ store_slot(9, i) < 0 { ਵਾਪਸ -1; }
+        i = i + 1;
+    }
+    // Branch fixups inside this function are patched at the
+    // end from this list (pos, cond-or-kind, label).
+    ਬਦਲ op = fe_fn_op_start[f];
+    ਜਦਤੱਕ op < fe_fn_op_end[f] {
+        ਰੱਖ kind = fe_op_kind[op];
+        ਰੱਖ dst = fe_op_dst[op];
+        ਜੇ kind == 1 {
+            ਜੇ emit_const(9, fe_op_imm[op]) < 0 {
+                ਵਾਪਸ -1;
+            }
+            ਜੇ store_slot(9, dst) < 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 2 {
+            // already stored by the prologue
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 5 {
+            ਜੇ load_slot(9, fe_op_a[op]) < 0 { ਵਾਪਸ -1; }
+            ਜੇ store_slot(9, dst) < 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 3 {
+            ਜੇ load_slot(9, fe_op_a[op]) < 0 { ਵਾਪਸ -1; }
+            ਜੇ load_slot(10, fe_op_b[op]) < 0 { ਵਾਪਸ -1; }
+            ਰੱਖ binop = fe_op_imm[op];
+            ਜੇ binop == 0 || binop == 1 || binop == 2 {
+                ਬਦਲ enc_op = 0;
+                ਜੇ binop == 1 { enc_op = 1; }
+                ਜੇ binop == 2 { enc_op = 6; }
+                ਜੇ emit_word(ਆਰਮ੬੪::enc_reg3(enc_op, 9, 9,
+                        10)) < 0 { ਵਾਪਸ -1; }
+            } ਨਹੀਂਤਾਂ {
+                // checked division: cmp x10, xzr; b.ne +8;
+                // brk #1
+                ਜੇ emit_word(ਆਰਮ੬੪::enc_reg3(2, 31, 10,
+                        31)) < 0 { ਵਾਪਸ -1; }
+                ਜੇ emit_word(ਆਰਮ੬੪::enc_b_cond(1, 8)) < 0 {
+                    ਵਾਪਸ -1;
+                }
+                ਜੇ emit_word(ਆਰਮ੬੪::enc_brk(1)) < 0 {
+                    ਵਾਪਸ -1;
+                }
+                ਜੇ binop == 3 {
+                    ਜੇ emit_word(ਆਰਮ੬੪::enc_reg3(7, 9, 9,
+                            10)) < 0 { ਵਾਪਸ -1; }
+                } ਨਹੀਂਤਾਂ {
+                    ਜੇ emit_word(ਆਰਮ੬੪::enc_reg3(7, 11, 9,
+                            10)) < 0 { ਵਾਪਸ -1; }
+                    ਜੇ emit_word(ਆਰਮ੬੪::enc_msub(9, 11, 10,
+                            9)) < 0 { ਵਾਪਸ -1; }
+                }
+            }
+            ਜੇ store_slot(9, dst) < 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 4 {
+            ਜੇ load_slot(9, fe_op_a[op]) < 0 { ਵਾਪਸ -1; }
+            ਜੇ load_slot(10, fe_op_b[op]) < 0 { ਵਾਪਸ -1; }
+            ਜੇ emit_word(ਆਰਮ੬੪::enc_reg3(2, 31, 9, 10)) < 0 {
+                ਵਾਪਸ -1;
+            }
+            ਜੇ emit_word(ਆਰਮ੬੪::enc_cset(9,
+                    fe_op_imm[op])) < 0 { ਵਾਪਸ -1; }
+            ਜੇ store_slot(9, dst) < 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 6 {
+            ਬਦਲ a = 0;
+            ਜਦਤੱਕ a < fe_op_arg_count[op] {
+                ਜੇ load_slot(a, fe_arg_slots[
+                        fe_op_arg_start[op] + a]) < 0 {
+                    ਵਾਪਸ -1;
+                }
+                a = a + 1;
+            }
+            ਜੇ emit_fix(1, fe_op_target[op]) < 0 {
+                ਵਾਪਸ -1;
+            }
+            ਜੇ store_slot(0, dst) < 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 11 {
+            ਜੇ load_slot(9, fe_op_a[op]) < 0 { ਵਾਪਸ -1; }
+            ਜੇ emit_word(ਆਰਮ੬੪::enc_sxtw(9, 9)) < 0 {
+                ਵਾਪਸ -1;
+            }
+            ਜੇ store_slot(9, dst) < 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 12 {
+            ਜੇ load_slot(10, fe_op_a[op]) < 0 { ਵਾਪਸ -1; }
+            ਜੇ emit_fix(4, fe_op_target[op]) < 0 {
+                ਵਾਪਸ -1;
+            }
+            ਜੇ emit_fix(5, fe_op_target[op]) < 0 {
+                ਵਾਪਸ -1;
+            }
+            ਜੇ emit_word(ਆਰਮ੬੪::enc_load_store_reg(2, 9, 11,
+                    10, 2)) < 0 { ਵਾਪਸ -1; }
+            ਜੇ emit_word(ਆਰਮ੬੪::enc_sxtw(9, 9)) < 0 {
+                ਵਾਪਸ -1;
+            }
+            ਜੇ store_slot(9, dst) < 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 13 {
+            ਜੇ load_slot(9, fe_op_b[op]) < 0 { ਵਾਪਸ -1; }
+            ਜੇ load_slot(10, fe_op_a[op]) < 0 { ਵਾਪਸ -1; }
+            ਜੇ emit_fix(4, fe_op_target[op]) < 0 {
+                ਵਾਪਸ -1;
+            }
+            ਜੇ emit_fix(5, fe_op_target[op]) < 0 {
+                ਵਾਪਸ -1;
+            }
+            ਜੇ emit_word(ਆਰਮ੬੪::enc_load_store_reg(3, 9, 11,
+                    10, 2)) < 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 7 {
+            ਰੱਖ label = fe_op_target[op];
+            ਜੇ label < 0 || label >= 512
+                || fe_label_word[label] >= 0 {
+                ਵਾਪਸ fail(-21);
+            }
+            fe_label_word[label] = fe_code_count[0];
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 8 || kind == 9 {
+            ਜੇ kind == 9 {
+                ਜੇ load_slot(9, fe_op_a[op]) < 0 {
+                    ਵਾਪਸ -1;
+                }
+                ਜੇ load_slot(10, fe_op_b[op]) < 0 {
+                    ਵਾਪਸ -1;
+                }
+                ਜੇ emit_word(ਆਰਮ੬੪::enc_reg3(2, 31, 9,
+                        10)) < 0 { ਵਾਪਸ -1; }
+            }
+            // record as deferred fixup kind 2 (b) / 3 (b.cond)
+            // with label in target and cond packed in pos sign
+            // via a second fixup entry is avoided: cond is
+            // stored by reusing fe_fix_target high bits.
+            ਰੱਖ at = emit_word(3573751839);
+            ਜੇ at < 0 { ਵਾਪਸ -1; }
+            ਜੇ fe_fix_count[0] >= 8192 {
+                ਵਾਪਸ fail(-11);
+            }
+            ਰੱਖ fx = fe_fix_count[0];
+            fe_fix_pos[fx] = at;
+            ਜੇ kind == 8 {
+                fe_fix_kind[fx] = 2;
+                fe_fix_target[fx] = fe_op_target[op];
+            } ਨਹੀਂਤਾਂ {
+                fe_fix_kind[fx] = 3;
+                fe_fix_target[fx] = fe_op_target[op] * 16
+                    + fe_op_imm[op];
+            }
+            fe_fix_count[0] = fx + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 10 {
+            ਜੇ load_slot(0, fe_op_a[op]) < 0 { ਵਾਪਸ -1; }
+            ਜੇ small {
+                ਜੇ emit_word(ਆਰਮ੬੪::enc_pair(1, 29, 30, 31,
+                        frame)) < 0 { ਵਾਪਸ -1; }
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ emit_word(ਆਰਮ੬੪::enc_pair(3, 29, 30, 31,
+                        0)) < 0 { ਵਾਪਸ -1; }
+                ਜੇ emit_word(ਆਰਮ੬੪::enc_add_imm(31, 31,
+                        frame, 0)) < 0 { ਵਾਪਸ -1; }
+            }
+            ਜੇ emit_word(ਆਰਮ੬੪::enc_ret()) < 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ {
+            ਵਾਪਸ fail(-20);
+        }
+        op = op + 1;
+    }
+    ਜੇ fe_code_count[0] == 0
+        || pattern_word(fe_code[fe_code_count[0] - 1])
+            != ਆਰਮ੬੪::enc_ret() {
+        ਵਾਪਸ fail(-22);
+    }
+    // Patch this function's label branches now that every
+    // label position is known. Deferred fixups of kind 2/3
+    // belonging to earlier functions were already patched
+    // and marked kind 0.
+    ਬਦਲ fx = 0;
+    ਜਦਤੱਕ fx < fe_fix_count[0] {
+        ਜੇ fe_fix_kind[fx] == 2 || fe_fix_kind[fx] == 3 {
+            ਬਦਲ label = fe_fix_target[fx];
+            ਬਦਲ cond = 0;
+            ਜੇ fe_fix_kind[fx] == 3 {
+                cond = label % 16;
+                label = label / 16;
+            }
+            ਜੇ label < 0 || label >= 512
+                || fe_label_word[label] < 0 {
+                ਵਾਪਸ fail(-21);
+            }
+            ਰੱਖ offset = (fe_label_word[label]
+                - fe_fix_pos[fx]) * 4;
+            ਬਦਲ word: ਕੁਦਰਤੀ੬੪ = 0;
+            ਜੇ fe_fix_kind[fx] == 2 {
+                word = ਆਰਮ੬੪::enc_branch(0, offset);
+            } ਨਹੀਂਤਾਂ {
+                word = ਆਰਮ੬੪::enc_b_cond(cond, offset);
+            }
+            ਜੇ word == 0 { ਵਾਪਸ fail(-20); }
+            fe_code[fe_fix_pos[fx]] = word_pattern(word);
+            fe_fix_kind[fx] = 0;
+        }
+        fx = fx + 1;
+    }
+    ਵਾਪਸ 0;
+}
+
+// -------------------------------------------------------- compile
+// Compile every added source. text_vaddr/page_size/
+// data_prefix as in Python compile_program_ex. Returns 0 or
+// a negative error code; on success code words, exports,
+// bss_size and data_vaddr are readable via the accessors.
+ਜਨਤਕ ਕੰਮ ਸੰਕਲਨ(text_vaddr: ਪੂਰਨ੩੨, page_size: ਪੂਰਨ੩੨,
+        data_prefix: ਪੂਰਨ੩੨, require_mapped: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    fe_err[0] = 0;
+    fe_op_count[0] = 0;
+    fe_arg_count[0] = 0;
+    fe_node_count[0] = 0;
+    fe_node_arg_total[0] = 0;
+    fe_code_count[0] = 0;
+    fe_fix_count[0] = 0;
+    ਜੇ page_size < 4096 || page_size & (page_size - 1) != 0 {
+        ਵਾਪਸ -30;
+    }
+    ਜੇ data_prefix < 0 || data_prefix % 8 != 0 {
+        ਵਾਪਸ -31;
+    }
+    ਜੇ fe_fn_count[0] == 0 { ਵਾਪਸ -32; }
+    // duplicate globals / functions (qualified)
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < fe_gl_count[0] {
+        ਬਦਲ j = i + 1;
+        ਜਦਤੱਕ j < fe_gl_count[0] {
+            ਜੇ pool_eq(fe_file_mod_off[fe_gl_file[i]],
+                    fe_file_mod_len[fe_gl_file[i]],
+                    fe_file_mod_off[fe_gl_file[j]],
+                    fe_file_mod_len[fe_gl_file[j]])
+                && pool_eq(fe_gl_name_off[i], fe_gl_name_len[i],
+                    fe_gl_name_off[j], fe_gl_name_len[j]) {
+                ਵਾਪਸ -33;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < fe_fn_count[0] {
+        ਬਦਲ j = i + 1;
+        ਜਦਤੱਕ j < fe_fn_count[0] {
+            ਜੇ pool_eq(fe_file_mod_off[fe_fn_file[i]],
+                    fe_file_mod_len[fe_fn_file[i]],
+                    fe_file_mod_off[fe_fn_file[j]],
+                    fe_file_mod_len[fe_fn_file[j]])
+                && pool_eq(fe_fn_name_off[i], fe_fn_name_len[i],
+                    fe_fn_name_off[j], fe_fn_name_len[j]) {
+                ਵਾਪਸ -34;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    // export mapping: qualified key first, then bare name
+    i = 0;
+    ਜਦਤੱਕ i < fe_fn_count[0] {
+        fe_fn_export[i] = -1;
+        ਜੇ fe_fn_public[i] == 1 {
+            ਬਦਲ found = -1;
+            ਬਦਲ e = 0;
+            ਜਦਤੱਕ e < fe_ex_count[0] && found < 0 {
+                ਜੇ qual_eq(fe_file_mod_off[fe_fn_file[i]],
+                        fe_file_mod_len[fe_fn_file[i]],
+                        fe_fn_name_off[i], fe_fn_name_len[i],
+                        fe_ex_qual_off[e], fe_ex_qual_len[e]) {
+                    found = e;
+                }
+                e = e + 1;
+            }
+            e = 0;
+            ਜਦਤੱਕ e < fe_ex_count[0] && found < 0 {
+                ਜੇ pool_eq(fe_fn_name_off[i],
+                        fe_fn_name_len[i],
+                        fe_ex_qual_off[e], fe_ex_qual_len[e]) {
+                    found = e;
+                }
+                e = e + 1;
+            }
+            ਜੇ found < 0 {
+                ਜੇ require_mapped != 0 { ਵਾਪਸ -35; }
+            } ਨਹੀਂਤਾਂ {
+                // duplicate export symbol?
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < i {
+                    ਜੇ fe_fn_export[j] >= 0
+                        && pool_eq(
+                            fe_ex_sym_off[fe_fn_export[j]],
+                            fe_ex_sym_len[fe_fn_export[j]],
+                            fe_ex_sym_off[found],
+                            fe_ex_sym_len[found]) {
+                        ਵਾਪਸ -36;
+                    }
+                    j = j + 1;
+                }
+                fe_fn_export[i] = found;
+            }
+        }
+        i = i + 1;
+    }
+    // global layout
+    ਬਦਲ cursor = data_prefix;
+    i = 0;
+    ਜਦਤੱਕ i < fe_gl_count[0] {
+        fe_gl_offset[i] = cursor;
+        cursor = cursor + 4 * fe_gl_elems[i];
+        i = i + 1;
+    }
+    fe_res_bss[0] = cursor - data_prefix;
+    fe_res_text_vaddr[0] = text_vaddr;
+    // lower, then codegen, in source order
+    i = 0;
+    ਜਦਤੱਕ i < fe_fn_count[0] {
+        ਜੇ lower_fn(i) < 0 { ਵਾਪਸ fe_err[0]; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < fe_fn_count[0] {
+        ਜੇ codegen_fn(i) < 0 { ਵਾਪਸ fe_err[0]; }
+        i = i + 1;
+    }
+    ਰੱਖ code_len = fe_code_count[0] * 4;
+    ਬਦਲ data_vaddr = -1;
+    ਜੇ fe_gl_count[0] > 0 || data_prefix > 0 {
+        data_vaddr = (text_vaddr + code_len + page_size - 1)
+            / page_size * page_size;
+    }
+    fe_res_data_vaddr[0] = data_vaddr;
+    // resolve bl / adrp / gaddr_add fixups
+    ਬਦਲ fx = 0;
+    ਜਦਤੱਕ fx < fe_fix_count[0] {
+        ਰੱਖ kind = fe_fix_kind[fx];
+        ਜੇ kind == 1 {
+            ਰੱਖ here = fe_fix_pos[fx] * 4;
+            ਰੱਖ word = ਆਰਮ੬੪::enc_branch(1,
+                fe_fn_offset[fe_fix_target[fx]] - here);
+            ਜੇ word == 0 { ਵਾਪਸ -20; }
+            fe_code[fe_fix_pos[fx]] = word_pattern(word);
+        } ਨਹੀਂਤਾਂ ਜੇ kind == 4 || kind == 5 {
+            ਜੇ data_vaddr < 0 { ਵਾਪਸ -37; }
+            ਰੱਖ gaddr = data_vaddr
+                + fe_gl_offset[fe_fix_target[fx]];
+            ਬਦਲ word: ਕੁਦਰਤੀ੬੪ = 0;
+            ਜੇ kind == 4 {
+                ਰੱਖ pc = text_vaddr + fe_fix_pos[fx] * 4;
+                word = ਆਰਮ੬੪::enc_adrp(11,
+                    (gaddr / 4096 - pc / 4096) * 4096);
+            } ਨਹੀਂਤਾਂ {
+                word = ਆਰਮ੬੪::enc_add_imm(11, 11,
+                    gaddr % 4096, 0);
+            }
+            ਜੇ word == 0 { ਵਾਪਸ -20; }
+            fe_code[fe_fix_pos[fx]] = word_pattern(word);
+        }
+        fx = fx + 1;
+    }
+    ਵਾਪਸ 0;
+}
+
+// ------------------------------------------------------ accessors
+ਜਨਤਕ ਕੰਮ ਕੋਡਸ਼ਬਦਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ fe_code_count[0]; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਸ਼ਬਦ(at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ at < 0 || at >= fe_code_count[0] { ਵਾਪਸ 0; }
+    ਵਾਪਸ pattern_word(fe_code[at]);
+}
+ਜਨਤਕ ਕੰਮ ਬੀਐਸਐਸ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ fe_res_bss[0]; }
+ਜਨਤਕ ਕੰਮ ਡਾਟਾਪਤਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ fe_res_data_vaddr[0]; }
+ਜਨਤਕ ਕੰਮ ਗਲਤੀਲਾਈਨ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ fe_err_line[0]; }
+ਜਨਤਕ ਕੰਮ ਕੰਮਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ fe_fn_count[0]; }
+// Byte offset of the function exported as symbol, or -1.
+ਜਨਤਕ ਕੰਮ ਨਿਰਯਾਤਔਫਸੈੱਟ(symbol: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < fe_fn_count[0] {
+        ਜੇ fe_fn_export[i] >= 0
+            && pool_eq_text(fe_ex_sym_off[fe_fn_export[i]],
+                fe_ex_sym_len[fe_fn_export[i]], symbol) {
+            ਵਾਪਸ fe_fn_offset[i];
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Byte offset of a function by qualified "module::name".
+ਜਨਤਕ ਕੰਮ ਕੰਮਔਫਸੈੱਟ(qualified: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < fe_fn_count[0] {
+        ਰੱਖ off = pool_put_text(qualified);
+        ਜੇ off < 0 { ਵਾਪਸ -1; }
+        ਜੇ qual_eq(fe_file_mod_off[fe_fn_file[i]],
+                fe_file_mod_len[fe_fn_file[i]],
+                fe_fn_name_off[i], fe_fn_name_len[i],
+                off, ਲੰਬਾਈ(qualified)) {
+            ਵਾਪਸ fe_fn_offset[i];
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}

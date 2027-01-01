@@ -745,7 +745,7 @@
         ਜੇ rodata_alignment[0] == 0 { rodata_alignment[0] = 1; }
         segment_base[1] = 8388608;
         segment_base[2] = align_up(segment_base[1] + output_size[0], rodata_alignment[0]);
-        segment_base[3] = 8396800;
+        segment_base[3] = 8413184;
         ਜੇ segment_base[2] + rodata_size[0] > segment_base[3] { ਵਾਪਸ ਝੂਠ; }
     } ਨਹੀਂਤਾਂ ਜੇ kernel_image[0] {
         ਜੇ !kernel_layout() { ਵਾਪਸ ਝੂਠ; }
@@ -778,7 +778,7 @@
         ਰੱਖ addend: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(relocation_addend[i]);
         ਰੱਖ kind = relocation_kind[i];
         ਬਦਲ displacement = destination + addend;
-        ਜੇ guest_image[0] && kind != 0 && (displacement < 8388608 || displacement > 8400896) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ guest_image[0] && kind != 0 && (displacement < 8388608 || displacement > 8427264) { ਵਾਪਸ ਝੂਠ; }
         ਬਦਲ width = 4;
         ਜੇ kind == 0 { displacement = displacement - source; }
         ਜੇ kind == 1 { width = 8; }
@@ -924,7 +924,7 @@
     ਰੱਖ ro_offset = segment_base[2] - 8388608;
     ਬਦਲ size = output_size[0];
     ਜੇ rodata_size[0] != 0 { size = ro_offset + rodata_size[0]; }
-    // The kernel supplies one private BSS page per process at 0x802000.
+    // The kernel supplies one private BSS page per process at 0x806000.
     write_executable_header(buffer, 2, 8388608, 1);
     write_segment(buffer, 4096, 8388608, size, size, 5);
     write_image_bytes(buffer, 4096, 4096 + ro_offset);

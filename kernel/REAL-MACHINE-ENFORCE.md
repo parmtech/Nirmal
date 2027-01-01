@@ -1,7 +1,7 @@
 # Real-machine test package: page enforcement + block persistence
 
 Status: **prepared, NOT run on physical hardware.** All evidence so far is
-QEMU with a disposable IDE image (`kernel/smoke.sh --native-boot`, enforce
+QEMU with a disposable IDE image (`nirmal-self kernel-smoke`, enforce
 6/6 boots). Do not claim physical-device proof from this document.
 
 ## Exact hardware needed
@@ -35,7 +35,7 @@ QEMU with a disposable IDE image (`kernel/smoke.sh --native-boot`, enforce
 ## Steps
 
 1. Build on a clean host: pure-kit gate, then
-   `bash kernel/smoke.sh --native-boot <gen2-kit> <out>` and confirm the
+   `<gen2-kit>/nirmal-self kernel-smoke <gen2-kit> <out>` and confirm the
    QEMU enforce 6/6 boots pass first. Use `enforce-native.elf` from `<out>`.
 2. Copy the ELF to the boot medium; boot it via the Multiboot loader with
    the disposable disk as primary IDE master.

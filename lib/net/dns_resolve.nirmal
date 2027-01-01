@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+// DNS A-record resolution over UDP (slice C4): build
+// query with ਡੀਐਨਐਸ, send to a caller-chosen resolver
+// a.b.c.d:port, verify sender + transaction id + QR,
+// extract first A record. No /etc/resolv.conf parsing,
+// no TCP fallback, no AAAA yet. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਡੀਐਨਐਸਹੱਲ;
+ਵਰਤ ਜਾਲ;
+ਵਰਤ ਡੀਐਨਐਸ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹੱਲਹਾਲਤ: [ਪੂਰਨ੩੨; 4];
+
+// Resolve name via resolver ra.rb.rc.rd:rport.
+// Returns 0 and octets via ਹੱਲਬਾਈਟ(0..3), or negative.
+ਜਨਤਕ ਕੰਮ ਹੱਲਕਰੋ(name: ਲਿਖਤ, ra: ਪੂਰਨ੩੨, rb: ਪੂਰਨ੩੨,
+    rc: ਪੂਰਨ੩੨, rd: ਪੂਰਨ੩੨, rport: ਪੂਰਨ੩੨,
+    timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ id = ਬੇਤਰਤੀਬਬਾਈਟ() * 256 + ਬੇਤਰਤੀਬਬਾਈਟ();
+    ਰੱਖ qlen = ਡੀਐਨਐਸ::ਡੀਐਨਐਸਪੁੱਛਗਿੱਛ(id, name, 1);
+    ਜੇ qlen < 0 { ਵਾਪਸ -1; }
+    ਬਾਈਨਰੀਖਾਲੀ();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < qlen {
+        ਜੇ ਬਾਈਨਰੀਬਾਈਟਜੋੜੋ(ਡੀਐਨਐਸ::ਡੀਐਨਐਸਬਾਈਟ(i)) < 0 {
+            ਵਾਪਸ -2;
+        }
+        i = i + 1;
+    }
+    ਰੱਖ fd = ਜਾਲ::ਡਾਟਾਗਰਾਮਬੰਨ੍ਹੋਜਾਲ(0);
+    ਜੇ fd < 0 { ਵਾਪਸ -3; }
+    ਰੱਖ sent = ਜਾਲ::ਡਾਟਾਗਰਾਮਭੇਜੋਜਾਲ(fd, ra, rb, rc,
+        rd, rport, ਬਾਈਨਰੀਪਾਠ(), timeout_ms);
+    ਜੇ sent != qlen {
+        ਜਾਲ::ਬੰਦਜਾਲ(fd);
+        ਵਾਪਸ -4;
+    }
+    ਬਦਲ tries = 0;
+    ਬਦਲ done = 0;
+    ਬਦਲ result = -5;
+    ਜਦਤੱਕ tries < 4 && done == 0 {
+        tries = tries + 1;
+        ਰੱਖ n = ਜਾਲ::ਡਾਟਾਗਰਾਮਲਓਜਾਲ(fd, 512, timeout_ms);
+        ਜੇ n < 0 {
+            done = 1;
+            result = -5;
+        } ਨਹੀਂਤਾਂ ਜੇ ਜਾਲ::ਭੇਜਣਵਾਲਾਜਾਲ(0) != ra
+            || ਜਾਲ::ਭੇਜਣਵਾਲਾਜਾਲ(1) != rb
+            || ਜਾਲ::ਭੇਜਣਵਾਲਾਜਾਲ(2) != rc
+            || ਜਾਲ::ਭੇਜਣਵਾਲਾਜਾਲ(3) != rd
+            || ਜਾਲ::ਭੇਜਣਵਾਲਾਜਾਲ(4) != rport {
+            // Wrong sender: keep waiting within tries.
+            result = -6;
+        } ਨਹੀਂਤਾਂ {
+            ਡੀਐਨਐਸ::ਡੀਐਨਐਸਸਾਫ਼();
+            ਬਦਲ j = 0;
+            ਬਦਲ ok = 1;
+            ਜਦਤੱਕ j < n {
+                ਜੇ !ਡੀਐਨਐਸ::ਡੀਐਨਐਸਪਾਓ(ਜਾਲ::ਬਾਈਟਜਾਲ(j)) {
+                    ok = 0;
+                }
+                j = j + 1;
+            }
+            ਜੇ ok == 0 || ਡੀਐਨਐਸ::ਡੀਐਨਐਸਪਛਾਣ() != id
+                || !ਡੀਐਨਐਸ::ਡੀਐਨਐਸਜਵਾਬਹੈ()
+                || ਡੀਐਨਐਸ::ਡੀਐਨਐਸਕੋਡ() != 0 {
+                result = -7;
+            } ਨਹੀਂਤਾਂ {
+                ਬਦਲ k = 0;
+                ਬਦਲ found = 1;
+                ਜਦਤੱਕ k < 4 {
+                    ਹੱਲਹਾਲਤ[k] = ਡੀਐਨਐਸ::ਡੀਐਨਐਸਪਹਿਲਾ੪(k);
+                    ਜੇ ਹੱਲਹਾਲਤ[k] < 0 { found = 0; }
+                    k = k + 1;
+                }
+                ਜੇ found == 1 {
+                    result = 0;
+                    done = 1;
+                } ਨਹੀਂਤਾਂ {
+                    result = -8;
+                    done = 1;
+                }
+            }
+        }
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(fd);
+    ਵਾਪਸ result;
+}
+ਜਨਤਕ ਕੰਮ ਹੱਲਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i > 3 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਹੱਲਹਾਲਤ[i];
+}

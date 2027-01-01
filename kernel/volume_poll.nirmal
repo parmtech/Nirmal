@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal conversion of the ATA status-poll logic in
+// kernel/volume_poll.h (wait_status): 4 alternate-status
+// reads, then bounded polls of the status port; status 0
+// or 0xff rejects, DF/ERR reject once not busy, accept
+// only when (status & (READY|DRQ)) == (READY|data), budget
+// expiry rejects and never replays the operation.
+// Goldens in kernel/volume_poll_test.nirmal are the exact
+// scripted cases of kernel/volume_poll_test.c (busy count,
+// final status, data, limit, result, poll count).
+// Honest boundary: the scripted reader here is the test's
+// busy-then-final sequence, not port I/O. Real get8/inb,
+// pause and the volume.c caller stay C until a port-I/O
+// surface exists, so kernel/volume_poll.h stays.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਡਿਸਕਉਡੀਕ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੜ੍ਹਤਾਂ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਦਲਪੜ੍ਹਤਾਂ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਸਥਿਤੀ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਪੋਰਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 496; }
+ਜਨਤਕ ਕੰਮ ਬਦਲਪੋਰਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1014; }
+ਜਨਤਕ ਕੰਮ ਵਿਅਸਤ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 128; }
+ਜਨਤਕ ਕੰਮ ਤਿਆਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 64; }
+ਜਨਤਕ ਕੰਮ ਖ਼ਰਾਬੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 32; }
+ਜਨਤਕ ਕੰਮ ਡਾਟਾਤਿਆਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8; }
+ਜਨਤਕ ਕੰਮ ਗਲਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }
+ਜਨਤਕ ਕੰਮ ਪੋਲਹੱਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2000000; }
+ਜਨਤਕ ਕੰਮ ਫਲੱਸ਼ਹੱਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8000000; }
+ਜਨਤਕ ਕੰਮ ਪੜ੍ਹਤਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪੜ੍ਹਤਾਂ[0]; }
+ਜਨਤਕ ਕੰਮ ਬਦਲਪੜ੍ਹਤਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਬਦਲਪੜ੍ਹਤਾਂ[0]; }
+ਜਨਤਕ ਕੰਮ ਸਥਿਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਆਖਰੀਸਥਿਤੀ[0]; }
+
+// One status byte: 0 reject, 1 accept, 2 keep polling.
+// Branch-for-branch the C wait_status loop body.
+ਜਨਤਕ ਕੰਮ ਵਰਗੀਕਰੋ(ਸਥਿਤੀਬਾਈਟ: ਪੂਰਨ੩੨, ਡਾਟਾ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸਥਿਤੀਬਾਈਟ == 0 || ਸਥਿਤੀਬਾਈਟ == 255 { ਵਾਪਸ 0; }
+    ਜੇ (ਸਥਿਤੀਬਾਈਟ & 128) == 0 {
+        ਜੇ (ਸਥਿਤੀਬਾਈਟ & 33) != 0 { ਵਾਪਸ 0; }
+        ਜੇ (ਸਥਿਤੀਬਾਈਟ & 72) == 64 + ਡਾਟਾ { ਵਾਪਸ 1; }
+    }
+    ਵਾਪਸ 2;
+}
+
+// Scripted wait_status: first ਵਿਅਸਤਗਿਣਤੀ polls read
+// BSY|READY, later polls read ਆਖਰੀ. Exactly the C test's
+// get8; result and poll/alt counts match its asserts.
+ਜਨਤਕ ਕੰਮ ਉਡੀਕੋ(ਵਿਅਸਤਗਿਣਤੀ: ਪੂਰਨ੩੨, ਆਖਰੀ: ਪੂਰਨ੩੨,
+                 ਡਾਟਾ: ਪੂਰਨ੩੨, ਹੱਦ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਪੜ੍ਹਤਾਂ[0] = 0;
+    ਬਦਲਪੜ੍ਹਤਾਂ[0] = 4;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਹੱਦ {
+        ਬਦਲ ਸਥਿਤੀਬਾਈਟ = ਆਖਰੀ;
+        ਜੇ i < ਵਿਅਸਤਗਿਣਤੀ { ਸਥਿਤੀਬਾਈਟ = 192; }
+        ਪੜ੍ਹਤਾਂ[0] = ਪੜ੍ਹਤਾਂ[0] + 1;
+        ਆਖਰੀਸਥਿਤੀ[0] = ਸਥਿਤੀਬਾਈਟ;
+        ਰੱਖ ਫੈਸਲਾ = ਵਰਗੀਕਰੋ(ਸਥਿਤੀਬਾਈਟ, ਡਾਟਾ);
+        ਜੇ ਫੈਸਲਾ == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਫੈਸਲਾ == 1 { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}

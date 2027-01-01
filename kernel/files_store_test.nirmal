@@ -4,8 +4,8 @@
 // byte and save-image weighted sum below was computed by
 // compiling the C original on the host and running the same
 // operation sequence. Exit 42 only if exact.
-// Logic parity only: the kernel still links files.c until the
-// Nirmal kernel payload carries this module; old C kept.
+// Full case/model coverage is files_cases_test.nirmal;
+// the C oracle is retired.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਫਾਇਲਭੰਡਾਰ;
 

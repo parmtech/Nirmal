@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: Apache-2.0
+// intent.nirmal self-tests (moved verbatim from its former
+// ਮੁੱਖ when the resolver became module ਇਰਾਦਾ for the editorial
+// audit port). Exit 42 only if every case matches.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਇਰਾਦਾ;
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ fail = 0;
+    // Variants ikko canonical intent.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਖੋਲ੍ਹ report.txt", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("kholo report.txt", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("کھولو report.txt", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("खोलो report.txt", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("dikha report.txt", "report.txt") != 101 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਦਿਖਾਓ report.txt", "report.txt") != 101 { fail = fail + 1; }
+    // Destructive hamesha confirm.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਿਟਾ report.txt", "report.txt") != 1201 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("delete report.txt", "report.txt") != 1201 { fail = fail + 1; }
+    // Negation block: alag, joined, hyphen, orphan.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("na kholo report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("na-khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਕਰੀਂ, ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    // Negation corpus E94: karin/karo/mat/post/shahmukhi/devanagari.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਖੋਲ੍ਹੀਂ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਖੋਲ੍ਹੋ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਤ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਹੀਂ ਖੋਲ੍ਹਣਾ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਖੋਲ੍ਹ ਨਾ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("mat khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("نہ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("मत खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("नहीं खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਹੀਂ ਵਿਖਾਉਣਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਹੀਂ ਮਿਟਾਉਣਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("nahi dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("نہیں مٹانا report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਵਿਖਾਈਂ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਮਿਟਾਈਂ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    // E126 hargiz/naa/honorific-roman: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹਰਗਿਜ਼ ਨਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("hargiz na khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("हरगिज़ मत खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ہرگز نہ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("naa khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("na kholiyo report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("na vikhaiyo report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("na mitaiyo report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    // E131 naanh/manha prohibition: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾਂਹ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਨ੍ਹਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("naah khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("manha khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ناہ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("منع کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("नाह खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("मना खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾਂਹ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("manha mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾਂਹ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("naah dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E134 varjia/pabandi prohibition: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਵਰਜਿਆ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਪਾਬੰਦੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("varjia khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("pabandi khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ورجیا کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("پابندی کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("वर्जित खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("पाबंदी खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਵਰਜਿਆ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("pabandi mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਪਾਬੰਦੀ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("varjia dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E135 manahi/nikhedhi prohibition: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਨਾਹੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਿਖੇਧੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("manahi khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("nikhedhi khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("مناہی کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("نکھیدی کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("मनाही खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("निषेध खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਨਾਹੀ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("nikhedhi mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਿਖੇਧੀ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("manahi dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E136 inkaar/asvikaar refusal: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਇਨਕਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਅਸਵੀਕਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("inkaar khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("asvikaar khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("انکار کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("اسویکار کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("इनकार खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("अस्वीकार खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਇਨਕਾਰ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("asvikaar mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਅਸਵੀਕਾਰ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("inkaar dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E137 radd/nakaar refusal: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਰੱਦ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾਕਾਰ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("radd khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("nakaar dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E138 rok/thahir stop: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਰੋਕ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਠਹਿਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("rok khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("thahir khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("روک کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ٹھہر کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("रोक खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ठहर खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਰੋਕ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("thahir mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਠਹਿਰ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("rok dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E139 ruk/band stop: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਰੁਕ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬੰਦ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ruk khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("band khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("رک کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("بند کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("रुक खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("बंद खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਰੁਕ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("band mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬੰਦ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ruk dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E141 hatt/hatto stop: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹਟੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹਟ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("hatto khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("hatt khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ہٹو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ہٹ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("हटो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("हट खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹਟੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("hatt mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹਟ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("hatto dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E142 rehndo/chhaddo leave-it: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਰਹਿਣਦੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਛੱਡੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("rehndo khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("chhaddo khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("رہندو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("چھڈو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("रहनेदो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("छोड़ो खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਰਹਿਣਦੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("chhaddo mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਛੱਡੋ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("rehndo dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E143 baskaro/baskar enough-stop: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬਸਕਰੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬਸਕਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("baskaro khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("baskar khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("بسکرو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("بسکر کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("बसकरो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("बसकर खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬਸਕਰੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("baskar mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬਸਕਰ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("baskaro dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E144 bandkaro/bandkar stop-do: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬੰਦਕਰੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬੰਦਕਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("bandkaro khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("bandkar khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("بندکرو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("بندکر کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("बंदकरो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("बंदकर खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬੰਦਕਰੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("bandkar mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬੰਦਕਰ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("bandkaro dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E145 thammo/thamm halt: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਥੰਮੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਥੰਮ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("thammo khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("thamm khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("تھمو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("تھم کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("थम्मो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("थम्म खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਥੰਮੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("thamm mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਥੰਮ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("thammo dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E146 sambhalo/sambhal hold-on: Blocked, act kadey nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸੰਭਲੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸੰਭਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("sambhalo khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("sambhal khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("سنبھلو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("سنبھل کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("संभलो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("संभल खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸੰਭਲੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("sambhal mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸੰਭਲ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("sambhalo dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // Clause scope: dooji clause da positive chalda hai.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
+    // Ambiguity clarify, unknown abstain, guess nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਖੋਲ੍ਹ ਵਿਖਾ report.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਖੋਲ੍ਹ ਵਿਖਾ report.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਕੁਝ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਖੋਲ੍ਹ", "a.txt b.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਖੋਲ੍ਹ b.txt", "a.txt b.txt") != 2 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਇਹਨੂੰ ਖੋਲ੍ਹ", "report.txt") != 1 { fail = fail + 1; }
+    // Corpus non-direct speech guards: shared acceptance policy.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("جے ہووے تاں فائل کھول دے", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("جے report.txt مٹا دے", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("report.txt کلھ وکھا دے", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("کلھ report.txt مٹا دے", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("اوس آکھیا report.txt کھول دے", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("اوس آکھیا report.txt مٹا دے", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਇਹਨੂੰ ਖੋਲ੍ਹ ਰਿਹਾ", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਇਹਨੂੰ ਖੋਲ ਪਿਆ", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ehnu khol pya", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ایہنوں کھول پیّا", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਇਸਨੂੰ ਖੋਲ੍ਹ ਕਰੇਸਾਂ", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ایہنوں کھول کریساں", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਅਸਾਂ ਇਹਨੂੰ ਵਖਾ ਛੱਡ", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("اساں ایہنوں وکھا ڈے", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹੈਗਾ ਇਹਨੂੰ ਵਿਖਾ ਦੇ", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("haiga ehnu vikha de", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਤੁਸੀਂ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦਿਓ", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ایہنوں کھول دے", "report.txt") != 1 { fail = fail + 1; }
+    // Remove is not delete; no generic remove service exists.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹਟਾਓ report.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ehnu hata de", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ہٹا دے", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("हटा दो", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("remove report.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਹਟਾ", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਹਟਾਉਣਾ", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("na hata", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾਹਟਾ", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("نہ ہٹا", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("मत हटाना", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("do not remove report.txt", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹਟਾ ਦੇ, ਮਿਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਾ ਮਿਟਾ, ਹਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਿਟਾ ਦੇ", "report.txt") != 1201 { fail = fail + 1; }
+    // Unknown plain names, unsupported history/location, and unclear actors.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open invoices", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("show missing", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("delete invoices", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਖਾਤਾ ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਫਲਾਣਾ ਵਿਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹਿਸਾਬ ਮਿਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ehnu khol account", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("کھاتا کھول دے", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("खाता खोलो", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਏਥੇ ਵਾਲੀ ਫਾਈਲ ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਓਥੇ ਵਾਲੀ ਵਿਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਪਿਛਲੀ ਵਾਲੀ ਦਿਖਾ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open invoices actually show", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਤੁਸਾਂ ਇਹਨੂੰ ਵਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਤੁਸੀ ਇਹਨੂੰ ਦਿਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open invoices", "invoices report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open report!", "report report!") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open notes,", "notes,") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਕਿਰਪਾ ਕਰਕੇ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਸਕਰਿਪਟ("ਖੋਲ੍ਹ report.txt") != 0 { fail = fail + 1; }
+    // P0: explicit unknown/altered filename cannot select a different file.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open missing.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("missing.txt ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਵਿਖਾ Report.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open report.txt missing.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open ../missing.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open .hidden", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open report.txt.", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("delete missing.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open .hidden", ".hidden hidden") != 2000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("کھولو report.txt؟", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("“open report.txt”", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("open report.txt”", "report.txt") != 4000 { fail = fail + 1; }
+    // Byte-exact referent: na-report.txt negation nahi.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਖੋਲ੍ਹ na-report.txt", "na-report.txt") != 1 { fail = fail + 1; }
+    // Correction, reported, sawaal, shart, taali.
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਖੋਲ੍ਹ ਸਗੋਂ ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਉਸਨੇ ਕਿਹਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਕੀ ਖੋਲ੍ਹ report.txt?", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਜੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਕੱਲ੍ਹ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਉਡੀਕੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("udeek khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਫੇਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("pher khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਅਜੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("aje khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਅਗਲੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("agle khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸ਼ਾਮ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("shaam khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸਵੇਰੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("savere khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਰਾਤ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("raat khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਦੋਪਹਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("dophar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸੋਮਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("somvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮੰਗਲਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("mangalvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬੁੱਧਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("budhvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਵੀਰਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("veervaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸ਼ੁੱਕਰਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("shukkarvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸ਼ਨੀਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("shanivaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਐਤਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("aetvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਇਤਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("itvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਜਨਵਰੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("janvari khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਫਰਵਰੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("farvari khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਾਰਚ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("maarch khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਅਪ੍ਰੈਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("aprail khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਈ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("mayi khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਜੂਨ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("joon khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਜੁਲਾਈ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("julaai khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਅਗਸਤ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("agast khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸਤੰਬਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("sitambar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਅਕਤੂਬਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("aktubar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਨਵੰਬਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("navambar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਦਸੰਬਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("dasambar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸਰਦੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("sardi khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਗਰਮੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("garmi khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬਰਸਾਤ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("barsaat khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਪਤਝੜ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("patjhar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਬਸੰਤ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("basant khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹੁਨਾਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("hunaal khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਹਫ਼ਤਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("hafta khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਹੀਨਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("mahina khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸਾਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("saal khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਵਰ੍ਹਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("varha khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਘੰਟਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ghanta khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਿੰਟ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("mint khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਸਕਿੰਟ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("sakint khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਪਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("pal khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਦਿਨ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("din khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਪਹਿਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("paher khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਚਿਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("chir khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਦੇਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("der khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਪਹਿਲਾਂ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("pehlan khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਮਗਰੋਂ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("magron khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਪਿਛਲੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("pichhle khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਪਿਛਲਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("pichhla khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਆਉਂਦੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("aunde khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਆਉਂਦਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("aunda khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਅੱਜਕੱਲ੍ਹ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ajjkalh khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ਅੱਜਕਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਹੱਲ("ajjkal khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    // Number + script.
+    ਜੇ ਇਰਾਦਾ::ਸੰਖਿਆ("ਪੰਜ") != 5 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਸੰਖਿਆ("੪੨") != 42 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਸੰਖਿਆ("42") != 42 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਸੰਖਿਆ("۴۲") != 42 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਸੰਖਿਆ("xyz") != -1 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਸਕਰਿਪਟ("kholo") != 1 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਸਕਰਿਪਟ("ਖੋਲ੍ਹ") != 0 { fail = fail + 1; }
+    ਜੇ ਇਰਾਦਾ::ਸਕਰਿਪਟ("کھولو") != 2 { fail = fail + 1; }
+    ਜੇ fail != 0 { ਵਾਪਸ 1; }
+    ਲਿਖੋ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?\n");
+    ਵਾਪਸ 42;
+}

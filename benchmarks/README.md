@@ -1,9 +1,35 @@
 # Nirmal benchmarks — speed / memory / size vs C, Rust, Zig
 
+> **100% Nirmal conversion (slice D, 2027-01-01):** the C/Rust/Zig/
+> Python competitor files and Python runners were removed from this
+> repo by owner order; exact bytes are pinned in
+> [PROOF-MANIFEST.md](PROOF-MANIFEST.md) at commit `6e4d6da`, with a
+> separate-benchmark-repo proposal flagged for the owner. The
+> commands and numbers below are historical and only run on a
+> restored checkout of that commit. Nirmal benchmark programs
+> (`*.nirmal`) remain here.
+
 Owner rule: **bina number de koi speed claim nahi.** Eh file number dindi hai,
 claim nahi kardi. Ik chhota workload hai; wadda suite baad vich.
 
-## Chalao
+## Current Linux x86-64 runner
+
+After the [bootstrap](../README.md#run-the-example), use fresh output paths.
+
+```sh
+N="$PWD/results/gen2/nirmal-self"
+"$N" build benchmarks/bench_runner.nirmal --single-core -o ./runner
+"$N" build benchmarks/src/call.nirmal --single-core -o ./call
+./runner "$PWD/call" 21 175
+```
+
+The CI smoke test checks the six original exit codes (workload 226, call 175,
+branch 94, divmod 154, array 8, float 107), plus the wrong-result path.
+These process timings include startup and are unsuitable for ranking languages.
+The following legacy instructions refer to historical tools. Restore the pinned
+comparators into a separate directory for independent comparisons.
+
+## Historical runs
 
 ```sh
 cargo build --release --manifest-path compiler/Cargo.toml
