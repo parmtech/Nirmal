@@ -15,7 +15,7 @@
 // certificate, ChaCha20-Poly1305 suite only (the only
 // suite offered). Socket transport is the caller's:
 // feed record/plaintext bytes, read output bytes.
-// Bounded: transcript 16384, message 8192.
+// Bounded: transcript 32768, message 18432.
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਟੀਐਲਐਸਹੱਥ;
 ਵਰਤ ਟੀਐਲਐਸ;
@@ -26,9 +26,9 @@
 // state: 0 stage, 1 transcript_len, 2 msg_len,
 // 3 out_len, 4 client_priv_len, 5 shared_len
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_state: [ਪੂਰਨ੩੨; 8];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_transcript: [ਪੂਰਨ੩੨; 16384];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_msg: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_out: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_transcript: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_msg: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_out: [ਪੂਰਨ੩੨; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_priv: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hs_shared: [ਪੂਰਨ੩੨; 32];
 // Secrets, 32 each: 0 early, 1 handshake, 2 master,
@@ -46,7 +46,7 @@
 ਜਨਤਕ ਕੰਮ stage() -> ਪੂਰਨ੩੨ { ਵਾਪਸ hs_state[0]; }
 ਜਨਤਕ ਕੰਮ msg_clear() { hs_state[2] = 0; }
 ਜਨਤਕ ਕੰਮ msg_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ b < 0 || b > 255 || hs_state[2] >= 8192 {
+    ਜੇ b < 0 || b > 255 || hs_state[2] >= 18432 {
         ਵਾਪਸ ਝੂਠ;
     }
     hs_msg[hs_state[2]] = b;
@@ -86,7 +86,7 @@
     ਬਦਲ src_at = at;
     ਬਦਲ from_out = 0;
     ਜੇ at < 0 { src_at = -1 - at; from_out = 1; }
-    ਜੇ hs_state[1] + len > 16384 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ hs_state[1] + len > 32768 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < len {
         ਜੇ from_out == 1 {

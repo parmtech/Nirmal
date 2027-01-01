@@ -233,7 +233,7 @@
     ਜੇ ਸਰਟਜਾਂਚ::verify_chain("example.com", now) != 0 {
         ਵਾਪਸ 22;
     }
-    ਜੇ !load_sig("e6d829460ea464568836c1b22902c219a47892c832f021952e190040f3affecee417de646c4c7f6b73da40dfeb3225f8fe915aaeee197c4590da8a892db7e4a2") { ਵਾਪਸ 23; }
+    ਜੇ !load_sig("3046022100e6d829460ea464568836c1b22902c219a47892c832f021952e190040f3affece022100e417de646c4c7f6b73da40dfeb3225f8fe915aaeee197c4590da8a892db7e4a2") { ਵਾਪਸ 23; }
     ਜੇ ਸਰਟਜਾਂਚ::certificate_verify(1027) != 0 {
         ਵਾਪਸ 24;
     }
@@ -258,7 +258,7 @@
         != 0 { ਵਾਪਸ 35; }
     ਜੇ ਸਰਟਜਾਂਚ::verify_chain("evil.example.com", now)
         == 0 { ਵਾਪਸ 36; }
-    ਜੇ !load_sig("562daf42a743018787c026eb3c664b0569b140b5fc57095bd0ecf6aaa22c6356cff97c69b96dee5ccd5d17f9453b983f7afa40cd10e8d503936f77568ae803faaf236b6b8d5bde13fe1f88029a8c0d5bb75becfbd3efc1fd30ede98c9c339421") { ਵਾਪਸ 37; }
+    ਜੇ !load_sig("30640230562daf42a743018787c026eb3c664b0569b140b5fc57095bd0ecf6aaa22c6356cff97c69b96dee5ccd5d17f9453b983f02307afa40cd10e8d503936f77568ae803faaf236b6b8d5bde13fe1f88029a8c0d5bb75becfbd3efc1fd30ede98c9c339421") { ਵਾਪਸ 37; }
     ਜੇ ਸਰਟਜਾਂਚ::certificate_verify(1283) != 0 {
         ਵਾਪਸ 38;
     }

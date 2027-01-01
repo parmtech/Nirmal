@@ -497,6 +497,7 @@
     // replicas lag; wait 8 s, up to 6 attempts.
     ਬਦਲ attempt = 0;
     ਬਦਲ fetched = 0;
+    ਬਦਲ last_status = 0;
     ਬਦਲ body_len = 0;
     ਬਦਲ lastrevid = 0;
     ਜਦਤੱਕ attempt < 6 && fetched == 0 {
@@ -504,6 +505,7 @@
             "www.wikidata.org", path, anchor,
             unix_time, wo_state[8], wo_state[9],
             wo_state[10], wo_state[11]);
+        last_status = status;
         ਜੇ status == 200 {
             body_len = ਐਚਟੀਟੀਪੀਐਸ::body_len();
         }
@@ -556,7 +558,16 @@
             ਜੇ slept < 0 { ਵਾਪਸ 1; }
         }
     }
-    ਜੇ fetched == 0 { ਵਾਪਸ 1; }
+    ਜੇ fetched == 0 {
+        ਲਿਖੋ("{\"error\": \"fetch_failed\", \"status\": ");
+        print_int(last_status);
+        ਲਿਖੋ(", \"attempts\": ");
+        print_int(attempt);
+        ਲਿਖੋ(", \"body_len\": ");
+        print_int(body_len);
+        ਲਿਖੋ("}\n");
+        ਵਾਪਸ 1;
+    }
     ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
     i = 0;
     ਜਦਤੱਕ i < body_len {

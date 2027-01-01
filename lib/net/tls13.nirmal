@@ -16,7 +16,7 @@
 // verification, handshake state machine, sockets. Those
 // are the named blockers before any Python wikidata
 // tool can be deleted; no unauthenticated "TLS" is
-// claimed. Bounded: AAD 512, record plaintext 4096.
+// claimed. Bounded: AAD 512, record plaintext 18432.
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਟੀਐਲਐਸ;
 ਵਰਤ ਸ਼ਾ੨੫੬;
@@ -24,8 +24,8 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_key: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_nonce: [ਪੂਰਨ੩੨; 12];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_aad: [ਪੂਰਨ੩੨; 512];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_in: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_out: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_in: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_out: [ਪੂਰਨ੩੨; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_tag: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_state: [ਪੂਰਨ੩੨; 8];
 // state: 0 aad_len 1 in_len 2 out_len 3 key_len
@@ -157,7 +157,7 @@
 }
 ਜਨਤਕ ਕੰਮ input_clear() { tls_state[1] = 0; }
 ਜਨਤਕ ਕੰਮ input_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ b < 0 || b > 255 || tls_state[1] >= 4096 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ b < 0 || b > 255 || tls_state[1] >= 18432 { ਵਾਪਸ ਝੂਠ; }
     tls_in[tls_state[1]] = b;
     tls_state[1] = tls_state[1] + 1;
     ਵਾਪਸ ਸੱਚ;
@@ -655,7 +655,7 @@
 ਜਨਤਕ ਕੰਮ record_protect(seq: ਕੁਦਰਤੀ੬੪,
         content_type: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ tls_state[3] != 32 || tls_state[4] != 12
-        || tls_state[1] + 1 > 4096
+        || tls_state[1] + 1 > 18432
         || content_type < 20 || content_type > 23 {
         ਵਾਪਸ -1;
     }
