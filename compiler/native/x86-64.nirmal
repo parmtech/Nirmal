@@ -498,6 +498,15 @@
 // slot while its definition is emitted, or -1.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_def_skip: [ਤਰਕ; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_skip_id: [ਪੂਰਨ੩੨; 1];
+// Guard-flag fusion (arm-temp): when every guard flag temp in the
+// diamond is used only by its definition and guard branch, the
+// checked operation tests the flag against the selection in R8D
+// immediately and traps only for the selected arm, so the flag
+// never round-trips through its stack slot and no deferred guard
+// reload runs after the arms. ifc_current_arm is the arm being
+// emitted (0 = condition true, 1 = condition false).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_guard_fused: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_current_arm: [ਪੂਰਨ੩੨; 1];
 // Remainder-zero fusion: srem/urem by a power of two whose only use
 // is an icmp eq/ne against zero on the next line is never computed;
 // the icmp emits TEST dividend,mask instead, whose ZF is exactly
@@ -8950,6 +8959,24 @@
     emit_nop_pad((32 - (code_length[0] & 31)) & 31);
 }
 
+// Back edge to a loop header: a two-byte rel8 jump when the header
+// is in range (the common small inner loop, e.g. the divmod
+// remainder loop), else the rel32 form. Any pending EAX result
+// spills first so the distance is measured on final bytes.
+ਕੰਮ emit_back_jump(header_code: ਪੂਰਨ੩੨) {
+    spill_eax_pending();
+    ਰੱਖ distance = code_length[0] + 2 - header_code;
+    ਜੇ distance <= 127 {
+        emit(235, 1); // jmp rel8
+        emit(ਜਾਂਚਬਦਲੀ(0 - distance), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(233, 1); // jmp rel32
+        ਰੱਖ site = code_length[0];
+        emit(0, 4);
+        patch_displacement(site, header_code);
+    }
+}
+
 ਕੰਮ emit_loop_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
     eax_cache_offset[0] = -1;
     ਜੇ target < 0 || (has_trap_label[0] && target == trap_label[0]) {
@@ -8979,11 +9006,8 @@
     ensure_loop_xmm();
     spill_all_aliases();
     ssa_reg_spill();
-    emit(233, 1); // jmp rel32 to the loop header
-    ਰੱਖ back_edge = code_length[0];
-    emit(0, 4);
+    emit_back_jump(loop_header_offset[0]);
     ਜੇ bad_output[0] { ਵਾਪਸ ਝੂਠ; }
-    patch_displacement(back_edge, loop_header_offset[0]);
     patch_displacement(arm_jump[0], code_length[0]);
     loop_state[0] = 3;
     loop_xmm_offset[0] = -1;
@@ -9944,14 +9968,38 @@
         emit(12750863, 3); // seto dl
         emit(13809167, 3); // movzx edx,dl
         eax_preserve[0] = ਝੂਠ;
-        store_edx_at(slot_offset[result] + flag_offset);
+        ਜੇ ifc_guard_fused[0] {
+            // Flag in EDX, selection in R8D: trap exactly when this
+            // arm is selected and the operation overflowed. The
+            // value in ECX is untouched.
+            ਜੇ ifc_current_arm[0] == 0 {
+                emit(12722500, 3); // and edx,r8d
+                ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne trap
+            } ਨਹੀਂਤਾਂ {
+                emit(13646145, 3); // cmp r8d,edx
+                ਜੇ !emit_trap_jump(33295) { ਵਾਪਸ ਝੂਠ; } // jb trap
+            }
+        } ਨਹੀਂਤਾਂ {
+            store_edx_at(slot_offset[result] + flag_offset);
+        }
         ਜੇ wide { emit(72, 1); }
         emit(51337, 2); // mov eax,ecx
         result_single_hint[0] = ਸੱਚ;
         defer_result_store(result, wide);
         ਵਾਪਸ ਸੱਚ;
     }
-    store_eax_at(slot_offset[result] + flag_offset);
+    ਜੇ ifc_guard_fused[0] {
+        // Both-constant flag in EAX, value in ECX, selection in R8D.
+        ਜੇ ifc_current_arm[0] == 0 {
+            emit(12591428, 3); // and eax,r8d
+            ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne trap
+        } ਨਹੀਂਤਾਂ {
+            emit(12597569, 3); // cmp r8d,eax
+            ਜੇ !emit_trap_jump(33295) { ਵਾਪਸ ਝੂਠ; } // jb trap
+        }
+    } ਨਹੀਂਤਾਂ {
+        store_eax_at(slot_offset[result] + flag_offset);
+    }
     ਜੇ wide { emit(72, 1); }
     emit(51337, 2); // mov eax,ecx
     result_single_hint[0] = ਸੱਚ;
@@ -9963,6 +10011,7 @@
 // stores are skipped; the recorded values are loaded afterwards).
 ਕੰਮ emit_ifc_arm(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨,
                   arm: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ifc_current_arm[0] = arm;
     ਬਦਲ at = start;
     ਜਦਤੱਕ at < limit {
         ਰੱਖ end = find_byte(ir, at, 10);
@@ -10040,6 +10089,7 @@
     ifc_wide[1] = ਝੂਠ;
     ifc_target_count[0] = 0;
     ifc_guard_count[0] = 0;
+    ifc_guard_fused[0] = ਝੂਠ;
     ifc_def_count[0] = 0;
     ifc_label_count[0] = 0;
     ifc_trap_label[0] = -1;
@@ -10069,6 +10119,33 @@
             count_name_uses(ir, name, rhs_at, join_at, -1) !=
                 temp_use_count[token] { ਵਾਪਸ 0; }
         i = i + 1;
+    }
+    // Guard-flag fusion is sound only when each flag temp's sole
+    // uses are its extract definition and its guard branch: then
+    // nothing reads the flag slot after the checked operation.
+    ifc_guard_fused[0] = ਸੱਚ;
+    // Every checked pair defined in the arms must have its guard
+    // recorded; a pair without one keeps the slot form.
+    ਬਦਲ pair_defs = 0;
+    ਬਦਲ pair_at = 0;
+    ਜਦਤੱਕ pair_at < ifc_def_count[0] {
+        ਰੱਖ def_end = find_byte(ir, ifc_def_at[pair_at], 10);
+        ਰੱਖ def_line = ਟੁਕੜਾ(ir, ifc_def_at[pair_at],
+                               def_end - ifc_def_at[pair_at]);
+        ਜੇ text_contains(def_line, ".with.overflow.") {
+            pair_defs = pair_defs + 1;
+        }
+        pair_at = pair_at + 1;
+    }
+    ਜੇ pair_defs != ifc_guard_count[0] { ifc_guard_fused[0] = ਝੂਠ; }
+    ਬਦਲ fused_guard = 0;
+    ਜਦਤੱਕ fused_guard < ifc_guard_count[0] {
+        ਰੱਖ guard_name = ਟੁਕੜਾ(ir, ifc_guard_at[fused_guard],
+                                 ifc_guard_length[fused_guard]);
+        ਜੇ count_name_uses(ir, guard_name, rhs_at, join_at, -1) != 2 {
+            ifc_guard_fused[0] = ਝੂਠ;
+        }
+        fused_guard = fused_guard + 1;
     }
     ਜੇ ifc_trap_label[0] >= 0 && !has_trap_label[0] {
         trap_label[0] = ifc_trap_label[0];
@@ -10100,8 +10177,10 @@
     ਜੇ !emit_ifc_arm(ir, false_at, join_at, 1) { ਵਾਪਸ -1; }
     // Deferred guard traps: fire only when the guard's arm is the
     // selected one, before the store, exactly as the branched form.
+    // Fused guards already trapped (or not) at their checked
+    // operation, so there is nothing deferred to reload.
     ਬਦਲ guard = 0;
-    ਜਦਤੱਕ guard < ifc_guard_count[0] {
+    ਜਦਤੱਕ !ifc_guard_fused[0] && guard < ifc_guard_count[0] {
         ਰੱਖ id = slot_id(ਟੁਕੜਾ(ir, ifc_guard_at[guard],
                                ifc_guard_length[guard]), 116);
         ਜੇ id < 0 || slot_kind[id] != 4 { ਵਾਪਸ -1; }
@@ -10641,6 +10720,53 @@
     emit(192 + ਜਾਂਚਬਦਲੀ(xmm) * 8 + rm, 1);
 }
 
+// 66 0f opcode, modrm 11 dst src: one SSE2 register operation.
+ਕੰਮ emit_simd_op(opcode: ਪੂਰਨ੩੨, dst: ਪੂਰਨ੩੨, src: ਪੂਰਨ੩੨) {
+    emit(102, 1); // 66
+    emit(15, 1);
+    emit(ਜਾਂਚਬਦਲੀ(opcode), 1);
+    emit(ਜਾਂਚਬਦਲੀ(192 + dst * 8 + src), 1);
+}
+
+// movdqu xmm,[rdx+counter*4+disp8] (disp 0 or 16).
+ਕੰਮ emit_simd_load(xmm: ਪੂਰਨ੩੨, counter_reg: ਪੂਰਨ੩੨, disp: ਪੂਰਨ੩੨) {
+    emit(243, 1); // f3
+    ਜੇ counter_reg > 0 { emit(66, 1); } // REX.X
+    emit(15, 1);
+    emit(111, 1); // 6f movdqu
+    ਬਦਲ modrm: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(xmm) * 8 + 4;
+    ਜੇ disp > 0 { modrm = modrm + 64; } // mod 01, disp8 follows
+    emit(modrm, 1);
+    ਬਦਲ index_rm: ਪੂਰਨ੬੪ = 3;
+    ਜੇ counter_reg > 0 { index_rm = ਜਾਂਚਬਦਲੀ(counter_reg + 3); }
+    emit(128 + index_rm * 8 + 2, 1); // SIB: scale4,index,rdx
+    ਜੇ disp > 0 { emit(ਜਾਂਚਬਦਲੀ(disp), 1); }
+}
+
+// cmp counter,imm32 for the promoted counter register.
+ਕੰਮ emit_simd_cmp(counter_reg: ਪੂਰਨ੩੨, bound: ਪੂਰਨ੩੨) {
+    ਜੇ counter_reg == 0 {
+        emit(64385, 2); // cmp ebx,imm32
+    } ਨਹੀਂਤਾਂ {
+        emit(65, 1); // REX.B
+        emit(129, 1); // cmp r/m,imm32
+        emit(248 + ਜਾਂਚਬਦਲੀ(counter_reg - 1), 1);
+    }
+    emit(ਜਾਂਚਬਦਲੀ(bound), 4);
+}
+
+// counter += step (proof-indented nsw: cannot overflow).
+ਕੰਮ emit_simd_step(counter_reg: ਪੂਰਨ੩੨, step: ਪੂਰਨ੩੨) {
+    ਜੇ counter_reg == 0 {
+        emit(50051, 2); // add ebx,imm8
+    } ਨਹੀਂਤਾਂ {
+        emit(65, 1); // REX.B
+        emit(131, 1); // add r/m,imm8
+        emit(192 + ਜਾਂਚਬਦਲੀ(counter_reg - 1) + 4, 1);
+    }
+    emit(ਜਾਂਚਬਦਲੀ(step), 1);
+}
+
 ਕੰਮ emit_simd_loop(ir: ਲਿਖਤ, header: ਪੂਰਨ੩੨, exit_end: ਪੂਰਨ੩੨,
                     exit_label: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     used_label[header] = ਸੱਚ;
@@ -10668,47 +10794,53 @@
     emit_inner_loop_align();
     ਰੱਖ header_code = code_length[0];
     ਰੱਖ counter_reg = slot_register[simd_counter[0]];
-    // cmp counter,bound; jge exit (the header icmp slt, inverted).
-    ਜੇ counter_reg == 0 {
-        emit(64385, 2); // cmp ebx,imm32
-    } ਨਹੀਂਤਾਂ {
-        emit(65, 1); // REX.B
-        emit(129, 1); // cmp r/m,imm32
-        emit(248 + ਜਾਂਚਬਦਲੀ(counter_reg - 1), 1);
-    }
-    emit(ਜਾਂਚਬਦਲੀ(simd_bound[0]), 4);
-    ਰੱਖ skip = emit_patch_jump(141); // jge exit
-    // movdqu xmm3,[rdx+counter*4]
-    emit(243, 1); // f3
-    ਜੇ counter_reg > 0 { emit(66, 1); } // REX.X
-    emit(15, 1);
-    emit(111, 1); // 6f movdqu
-    emit(28, 1); // modrm: xmm3,[sib]
-    ਬਦਲ index_rm: ਪੂਰਨ੬੪ = 3;
-    ਜੇ counter_reg > 0 { index_rm = ਜਾਂਚਬਦਲੀ(counter_reg + 3); }
-    emit(128 + index_rm * 8 + 2, 1); // SIB: scale4,index,rdx
-    emit(3798929254, 4); // movdqa xmm4,xmm2 (old accumulator)
-    emit(3949924198, 4); // movdqa xmm5,xmm3 (data)
-    emit(3556642662, 4); // paddd xmm2,xmm3
-    emit(3807317862, 4); // pxor xmm4,xmm2
-    emit(3941535590, 4); // pxor xmm5,xmm2
-    emit(3856338790, 4); // pand xmm4,xmm5
+    // SIMD x2 main loop: while counter <= bound-8, two vector
+    // chunks (eight elements) per iteration with one combined
+    // overflow test. Both chunk entries satisfy the scalar header
+    // condition counter < bound, so every load stays inside the
+    // proof-indented range; the tail loop below runs the original
+    // single-chunk form for the remaining iterations, preserving
+    // the exact iteration count and trap behaviour.
+    emit_simd_cmp(counter_reg, simd_bound[0] - 8);
+    ਰੱਖ skip_x2 = emit_patch_jump(143); // jg tail
+    emit_simd_load(3, counter_reg, 0);
+    emit_simd_load(6, counter_reg, 16);
+    emit_simd_op(111, 4, 2); // movdqa xmm4,xmm2 (old accumulator)
+    emit_simd_op(111, 5, 3); // movdqa xmm5,xmm3 (data 0)
+    emit_simd_op(254, 2, 3); // paddd xmm2,xmm3
+    emit_simd_op(239, 4, 2); // pxor xmm4,xmm2
+    emit_simd_op(239, 5, 2); // pxor xmm5,xmm2
+    emit_simd_op(219, 4, 5); // pand xmm4,xmm5 (overflow 0)
+    emit_simd_op(111, 7, 2); // movdqa xmm7,xmm2 (accumulator 1)
+    emit_simd_op(111, 5, 6); // movdqa xmm5,xmm6 (data 1)
+    emit_simd_op(254, 2, 6); // paddd xmm2,xmm6
+    emit_simd_op(239, 7, 2); // pxor xmm7,xmm2
+    emit_simd_op(239, 5, 2); // pxor xmm5,xmm2
+    emit_simd_op(219, 7, 5); // pand xmm7,xmm5 (overflow 1)
+    emit_simd_op(235, 4, 7); // por xmm4,xmm7
     emit(3302428518, 4); // pmovmskb eax,xmm4
     emit(586406201381, 5); // and eax,0x88888888 (lane sign bits)
     ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ -1; } // jne trap
-    // counter += 4 (proof-indented nsw: cannot overflow)
-    ਜੇ counter_reg == 0 {
-        emit(50051, 2); // add ebx,imm8
-    } ਨਹੀਂਤਾਂ {
-        emit(65, 1); // REX.B
-        emit(131, 1); // add r/m,imm8
-        emit(192 + ਜਾਂਚਬਦਲੀ(counter_reg - 1) + 4, 1);
-    }
-    emit(4, 1);
-    emit(233, 1); // jmp header
-    ਰੱਖ back_edge = code_length[0];
-    emit(0, 4);
-    patch_displacement(back_edge, header_code);
+    emit_simd_step(counter_reg, 8);
+    emit_back_jump(header_code);
+    patch_displacement(skip_x2, code_length[0]);
+    // Single-chunk tail: cmp counter,bound; jge exit (the header
+    // icmp slt, inverted), one chunk, counter += 4.
+    ਰੱਖ tail_code = code_length[0];
+    emit_simd_cmp(counter_reg, simd_bound[0]);
+    ਰੱਖ skip = emit_patch_jump(141); // jge exit
+    emit_simd_load(3, counter_reg, 0);
+    emit_simd_op(111, 4, 2); // movdqa xmm4,xmm2 (old accumulator)
+    emit_simd_op(111, 5, 3); // movdqa xmm5,xmm3 (data)
+    emit_simd_op(254, 2, 3); // paddd xmm2,xmm3
+    emit_simd_op(239, 4, 2); // pxor xmm4,xmm2
+    emit_simd_op(239, 5, 2); // pxor xmm5,xmm2
+    emit_simd_op(219, 4, 5); // pand xmm4,xmm5
+    emit(3302428518, 4); // pmovmskb eax,xmm4
+    emit(586406201381, 5); // and eax,0x88888888 (lane sign bits)
+    ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ -1; } // jne trap
+    emit_simd_step(counter_reg, 4);
+    emit_back_jump(tail_code);
     patch_displacement(skip, code_length[0]);
     // Unpack the accumulator lanes back to their registers.
     emit_movd_xmm_reg(2, slot_register[simd_acc[0]], ਝੂਠ);
@@ -10808,10 +10940,7 @@
                 ensure_loop_xmm();
                 spill_all_aliases();
                 ssa_reg_spill();
-                emit(233, 1); // jmp to the inner header
-                ਰੱਖ jump = code_length[0];
-                emit(0, 4);
-                patch_displacement(jump, header_code);
+                emit_back_jump(header_code);
                 ਜੇ tail_nested {
                     // Ending the inner loop starts the next outer
                     // iteration. If the inner loop carried a different
