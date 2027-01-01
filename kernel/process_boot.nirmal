@@ -174,17 +174,17 @@
     guest_prepare(proc1, 2, embed_user_start(),
                   embed_user_end());
     ਰੱਖ allocated = frames_count(0);
-    ਜਾਂਚੋ(allocated == before - 10, 262);
+    ਜਾਂਚੋ(allocated == before - 18, 262);
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 10 {
+    ਜਦਤੱਕ i < 18 {
         ਬਦਲ j = 0;
         ਜਦਤੱਕ j < i {
             ਬਦਲ pi = proc0;
-            ਜੇ i >= 5 { pi = proc1; }
+            ਜੇ i >= 9 { pi = proc1; }
             ਬਦਲ pj = proc0;
-            ਜੇ j >= 5 { pj = proc1; }
-            ਰੱਖ ii: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i % 5);
-            ਰੱਖ jj: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(j % 5);
+            ਜੇ j >= 9 { pj = proc1; }
+            ਰੱਖ ii: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i % 9);
+            ਰੱਖ jj: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(j % 9);
             ਜਾਂਚੋ(ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੩੨(
                     pi + 17100 + ii * 4) !=
                   ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੩੨(
