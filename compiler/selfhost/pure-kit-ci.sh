@@ -198,16 +198,19 @@ while IFS= read -r src; do
             > "$work/gen-build.log" 2>&1; then gen_ok=1; fi
     if test "$seed_ok" != "$gen_ok"; then
         # New-capability fixtures: the pinned seed backend has
-        # no atomicrmw/variable-CAS lowering, the rebuilt kit
-        # does. Seed-reject + rebuilt-run-exit-42 is the exact
-        # expected transition for these five files only; any
-        # other one-sided build is still a mismatch.
+        # no atomicrmw/variable-CAS or volatile/fence lowering,
+        # the rebuilt kit does. Seed-reject +
+        # rebuilt-run-exit-42 is the exact expected transition
+        # for these seven files only; any other one-sided
+        # build is still a mismatch.
         case "$src" in
         compiler/tests/fixtures/atomic-cas.nirmal|\
         compiler/tests/fixtures/atomic-minmax.nirmal|\
         compiler/tests/fixtures/atomic-nand.nirmal|\
         compiler/tests/fixtures/atomic-rmw.nirmal|\
-        compiler/tests/fixtures/atomic-weak-cas.nirmal)
+        compiler/tests/fixtures/atomic-weak-cas.nirmal|\
+        compiler/tests/fixtures/hardware.nirmal|\
+        compiler/tests/fixtures/mmio-mock.nirmal)
             if test "$seed_ok" = 0 && test "$gen_ok" = 1; then
                 set +e
                 env -i PATH="$clean_path" timeout 10 "$work/gen-$stem" \

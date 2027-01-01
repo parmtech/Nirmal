@@ -5185,7 +5185,14 @@
     ਰੱਖ id = slot_id(pointer, 116);
     ਜੇ begins(pointer, "%v") {
         ਰੱਖ local = slot_id(pointer, 118);
-        ਜੇ local < 0 || slot_kind[local] != 2 ||
+        // Address of an alloca local (i32/i64/i1/i8/ptr,
+        // initialized or not): lea of its stack slot.
+        ਜੇ local < 0 ||
+            (slot_kind[local] != 1 && slot_kind[local] != 2 &&
+             slot_kind[local] != 6 && slot_kind[local] != 7 &&
+             slot_kind[local] != 17 && slot_kind[local] != 18 &&
+             slot_kind[local] != 31 && slot_kind[local] != 32 &&
+             slot_kind[local] != 34 && slot_kind[local] != 35) ||
             ਟੁਕੜਾ(rhs, comma, ਲੰਬਾਈ(rhs) - comma) != ",i32 0" ||
             !reserve_slot(result, 33) { ਵਾਪਸ ਝੂਠ; }
         emit(612666696, 4); // lea rax,[rsp+disp32]
@@ -6041,6 +6048,36 @@
         store_local(id, ਝੂਠ);
         slot_kind[id] = 18;
         ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ begins(line, "store volatile i32 ") ||
+            begins(line, "store volatile i64 ") ||
+            begins(line, "store volatile i8 ") {
+        // Volatile device/physical store: exactly one mov to
+        // the address, never elided, merged or reordered by
+        // this backend (instructions emit in IR order).
+        ਰੱਖ wide = begins(line, "store volatile i64 ");
+        ਬਦਲ element = 4;
+        ਬਦਲ align_tail = ",align 4";
+        ਜੇ wide { element = 8; align_tail = ",align 8"; }
+        ਨਹੀਂਤਾਂ ਜੇ begins(line, "store volatile i8 ") {
+            element = 2; align_tail = ",align 1";
+        }
+        ਬਦਲ value_at = 19;
+        ਜੇ element == 2 { value_at = 18; }
+        ਰੱਖ comma = find_byte(line, value_at, 44);
+        ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ address = ਟੁਕੜਾ(line, comma + 5, length - comma - 5);
+        ਰੱਖ tail = find_byte(address, 0, 44);
+        ਜੇ ਟੁਕੜਾ(address, tail, ਲੰਬਾਈ(address) - tail) !=
+                align_tail { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ element == 2 {
+            ਜੇ !emit_byte_operand(ਟੁਕੜਾ(line, value_at, comma - value_at)) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ !emit_integer(ਟੁਕੜਾ(line, value_at, comma - value_at),
+                wide) { ਵਾਪਸ ਝੂਠ; }
+        ਵਾਪਸ emit_storage_memory(ਟੁਕੜਾ(address, 0, tail),
+            element, ਸੱਚ);
     }
     ਜੇ begins(line, "store atomic i32 ") {
         ਰੱਖ comma = find_byte(line, 17, 44);
@@ -6901,6 +6938,18 @@
         }
         ਵਾਪਸ emit_store(text);
     }
+    ਜੇ begins(text, "fence ") {
+        // x86-TSO: acquire/release fences need no instruction
+        // for ordinary memory, but device/physical ordering
+        // is the point here, so every fence is an mfence.
+        ਰੱਖ ordering = ਟੁਕੜਾ(text, 6, ਲੰਬਾਈ(text) - 6);
+        ਜੇ ordering != "seq_cst" && ordering != "acquire" &&
+            ordering != "release" && ordering != "acq_rel" {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        emit(15773199, 3); // mfence
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ text == "call void @llvm.x86.sse2.pause()" {
         emit(37107, 2); // pause
         ਵਾਪਸ ਸੱਚ;
@@ -6997,6 +7046,32 @@
         begins(rhs, "call double ") ||
         begins(rhs, "fptrunc ") || begins(rhs, "fpext ") ||
         begins(rhs, "sitofp ") { scan_float_uses(ir); }
+    ਜੇ begins(rhs, "load volatile i32,ptr ") ||
+            begins(rhs, "load volatile i64,ptr ") ||
+            begins(rhs, "load volatile i8,ptr ") {
+        // Volatile device/physical load: exactly one mov
+        // from the address, in IR order, never elided.
+        ਰੱਖ wide = begins(rhs, "load volatile i64,ptr ");
+        ਬਦਲ element = 4;
+        ਬਦਲ kind = 3;
+        ਬਦਲ align_tail = ",align 4";
+        ਜੇ wide { element = 8; kind = 8; align_tail = ",align 8"; }
+        ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "load volatile i8,ptr ") {
+            element = 2; kind = 25; align_tail = ",align 1";
+        }
+        ਬਦਲ address_at = 22;
+        ਜੇ element == 2 { address_at = 21; }
+        ਰੱਖ address = ਟੁਕੜਾ(rhs, address_at, ਲੰਬਾਈ(rhs) - address_at);
+        ਰੱਖ tail = find_byte(address, 0, 44);
+        ਜੇ ਟੁਕੜਾ(address, tail, ਲੰਬਾਈ(address) - tail) !=
+                align_tail ||
+            !emit_storage_memory(ਟੁਕੜਾ(address, 0, tail),
+                element, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ wide { store_integer(slot_offset[result], ਸੱਚ); }
+        ਨਹੀਂਤਾਂ { store_eax(result); }
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ begins(rhs, "load atomic i32,ptr ") {
         ਰੱਖ address = ਟੁਕੜਾ(rhs, 20, ਲੰਬਾਈ(rhs) - 20);
         ਰੱਖ tail = find_byte(address, 0, 32);
@@ -11965,6 +12040,7 @@
         ਜੇ input == "--write-kernel-switch" { ਵਾਪਸ 16; }
         ਜੇ input == "--write-kernel-rings" { ਵਾਪਸ 17; }
         ਜੇ input == "--write-ap-trampoline" { ਵਾਪਸ 18; }
+        ਜੇ input == "--write-user-start" { ਵਾਪਸ 19; }
         ਵਾਪਸ 0;
     }
     ਜੇ flag == "--emit-object" {
@@ -11979,7 +12055,7 @@
 }
 
 ਕੰਮ backend_is_generator(mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13) || (mode >= 15 && mode <= 18);
+    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13) || (mode >= 15 && mode <= 19);
 }
 
 ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -11998,6 +12074,7 @@
     ਜੇ mode == 16 { ਵਾਪਸ write_kernel_switch(); }
     ਜੇ mode == 17 { ਵਾਪਸ write_kernel_rings(); }
     ਜੇ mode == 18 { ਵਾਪਸ write_ap_trampoline(); }
+    ਜੇ mode == 19 { ਵਾਪਸ write_user_start(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         scan_inline_candidates(ir);
         ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }

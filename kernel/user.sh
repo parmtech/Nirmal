@@ -7,7 +7,13 @@ user_images() {
     local -a loader_objects=("$out/loader-$opt.o")
     local -a user_image=("$user-image.o")
     kernel_payload "$opt" kernel/user.nirmal "$user.o" --export ਅੱਖਰ=user_byte
-    as --64 kernel/user.s -o "$user-entry.o"
+    if [[ -n "$native_kit" ]]; then
+        # Byte-identical Nirmal encoder object (917 B, probes
+        # at 0x300..0x390); kernel/user.s is non-native only.
+        "$native_kit/nirmal-native" --write-user-start > "$user-entry.o"
+    else
+        as --64 kernel/user.s -o "$user-entry.o"
+    fi
     if [[ -n "$native_kit" ]]; then
         "$native_kit/nirmal-link" --guest64 "$user-entry.o" "$user.o" > "$user.elf64"
         objdump -dr "$user-entry.o" "$user.o" > "$user.disasm"

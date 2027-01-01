@@ -370,3 +370,160 @@
     ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 1, 4096);
 }
+// Ring-3 user entry, byte-identical to kernel/user.s
+// (917 B, probes at fixed 0x300..0x390 offsets, one
+// PLT32 call to nirmal_export_user_byte). Native boot
+// images use this object; the .s stays for the
+// non-native path until that path retires.
+ਕੰਮ write_user_start() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "_startnirmal_export_user_byte";
+    emit(252, 1); // cld
+    emit(141149821763912, 7); // cmp    $0x806000,%rsp
+    emit(27231503, 6); // jne    1ad <fail>
+    emit(283935560, 4); // sub    $0x10,%rsp
+    emit(16550217, 3); // mov    %rdi,%r12
+    emit(551903345985, 6); // mov    $0x808000,%r13d
+    emit(552171781697, 6); // mov    $0x809000,%r14d
+    emit(33325897, 4); // cmp    $0x1,%r12
+    emit(3444, 2); // je     34 <pages_ready>
+    emit(50103113, 4); // cmp    $0x2,%r12
+    emit(24937743, 6); // jne    1ad <fail>
+    emit(15632205, 3); // xchg   %r13,%r14
+    emit(5930468078990180169, 8); // movabs $0x4e49524d414c0000,%r15
+    emit(20041, 2);
+    emit(15141197, 3); // or     %r12,%r15
+    emit(36065081527404876, 8); // mov    %r15,0x802100
+    emit(34971879756, 5); // mov    %r15,0x8(%rsp)
+    emit(8227149, 4); // mov    %r15,0x0(%r13)
+    emit(36063982012122982, 8); // movw   $0xb0f,0x802000
+    emit(2831, 2);
+    emit(172009, 5); // jmp    300 <probe_cli>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(17592199137096, 7); // mov    $0x100000,%rdi
+    emit(446, 5); // mov    $0x1,%esi
+    emit(32973, 2); // int    $0x80
+    emit(4076372808, 4); // cmp    $0xfffffffffffffff2,%rax
+    emit(19891471, 6); // jne    1ad <fail>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(140943643101000, 7); // mov    $0x802fff,%rdi
+    emit(702, 5); // mov    $0x2,%esi
+    emit(32973, 2); // int    $0x80
+    emit(4076372808, 4); // cmp    $0xfffffffffffffff2,%rax
+    emit(17990927, 6); // jne    1ad <fail>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(72057594017466184, 7); // mov    $0xfffffffffffffffe,%rdi
+    emit(2238, 5); // mov    $0x8,%esi
+    emit(32973, 2); // int    $0x80
+    emit(4076372808, 4); // cmp    $0xfffffffffffffff2,%rax
+    emit(16090383, 6); // jne    1ad <fail>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(16222540, 3); // mov    %r14,%rdi
+    emit(446, 5); // mov    $0x1,%esi
+    emit(32973, 2); // int    $0x80
+    emit(4076372808, 4); // cmp    $0xfffffffffffffff2,%rax
+    emit(14451983, 6); // jne    1ad <fail>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(140874940401480, 7); // mov    $0x802000,%rdi
+    emit(33214, 5); // mov    $0x81,%esi
+    emit(32973, 2); // int    $0x80
+    emit(4076372808, 4); // cmp    $0xfffffffffffffff2,%rax
+    emit(12551439, 6); // jne    1ad <fail>
+    emit(255928, 5); // mov    $0x3e7,%eax
+    emit(32973, 2); // int    $0x80
+    emit(3673719624, 4); // cmp    $0xffffffffffffffda,%rax
+    emit(11437327, 6); // jne    1ad <fail>
+    emit(56113, 2); // xor    %ebx,%ebx
+    emit(1694264129, 4); // imul   $0x64,%r12d,%edi
+    emit(57089, 2); // add    %ebx,%edi
+    emit(232, 1); // call nirmal_export_user_byte
+    call_site[0] = code_length[0];
+    emit(0, 4);
+    emit(16775299, 3); // cmp    $0xffffffff,%eax
+    emit(7796, 2); // je     12f <complete>
+    emit(65341, 5); // cmp    $0xff,%eax
+    emit(9537295, 6); // ja     1ad <fail>
+    emit(1375107, 3); // cmp    $0x14,%ebx
+    emit(8946447, 6); // jae    1ad <fail>
+    emit(550292718472, 6); // mov    %al,0x802000(%rbx)
+    emit(50175, 2); // inc    %ebx
+    emit(53995, 2); // jmp    101 <next_byte>
+    emit(2149580991, 5); // mov    $0x802000,%edi
+    emit(56969, 2); // mov    %ebx,%esi
+    emit(16419149, 3); // mov    %r15,%r10
+    emit(856544987494, 5); // movq   %r15,%xmm0
+    emit(8936, 5); // call   165 <verify>
+    emit(696, 5); // mov    $0x2,%eax
+    emit(32973, 2); // int    $0x80
+    emit(12617032, 3); // test   %rax,%rax
+    emit(24181, 2); // jne    1ad <fail>
+    emit(4584, 5); // call   165 <verify>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(32973, 2); // int    $0x80
+    emit(351830856, 4); // cmp    $0x14,%rax
+    emit(19573, 2); // jne    1ad <fail>
+    emit(65329, 2); // xor    %edi,%edi
+    emit(19947, 2); // jmp    1b2 <exit>
+    emit(140874944053576, 7); // cmp    $0x802000,%rdi
+    emit(16245, 2); // jne    1ad <fail>
+    emit(352224072, 4); // cmp    $0x14,%rsi
+    emit(14709, 2); // jne    1ad <fail>
+    emit(5930468078990178376, 8); // movabs $0x4e49524d414c0000,%rax
+    emit(20041, 2);
+    emit(14682444, 3); // or     %r12,%rax
+    emit(13056329, 3); // cmp    %rax,%r15
+    emit(10101, 2); // jne    1ad <fail>
+    emit(36065081523714376, 8); // cmp    %rax,0x802100
+    emit(7541, 2); // jne    1ad <fail>
+    emit(69327927624, 5); // cmp    %rax,0x10(%rsp)
+    emit(5749, 2); // jne    1ad <fail>
+    emit(4536649, 4); // cmp    %rax,0x0(%r13)
+    emit(4213, 2); // jne    1ad <fail>
+    emit(12728649, 3); // cmp    %rax,%r10
+    emit(2933, 2); // jne    1ad <fail>
+    emit(831043618918, 5); // movq   %xmm0,%rcx
+    emit(12663112, 3); // cmp    %rax,%rcx
+    emit(373, 2); // jne    1ad <fail>
+    emit(195, 1); // ret
+    emit(447, 5); // mov    $0x1,%edi
+    emit(952, 5); // mov    $0x3,%eax
+    emit(32973, 2); // int    $0x80
+    emit(2831, 2); // ud2
+    ਜਦਤੱਕ code_length[0] < 768 { emit(144, 1); } // .org nop pad
+    emit(250, 1); // cli
+    emit(1099511539689, 5); // jmp    1ad <fail>
+    ਜਦਤੱਕ code_length[0] < 784 { emit(144, 1); } // .org nop pad
+    emit(3819, 2); // jmp    320 <probe_kernel>
+    ਜਦਤੱਕ code_length[0] < 800 { emit(144, 1); } // .org nop pad
+    emit(17592188470410, 7); // mov    0x100000,%al
+    emit(40691825832264169, 7); // jmp    1ad <fail>
+    emit(37008, 2);
+    emit(3819, 2); // jmp    340 <probe_text>
+    ਜਦਤੱਕ code_length[0] < 832 { emit(144, 1); } // .org nop pad
+    emit(140737490781382, 8); // movb   $0x0,0x800000
+    emit(40691825832255721, 7); // jmp    1ad <fail>
+    emit(144, 1);
+    emit(3819, 2); // jmp    360 <probe_peer>
+    ਜਦਤੱਕ code_length[0] < 864 { emit(144, 1); } // .org nop pad
+    emit(428609, 3); // mov    (%r14),%al
+    emit(1099511514601, 5); // jmp    1ad <fail>
+    ਜਦਤੱਕ code_length[0] < 880 { emit(144, 1); } // .org nop pad
+    emit(2149580985, 5); // mov    $0x802000,%ecx
+    emit(2539, 2); // jmp    380 <probe_nx>
+    ਜਦਤੱਕ code_length[0] < 896 { emit(144, 1); } // .org nop pad
+    emit(57855, 2); // jmp    *%rcx
+    emit(2831, 2); // ud2
+    ਜਦਤੱਕ code_length[0] < 912 { emit(144, 1); } // .org nop pad
+    emit(1099511418089, 5); // jmp    61 <after_faults>
+    ਜੇ code_length[0] != 917 || bad_output[0] { ਵਾਪਸ 2; }
+    ਜੇ !runtime_export(names, "_start", 0) { ਵਾਪਸ 2; }
+    import_at[0] = ਲੰਬਾਈ("_start");
+    import_length[0] = ਲੰਬਾਈ("nirmal_export_user_byte");
+    import_used[0] = ਸੱਚ;
+    import_count[0] = 1;
+    call_external[0] = ਸੱਚ;
+    call_target[0] = 0;
+    call_count[0] = 1;
+    relocation_count[0] = 1;
+    ਜੇ !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}

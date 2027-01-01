@@ -301,3 +301,61 @@ replacement behind the decision twins above. QEMU
 proof for this slice is pure-kit CI on the exact PR
 head (`kernel/smoke.sh --native-boot` step); no local
 repo execution, read/push via Parmtech GitHub Remote.
+
+## Slice B continued: user boot object, volatile surface
+
+Gate extra tests stay 33, aggregate 96/96. Kernel code
+135 files, 659,445 -> 673,241 B; Nirmal 60 files,
+331,496 -> 345,039 B = 51.25% (was 50.27%). Foreign
+kernel files still 75, deleted 0: `kernel/user.s`
+still has the non-native smoke path as caller, and
+every other group still has its named caller, so the
+deletion gate (parity + caller search clean + QEMU
+boot-image replacement) is not met for any file yet.
+
+- Boot-image replacement: `nirmal-native
+  --write-user-start` (mode 19, kernel-shims) emits
+  the ring-3 user entry object byte-identical to
+  `kernel/user.s` (917 B, fault probes at fixed
+  0x300..0x390, one PLT32 call to
+  nirmal_export_user_byte; cmp-proven against the
+  assembled .s and against the smoke output object).
+  `kernel/user.sh` native path uses it; QEMU native
+  smoke 30/30 boots pass locally on the rebuilt kit.
+  Remaining 8 .s not encoded as boot objects: start,
+  window, switch, ap, timer, qemu_enforce, qemu_wire,
+  qemu_pt_syscall (switch/ap/rings already have native
+  shims; start/window/timer and qemu_enforce are the
+  native-boot `as` remainder). `asm_encode.nirmal`
+  also gains golden-proven user probe encoders.
+- Physical surface in Nirmal: native backend now
+  lowers volatile load/store i8/i32/i64 and fence
+  (acquire/release/acq_rel/seq_cst, all mfence), plus
+  address-of i64/i8/i1/ptr locals. Differential:
+  hardware.nirmal and mmio-mock.nirmal flip from
+  seed-reject to rebuilt-exit-42, named exactly in
+  pure-kit-ci.sh (seven transition fixtures);
+  ordered-fence/sync still both-reject (thread spawn
+  surface), not claimed. `kernel/physmem.nirmal`
+  gains the touch itself: raw volatile deref
+  8/32/64 through an unsafe-cast address, checked
+  wrappers failing closed outside [1 MiB, 128 MiB)
+  or unaligned (all-ones sentinel on read), PTE
+  write with fence, device-page register read/write
+  with fence. Goldens run the raw touch on live
+  local cells and every checked rejection; a positive
+  checked touch needs a real mapped physical page and
+  is QEMU/driver-conversion proof, not hosted proof.
+  C drivers still own their call sites.
+- C tests: queues/scheduler/map/frames/loader twins
+  have no module declaration; adding one breaks the
+  driver-library --export build (probed: emitter
+  rejects), so their C tests stay until export naming
+  supports modules. That is the exact blocker, named
+  rather than worked around with a duplicate twin.
+- Shell (8), Python (4), linker (3) unchanged with
+  routes above. Local proof on the exact tree:
+  pure-kit CI PASS (bootstrap gen2=gen3 byte-identical,
+  library 63/63, differential mismatch 0), aggregate
+  96/96, QEMU native smoke 30/30. CI on the PR head
+  is the route proof; draft only, no merge.

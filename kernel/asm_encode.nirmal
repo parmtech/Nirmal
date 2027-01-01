@@ -113,3 +113,32 @@
     ਪਾਓ(244);
     ਪਾਓ(235); ਪਾਓ(242);
 }
+
+// kernel/user.s fault probes at fixed offsets
+// 0x300/0x320/0x340/0x360/0x380, each resuming 16 B
+// after its start. The native boot object is emitted
+// by --write-user-start (byte-identical 917 B); these
+// encoders are the golden-proven pieces. kind:
+// 0 cli, 1 mov al,[0x100000], 2 movb $0,0x800000,
+// 3 mov al,[r14], 4 jmp rcx; ud2. Kinds 0..3 end
+// with jmp rel32 to fail (site = probe address).
+ਜਨਤਕ ਕੰਮ ਯੂਜ਼ਰਪ੍ਰੋਬ(kind: ਪੂਰਨ੩੨, ਸਾਈਟ: ਪੂਰਨ੩੨,
+                     fail: ਪੂਰਨ੩੨) {
+    ਸਾਫ਼ਕਰੋ();
+    ਜੇ kind == 0 {
+        ਪਾਓ(250); // cli
+    } ਨਹੀਂਤਾਂ ਜੇ kind == 1 {
+        ਪਾਓ(138); ਪਾਓ(4); ਪਾਓ(37);
+        ਪਾਓ੩੨(1048576); // mov al,[0x100000]
+    } ਨਹੀਂਤਾਂ ਜੇ kind == 2 {
+        ਪਾਓ(198); ਪਾਓ(4); ਪਾਓ(37);
+        ਪਾਓ੩੨(8388608); ਪਾਓ(0); // movb $0,0x800000
+    } ਨਹੀਂਤਾਂ ਜੇ kind == 3 {
+        ਪਾਓ(65); ਪਾਓ(138); ਪਾਓ(6); // mov al,[r14]
+    } ਨਹੀਂਤਾਂ {
+        ਪਾਓ(255); ਪਾਓ(225); // jmp rcx
+        ਯੂਡੀ੨();
+        ਵਾਪਸ;
+    }
+    ਛਾਲ(ਸਾਈਟ, fail);
+}
