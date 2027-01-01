@@ -312,7 +312,7 @@
     ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -10; }
     ਵਾਪਸ 0;
 }
-ਕੰਮ decode_symbols(nused: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਕੰਮ decode_symbols(nused: ਪੂਰਨ੩੨, nsel: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ i = 0;
     // Symbol loop: RUNA/RUNB runs + MTF literals.
     i = 0;
@@ -448,7 +448,7 @@
     }
     ਰੱਖ lengths_status = read_lengths();
     ਜੇ lengths_status != 0 { ਵਾਪਸ lengths_status; }
-    ਰੱਖ symbols_status = decode_symbols(nused);
+    ਰੱਖ symbols_status = decode_symbols(nused, nsel);
     ਜੇ symbols_status != 0 { ਵਾਪਸ symbols_status; }
     ਰੱਖ out_start = bz_state[1];
     ਰੱਖ expand_status = expand_block(orig, max_out);
