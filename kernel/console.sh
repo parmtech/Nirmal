@@ -63,6 +63,9 @@ console_images() {
     "$native_kit/nirmal-native" "$out/adapter.ll" \
         --emit-object --emitter-runtime > "$out/adapter-nirmal.o" 2>>"$out/status.log" || native_status=$?
     echo "shell adapter native status $native_status" | tee -a "$out/status.log"
+    wc -c "$out/adapter.ll" | tee -a "$out/status.log"
+    grep -c '^define' "$out/adapter.ll" | tee -a "$out/status.log"
+    grep -E 'declare' "$out/adapter.ll" | tee -a "$out/status.log"
     [[ "$native_status" == 0 ]]
     nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
     cat "$out/adapter.symbols" | tee -a "$out/status.log"
