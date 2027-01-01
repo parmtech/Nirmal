@@ -32,7 +32,7 @@ console_images() {
     shell_status=0
     "$native_kit/nirmal-emitter" kernel/shell_adapter.nirmal \
         kernel/shell_core_extern.nirmal \
-        --driver-strict --single-core --driver-library \
+        --driver-strict --single-core --export shell_main=shell_main \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_request=console_request \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_lines=console_lines \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਸਾਫ਼=pub8553359m563257 \
