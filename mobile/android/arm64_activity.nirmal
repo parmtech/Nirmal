@@ -177,7 +177,7 @@
         ਜੇ !emit(enc_mov(0, 19)) { ਵਾਪਸ ਝੂਠ; }
         ਜੇ !emit(enc_movz_x(1, 0)) { ਵਾਪਸ ਝੂਠ; }
         ਜੇ !emit(enc_movz_x(2, 0)) { ਵਾਪਸ ਝੂਠ; }
-        ਰੱਖ at = aa_state[0] * 4;
+        ਬਦਲ at = aa_state[0] * 4;
         ਜੇ !emit(enc_bl(plt0 - at)) { ਵਾਪਸ ਝੂਠ; }
         ਜੇ !emit(enc_mov(0, 19)) { ਵਾਪਸ ਝੂਠ; }
         at = aa_state[0] * 4;
