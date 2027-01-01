@@ -84,11 +84,14 @@
     // Rowid order and unknown table fail closed.
     ਜੇ ਐਸਕਿਊਲਾਈਟ::row_begin(1, 300) { ਵਾਪਸ 17; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::row_begin(9, 1) { ਵਾਪਸ 18; }
+    ਲਿਖੋ("SQLITE_PHASE_BUILD\n");
     ਰੱਖ n = ਐਸਕਿਊਲਾਈਟ::build();
+    ਲਿਖੋ("SQLITE_PHASE_VALIDATE\n");
     ਜੇ n < 20480 || n % 4096 != 0 { ਵਾਪਸ 19; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::table_root(0) != 2 { ਵਾਪਸ 20; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::table_root(1) != 3 { ਵਾਪਸ 21; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::validate() != 4 { ਵਾਪਸ 22; }
+    ਲਿਖੋ("SQLITE_PHASE_EMIT\n");
     ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(0) != 2 { ਵਾਪਸ 23; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(1) != 300 { ਵਾਪਸ 24; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(2) != 121 { ਵਾਪਸ 44; }

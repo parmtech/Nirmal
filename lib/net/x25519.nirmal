@@ -208,6 +208,22 @@
         i = i + 1;
     }
 }
+// dst = src * 121665 (a24), limb-wise with carry.
+ਕੰਮ fe_mul_a24(dst: ਪੂਰਨ੩੨, src: ਪੂਰਨ੩੨) {
+    ਬਦਲ carry_v: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਰੱਖ ev: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(fe[src * 16 + i]);
+        ਰੱਖ acc: ਕੁਦਰਤੀ੬੪
+            = ev * ਜਾਂਚਬਦਲੀ(121665) + carry_v;
+        fe[dst * 16 + i] = ਜਾਂਚਬਦਲੀ(acc & 65535);
+        carry_v = acc >> 16;
+        i = i + 1;
+    }
+    fe[dst * 16] = fe[dst * 16]
+        + ਜਾਂਚਬਦਲੀ(ਜਾਂਚਬਦਲੀ(38) * carry_v);
+    fe_carry(dst);
+}
 // Compute X25519(scalar, u) into out_byte 0..31.
 // Returns false on wrong input length or all-zero
 // output (small-order peer point), never a weak secret.
@@ -231,8 +247,8 @@
     ਬਦਲ swap = 0;
     ਬਦਲ t = 254;
     ਜਦਤੱਕ t >= 0 {
-        ਰੱਖ bit = (x_scalar[t / 8] >> (t % 8)) & 1;
-        swap = swap ^ bit;
+        ਰੱਖ kbit = (x_scalar[t / 8] >> (t % 8)) & 1;
+        swap = swap ^ kbit;
         fe_cswap(swap, 1, 3);
         fe_cswap(swap, 2, 4);
         fe_add(5, 1, 2);
@@ -250,22 +266,10 @@
         fe_mul(14, 14, 14);
         fe_mul(4, 0, 14);
         fe_mul(1, 6, 8);
-        // z2 = E * (AA + a24*E), a24 = 121665.
-        ਬਦਲ a24_carry: ਕੁਦਰਤੀ੬੪ = 0;
-        i = 0;
-        ਜਦਤੱਕ i < 16 {
-            ਰੱਖ ev: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(fe[9 * 16 + i]);
-            ਰੱਖ acc: ਕੁਦਰਤੀ੬੪ = ev * ਜਾਂਚਬਦਲੀ(121665) + a24_carry;
-            fe[14 * 16 + i] = ਜਾਂਚਬਦਲੀ(acc & 65535);
-            a24_carry = acc >> 16;
-            i = i + 1;
-        }
-        fe[14 * 16] = fe[14 * 16]
-            + ਜਾਂਚਬਦਲੀ(ਜਾਂਚਬਦਲੀ(38) * a24_carry);
-        fe_carry(14);
+        fe_mul_a24(14, 9);
         fe_add(14, 6, 14);
         fe_mul(2, 9, 14);
-        swap = bit;
+        swap = kbit;
         t = t - 1;
     }
     fe_cswap(swap, 1, 3);
@@ -273,12 +277,12 @@
     fe_inv(14, 2);
     fe_mul(1, 1, 14);
     fe_encode(1);
-    ਬਦਲ any = 0;
+    ਬਦਲ found = 0;
     i = 0;
     ਜਦਤੱਕ i < 32 {
-        ਜੇ x_out[i] != 0 { any = 1; }
+        ਜੇ x_out[i] != 0 { found = 1; }
         i = i + 1;
     }
-    ਜੇ any == 1 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ found == 1 { ਵਾਪਸ ਸੱਚ; }
     ਵਾਪਸ ਝੂਠ;
 }
