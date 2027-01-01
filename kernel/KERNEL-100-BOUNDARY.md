@@ -258,8 +258,8 @@ above with their routes; this slice does not claim them.
 
 Gate extra tests 30 -> 33 (driver_guest, driver_volume,
 driver_system; asm_encode goldens extended in place).
-Kernel code 129 -> 135 files, 622,549 -> 658,545 B;
-Nirmal 54 -> 60 files, 294,600 -> 330,596 B = 50.20%
+Kernel code 129 -> 135 files, 622,549 -> 659,445 B;
+Nirmal 54 -> 60 files, 294,600 -> 331,496 B = 50.27%
 (was 47.32%). Foreign kernel files still 75, deleted 0:
 every C driver still owns its CPU/port/MMIO surface and
 its callers, so the deletion gate (parity + caller
