@@ -262,21 +262,21 @@ jobs:
               def dynstr(off):
                   end = data.index(b"\0", strtab + off)
                   return data[strtab + off:end].decode()
-              assert dynstr(tags[1][0]) == "libandroid.so", tags.get(1)
-              assert tags[3][0] == 32776, tags.get(3)
-              assert tags[20][0] == 7 and tags[2][0] == 48
+              assert [dynstr(o) for o in tags[1]] == ["libandroid.so", "liblog.so"], tags.get(1)
+              assert tags[3][0] == 32856, tags.get(3)
+              assert tags[20][0] == 7 and tags[2][0] == 288
               jmprel = tags[23][0]
               symtab = tags[6][0]
               names = []
-              for i in range(2):
+              for i in range(12):
                   r_off, r_info, _add = struct.unpack_from("<QQq", data, jmprel + i * 24)
-                  assert r_off == 32776 + i * 8, r_off
+                  assert r_off == 32856 + i * 8, r_off
                   assert r_info & 0xFFFFFFFF == 1026, r_info
                   sym = r_info >> 32
                   st_name = struct.unpack_from("<I", data, symtab + sym * 24)[0]
                   names.append(dynstr(st_name))
-              assert names == ["ANativeWindow_lock", "ANativeWindow_unlockAndPost"], names
-              print("arm64 .so: DT_NEEDED libandroid.so, PLTGOT/JMPREL jump slots exact")
+              assert names == ["ANativeWindow_lock", "ANativeWindow_unlockAndPost", "ANativeWindow_setBuffersGeometry", "__android_log_print", "AInputQueue_attachLooper", "AInputQueue_detachLooper", "ALooper_prepare", "AInputQueue_getEvent", "AInputQueue_preDispatchEvent", "AInputQueue_finishEvent", "AInputEvent_getType", "AMotionEvent_getAction"], names
+              print("arm64 .so: DT_NEEDED libandroid.so+liblog.so, 12 PLTGOT/JMPREL jump slots exact")
           except Exception as exc:
               print(f"::notice title=arm64 ELF parse fail::{exc!r} tags={tags if 'tags' in dir() else None}")
               raise
