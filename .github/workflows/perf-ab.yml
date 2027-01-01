@@ -1,0 +1,83 @@
+name: Nirmal perf A/B (branch/array/divmod/call vs C/Rust/Zig)
+# Runtime-bound A/B algorithms, fair arms: Nirmal (traps always on),
+# gcc/clang -O2 -march=native, gcc -ftrapv (safety-matched), rust -O,
+# rust overflow-checks=on (safety-matched), zig ReleaseFast/ReleaseSafe.
+# Bound via argv so no arm wins by constant closed-form/loop-summary.
+# Numbers only; no speed claim is made by this workflow.
+on:
+  pull_request:
+    paths:
+      - 'benchmarks/bench.py'
+      - 'benchmarks/src/**'
+      - 'compiler/selfhost/**'
+      - 'compiler/native/**'
+      - '.github/workflows/perf-ab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: perf-ab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  perf-ab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Toolchain versions (missing is reported, never guessed)
+        run: |
+          set -uo pipefail
+          gcc --version | head -n1 || echo "gcc MISSING"
+          clang --version | head -n1 || echo "clang MISSING"
+          rustc --version || echo "rustc MISSING"
+          python3 --version
+          nproc; uname -a
+          grep -m1 'model name' /proc/cpuinfo || true
+      - name: Install Zig via pip ziglang (best effort, pinned)
+        run: |
+          set -uo pipefail
+          if python3 -m pip install --user 'ziglang==0.14.1'; then
+            python3 -m ziglang version || true
+          else
+            echo "ziglang install failed; zig arms will report missing"
+          fi
+      - name: Download pinned seed and verify every digest
+        run: |
+          set -euo pipefail
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest" | head -n1; }
+          test "$(get status)" = "PUBLISHED"
+          mkdir -p seed-download seed
+          curl --proto '=https' --tlsv1.2 -fsSL \
+            -o seed-download/seed.tar.gz "$(get asset_url)"
+          echo "$(get asset_sha256)  seed-download/seed.tar.gz" \
+            | sha256sum -c -
+          tar --no-same-owner --no-same-permissions \
+            -xzf seed-download/seed.tar.gz -C seed
+          for tool in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
+            test -x "seed/$tool"
+            echo "$(get "$tool"_sha256)  seed/$tool" | sha256sum -c -
+          done
+          test "$(find seed -type f | wc -l)" -eq 4
+      - name: Rebuild Nirmal driver from this PR source with the seed
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/results/gen1"
+          test -x results/gen1/nirmal-self
+          ls -l results/gen1
+      - name: Runtime-bound A/B benchmark (15 interleaved rounds)
+        run: |
+          set -euo pipefail
+          export NIRMAL_BIN="$PWD/results/gen1/nirmal-self"
+          if python3 -m ziglang version >/dev/null 2>&1; then
+            export ZIG="python3 -m ziglang"
+          fi
+          python3 benchmarks/bench.py --ab --ab-rounds 15 | tee perf-ab.txt
+          python3 benchmarks/bench.py --ab --ab-rounds 5 --json > perf-ab.json
+          cat perf-ab.json
