@@ -239,10 +239,10 @@ jobs:
           status=0
           ./results/sum42 || status=$?
           test "$status" = 42
-          python3 -u compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD" | tee results/aggregate.log || echo "::error title=aggregate::$(tail -c 1200 results/aggregate.log | tr '\n' ' ')"
+          python3 -u compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD" | tee results/aggregate.log
           sed -n 's/^extra_test=//p' compiler/selfhost/pure-kit-gate-manifest.txt > results/expected-extra
           awk '$1 ~ /^(kernel|samples|mobile)\// && $2 == 42 {print $1}' results/aggregate.log > results/actual-extra
-          diff -u results/expected-extra results/actual-extra || echo "::error title=extra-diff::$(diff -u results/expected-extra results/actual-extra | head -c 1200 | tr '\n' ' ')"
+          diff -u results/expected-extra results/actual-extra
       - name: Boot native payloads with QEMU
         run: |
           sudo apt-get update -qq
