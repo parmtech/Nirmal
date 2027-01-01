@@ -27,7 +27,9 @@ console_images() {
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_lines=console_lines \
         > "$out/adapter.ll" 2>>"$out/status.log" || shell_status=$?
     echo "shell adapter emitter status $shell_status" | tee -a "$out/status.log"
-    tail -n 5 "$out/adapter.ll" | tee -a "$out/status.log"
+    wc -c "$out/adapter.ll" | tee -a "$out/status.log"
+    grep -c '^define' "$out/adapter.ll" | tee -a "$out/status.log"
+    grep -E '^@|declare' "$out/adapter.ll" | head -n 20 | tee -a "$out/status.log"
     [[ "$shell_status" == 42 ]]
     local native_status=0
     "$native_kit/nirmal-native" "$out/adapter.ll" \
