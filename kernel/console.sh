@@ -19,6 +19,14 @@ console_images() {
     "$native_kit/nirmal-native" --write-guest-console > "$out/app-io-shim.o"
     "$native_kit/nirmal-native" --write-guest-start > "$out/calc-entry.o"
     app_io+=("$out/app-io-shim.o")
+    for probe in "kernel/shell.nirmal" "kernel/shell_core.nirmal kernel/shell.nirmal"; do
+        probe_status=0
+        # shellcheck disable=SC2086
+        "$native_kit/nirmal-emitter" $probe --driver-strict --single-core --driver-library > "$out/probe.ll" 2>/dev/null || probe_status=$?
+        probe_native=0
+        "$native_kit/nirmal-native" "$out/probe.ll" --emit-object > "$out/probe.o" 2>/dev/null || probe_native=$?
+        echo "shell probe [$probe] emitter $probe_status native $probe_native" | tee -a "$out/status.log"
+    done
     local shell_status=0
     "$native_kit/nirmal-emitter" kernel/shell_adapter.nirmal \
         kernel/shell_core.nirmal kernel/shell.nirmal \
