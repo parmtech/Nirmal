@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+// Certificate verification acceptance (slice C4):
+// OpenSSL-generated chain RSA root -> ECDSA P-256
+// intermediate -> Ed25519 leaf (SAN example.com,
+// *.example.org), ECDSA and RSA leaves under the root,
+// CertificateVerify signatures (Ed25519 / ECDSA raw /
+// RSA-PSS) over a fixed transcript hash, plus hostname,
+// expiry and wrong-anchor failures. Fixture certs only
+// (generated 2027-01-01, valid to 2036); no production
+// trust anchor is embedded. Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਸਰਟਜਾਂਚ;
+
+ਕੰਮ hex_val(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ byte_at(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ hex_val(ਬਾਈਟ(s, i * 2)) * 16
+        + hex_val(ਬਾਈਟ(s, i * 2 + 1));
+}
+ਕੰਮ load_slot(slot: ਪੂਰਨ੩੨, hex: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i * 2 < ਲੰਬਾਈ(hex) {
+        ਜੇ !ਸਰਟਜਾਂਚ::slot_put(slot, byte_at(hex, i)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ load_sig(hex: ਲਿਖਤ) -> ਤਰਕ {
+    ਸਰਟਜਾਂਚ::sig_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i * 2 < ਲੰਬਾਈ(hex) {
+        ਜੇ !ਸਰਟਜਾਂਚ::sig_put(byte_at(hex, i)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ load_root(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸਰਟਜਾਂਚ::slot_clear(slot);
+    ਜੇ !load_slot(slot, "30820309308201f1a00302010202146aa56fd5a413cf4a1ae1bb23a3ae570554b7aaa9300d06092a864886f70d01010b") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "0500301b3119301706035504030c104e69726d616c205465737420526f6f74301e170d3237303130313033303033355a") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "170d3336313232393033303033355a301b3119301706035504030c104e69726d616c205465737420526f6f7430820122") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "300d06092a864886f70d01010105000382010f003082010a0282010100bbec476d6f48c68c8ba67e70e1825234d2811d") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "fa93d71bf8784dd1afa2a688430c765bdd300638b1c260d42fe3a98fb80a81500668cf339436d744f808e169e957d7cf") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "96d01218f036bf45a96c1de3dee35d51900b61ecd81f5e191fc55c43768a7b9fb62495585b79e082e7c2e8d6a7d395cf") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "962b9205b1017c638f95fe516076dc98a704468f4476f86071d5e1a54483b8bd7c236326213587e90ab32362fedb9cb1") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "780ac743b118ad6eb15858a797f3b7c7bf2dfffa9a87280bfafeb8a8c13c53bd4e77e9810d9604aa578524a560bf755e") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "ad3c73e342a4beaea7246b5a6b91e79aba56df9c12d002514b9612f834f10b091d60d12b7cf8b8be4f46d14535020301") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "0001a345304330120603551d130101ff040830060101ff020101300e0603551d0f0101ff040403020106301d0603551d") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "0e04160414144702bb9fcf9dc3d0624307a1f4253f61f79a12300d06092a864886f70d01010b050003820101009eb129") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "a5a49e90aa1371797360d77e3851bbcd98ca2f0c7abd139c564ae56ecc2d615cf7f883c3f5bc7a22cc2b8657c6a62c84") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "11f17ff3edd9ef08fecc57cf1951117b6abb2945db429418cf91095a364bee211578d7ff3fbb0d539c46acae0945feb3") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "f29bc5874a8596dffa73576ca74659905ac1b71b9ed07d2553cc4b377bdf04eca75c4514b1016614339dfcaf3d8e9890") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "756017d40bfa10c0dac6f1e901e3894de79d5af7722d85b6eae62ef7e439d2ab272b87544d1371bc587810e836b869af") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "9feacfe8d218f7059aef8f24022727357efff5162bcb5a9bd9acf19798c85cbce279b57d06816f8e1ae18a82faab42ab") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "05ae4be756197ccd83e60270d0") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ load_inter(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸਰਟਜਾਂਚ::slot_clear(slot);
+    ਜੇ !load_slot(slot, "308202673082014fa0030201020214687d405b198465a88bc38d897514e540663789e4300d06092a864886f70d01010b") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "0500301b3119301706035504030c104e69726d616c205465737420526f6f74301e170d3237303130313033303033355a") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "170d3336313232393033303033355a30233121301f06035504030c184e69726d616c205465737420496e7465726d6564") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "696174653059301306072a8648ce3d020106082a8648ce3d03010703420004c584382d0c669716d8a4a7a003a2667b72") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "ee4ade86994bce562cdb4e1fb51acaf970c95d4629c2ba0b474074f2e81f4825e6a75a1d47e8ba4db1a8592eb803baa3") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "66306430120603551d130101ff040830060101ff020100300e0603551d0f0101ff040403020106301d0603551d0e0416") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "041450e235cd7ed63fc2ab0c80a3377c97699ae40f21301f0603551d23041830168014144702bb9fcf9dc3d0624307a1") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "f4253f61f79a12300d06092a864886f70d01010b050003820101000cf2d3a0fd9c55a8d848044b0f535fc033385a1ac5") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "6079579e5aefe5199e64dcb1d42c71cb378b02e5fdeb2a070ec86f74824a795a04204478b724247335da5d30ac2c5d21") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "e5ef892ced86ec8fd090de1bcd185f12c6d5d48d7826b5d9d52991e5ea996b33af23c529a6ed073ca0e9e33d8f2473a3") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "09017b880ba5620f0507e5831ba097150848cd0fb97678c8c088e236d3629dd8bd4137e6b4853c19a68e49189cf27e23") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "9f39a390969489d12fc556d78f4c86ef25d23da889cb0a1bc297a2081b5f04e43617e75c62061723dcfde9e410097966") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "44970efe32f959bfe3dfb7999bb064d1e01f4e2ba7b3efa8005e4ee88378501ad3f2cad05ec4512c5f2568") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ load_leaf(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸਰਟਜਾਂਚ::slot_clear(slot);
+    ਜੇ !load_slot(slot, "308201aa30820150a003020102021444741a514385d24254f56b7c0775814bd9ec8da7300a06082a8648ce3d04030230") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "233121301f06035504030c184e69726d616c205465737420496e7465726d656469617465301e170d3237303130313033") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "303033355a170d3336313232393033303033355a30163114301206035504030c0b6578616d706c652e636f6d302a3005") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "06032b65700321008b53acf3fe85297827c09b03c6d2f9bd5b97de8ac84197e65436c3d381151eeea3819d30819a300c") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "0603551d130101ff04023000300e0603551d0f0101ff04040302078030130603551d25040c300a06082b060105050703") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "0130250603551d11041e301c820b6578616d706c652e636f6d820d2a2e6578616d706c652e6f7267301d0603551d0e04") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "160414f4d4cef86b3b66fcb571698dbf1456072d865a41301f0603551d2304183016801450e235cd7ed63fc2ab0c80a3") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "377c97699ae40f21300a06082a8648ce3d04030203480030450221009867a7458169326b5f91dbcf56da1839dcc6982b") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "81de350af42b22ce81c1e34802203e8b92ebc498968c9f29816cfc21308a0b24f8d9557becb5d12520e3ef0ed4c0") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ load_ecleaf(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸਰਟਜਾਂਚ::slot_clear(slot);
+    ਜੇ !load_slot(slot, "308202923082017aa0030201020214687d405b198465a88bc38d897514e540663789e5300d06092a864886f70d01010b") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "0500301b3119301706035504030c104e69726d616c205465737420526f6f74301e170d3237303130313033303033355a") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "170d3336313232393033303033355a30163114301206035504030c0b6578616d706c652e636f6d3059301306072a8648") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "ce3d020106082a8648ce3d0301070342000496d5cc812c880fa9df20e202d9b71569d0ace68036eca6b7e0ede169d14d") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "052e8a02d5afaa6114637dc689474cbb18f9e505108ff0d216c574f019ce18b12cdba3819d30819a300c0603551d1301") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "01ff04023000300e0603551d0f0101ff04040302078030130603551d25040c300a06082b060105050703013025060355") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "1d11041e301c820b6578616d706c652e636f6d820d2a2e6578616d706c652e6f7267301d0603551d0e04160414865afd") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "985e7365bb5e074bf90a78de7f17bdb234301f0603551d23041830168014144702bb9fcf9dc3d0624307a1f4253f61f7") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "9a12300d06092a864886f70d01010b0500038201010077692c646567e83d4f2c76bb86e190c44bc93e264c6ef8c938ca") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "be36c0a7829ba51c3d04d189d5eb45f7439a6f51a74890f1e0a9b21a98be05550440bd9531722b84a1af7aeb64f51bd3") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "243a9dc417f75351b800e2a2565da5fa5b708d47dafed2681f283d551fd2e60de4557f9925e3df4b42cb6c52b45f2ea0") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "546fd82b6e3df38c0e71d05dbaaf3bf53436dc21fc92d13ccf358f2267df9f2b9231d205d4b6c59fe304e8d7357a9450") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "183f761874d619bd1d1924d29d290b2247c2187df87facccbb77da6a811ee1c2fe0c639c304d006c7c308ad72a0a50ee") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "5efb67aa8b14cc32259500148cd1822e88dba34757fdf2c1d3a87b1fed8cf826c8343aa3dbdb") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ load_rsaleaf(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸਰਟਜਾਂਚ::slot_clear(slot);
+    ਜੇ !load_slot(slot, "3082035d30820245a0030201020214687d405b198465a88bc38d897514e540663789e6300d06092a864886f70d01010b") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "0500301b3119301706035504030c104e69726d616c205465737420526f6f74301e170d3237303130313033303033365a") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "170d3336313232393033303033365a30163114301206035504030c0b6578616d706c652e636f6d30820122300d06092a") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "864886f70d01010105000382010f003082010a0282010100cd772922a157395c9ae52e8c6e40c4f93803709f13aed937") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "2793f2aac8b3c53cd0e8f0eb7ffab422c52872fcec8b068e9089b76b140f6bcd9b2709190220ab0543207b03f10aca63") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "48dacffa6dcbb7480540b37b34e8abdea61cbd2f1af1fee2c35511de69f3825103326c1d36e61a9123df3e5d3770170e") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "46da9f640aab2ea5b7ac0f50df1c24df1b876a387b39c624f75f488ef11072cc6964791072a472c0a3b0da0c37d49070") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "bdbe6c84e7cceed1029d2b343803182ff82e70ca92e2a701814f52752a452d93994822573f355e46214eed1dc5cd7464") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "6da34355bf37024f78a78bfcb629ef014a5bd49e346e28e5ca344913324ff826b76074aa4951fed90203010001a3819d") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "30819a300c0603551d130101ff04023000300e0603551d0f0101ff04040302078030130603551d25040c300a06082b06") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "01050507030130250603551d11041e301c820b6578616d706c652e636f6d820d2a2e6578616d706c652e6f7267301d06") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "03551d0e04160414e85ac88d8d21f6ef41731130c55fffaeab789a56301f0603551d23041830168014144702bb9fcf9d") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "c3d0624307a1f4253f61f79a12300d06092a864886f70d01010b0500038201010035a40507f58813b3dc110f294caf3a") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "c1e12738c728a8af6c35d2166be356405b12389fed3f9547a8825bc64610c97b064da6c4265e958913f352aff5fe7723") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "16fc9aaecc5ca2e84fb7d987064e19b00b1066d972190cdf65612f2e5ebe5e90d55ed750f7febcf5dc145049cc20878a") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "ef0bce7c31edc982079f53583d39332373f2f0de7495b619adb3a1ca1e8217bf49eb9f82a678beef7d1547649d9f0f6f") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "82da3cb771b86ecafc319230e8b6c4e84d0385b521f5d7a16a21a6843279efa7205a3df9c317db9b55b08041b3cedb9b") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "a55cda0ad274d1464137b2cae818ec0b4b47e555387a8ac04635f4cbb069aa8e0491165e0329f5b34279f485ac79c559") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !load_slot(slot, "51") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ now: ਪੂਰਨ੬੪ = 1811808000;
+    ਸਰਟਜਾਂਚ::reset();
+    ਜੇ !load_leaf(0) { ਵਾਪਸ 1; }
+    ਜੇ !load_inter(1) { ਵਾਪਸ 2; }
+    ਜੇ !load_root(4) { ਵਾਪਸ 3; }
+    ਜੇ ਸਰਟਜਾਂਚ::leaf_alg() != 1 { ਵਾਪਸ 4; }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("example.com", now) != 0 {
+        ਵਾਪਸ 5;
+    }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("www.example.org", now)
+        != 0 { ਵਾਪਸ 6; }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("EXAMPLE.COM", now) != 0 {
+        ਵਾਪਸ 7;
+    }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("evil.example.com", now)
+        == 0 { ਵਾਪਸ 8; }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("a.b.example.org", now)
+        == 0 { ਵਾਪਸ 9; }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("example.org", now) == 0 {
+        ਵਾਪਸ 10;
+    }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("example.com", 1000000000)
+        == 0 { ਵਾਪਸ 11; }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("example.com", 2200000000)
+        == 0 { ਵਾਪਸ 12; }
+    ਜੇ !load_leaf(4) { ਵਾਪਸ 13; }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("example.com", now) == 0 {
+        ਵਾਪਸ 14;
+    }
+    ਜੇ !load_root(4) { ਵਾਪਸ 15; }
+    ਸਰਟਜਾਂਚ::hash_clear();
+    ਰੱਖ th = "71ae13d657be9dd0edce9d9ec85c827946998eafa7105f688e80d3efdc899060";
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਸਰਟਜਾਂਚ::hash_put(byte_at(th, i)) {
+            ਵਾਪਸ 16;
+        }
+        i = i + 1;
+    }
+    ਜੇ !load_sig("ff889becf551705175f6d2f0b5f38c3ddda6951c3b7f0cb7f75276bddbaafc26ffdb877ea91ac4e8daa62deb3b051da62f8707e38c6b8448ad7856696622ae0d") { ਵਾਪਸ 17; }
+    ਜੇ ਸਰਟਜਾਂਚ::certificate_verify(2055) != 0 {
+        ਵਾਪਸ 18;
+    }
+    ਜੇ ਸਰਟਜਾਂਚ::certificate_verify(1027) == 0 {
+        ਵਾਪਸ 19;
+    }
+    ਸਰਟਜਾਂਚ::slot_clear(1);
+    ਜੇ !load_ecleaf(0) { ਵਾਪਸ 20; }
+    ਜੇ ਸਰਟਜਾਂਚ::leaf_alg() != 2 { ਵਾਪਸ 21; }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("example.com", now) != 0 {
+        ਵਾਪਸ 22;
+    }
+    ਜੇ !load_sig("e6d829460ea464568836c1b22902c219a47892c832f021952e190040f3affecee417de646c4c7f6b73da40dfeb3225f8fe915aaeee197c4590da8a892db7e4a2") { ਵਾਪਸ 23; }
+    ਜੇ ਸਰਟਜਾਂਚ::certificate_verify(1027) != 0 {
+        ਵਾਪਸ 24;
+    }
+    ਜੇ !load_rsaleaf(0) { ਵਾਪਸ 25; }
+    ਜੇ ਸਰਟਜਾਂਚ::leaf_alg() != 5 { ਵਾਪਸ 26; }
+    ਜੇ ਸਰਟਜਾਂਚ::verify_chain("example.com", now) != 0 {
+        ਵਾਪਸ 27;
+    }
+    ਜੇ !load_sig("b5b166218b0a2df38fea3971d8ddbc66a2029144b34ff7e55972dcc5f61b41071c81724f7ecd8e72c3fac594ae8294f73019768cca6dca03f7438585465c305eb3e075fd6b61ba6e3a2c43ce3eca3f4b724c780c6c496ca4f7518286d61f50a31074028be2ba7fa53e502e32f1ecf22999f1d7814eacf140ff7da7c9101269b9d07049df5200f272c69cac9649bc5071255cd05d8cc8d744c7448e48d9da49b8be229e585c926acf6f5d19f745e3fc69350020af6fc67cc39e15ca1a0eb56b8b4835879210e030de49682d6acc4654522e2810d342b3fae7649154950f6035a7294ab7c2f84b7db9fc687e57791becbe451cfb8cc5e228f3224c4b7be63d6f21") { ਵਾਪਸ 28; }
+    ਜੇ ਸਰਟਜਾਂਚ::certificate_verify(2052) != 0 {
+        ਵਾਪਸ 29;
+    }
+    ਵਾਪਸ 42;
+}

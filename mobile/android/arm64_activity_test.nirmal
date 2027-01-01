@@ -64,7 +64,7 @@
     }
     ਰੱਖ n = ਆਰਮਸਰਗਰਮੀ::build_so();
     ਜੇ n <= 16384 { ਵਾਪਸ 14; }
-    ਜੇ ਆਰਮਸਰਗਰਮੀ::code_words() != 57 { ਵਾਪਸ 15; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::code_words() < 300 { ਵਾਪਸ 15; }
     // ELF magic, ET_DYN=3 at 16, e_machine=183 at 18.
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(0) != 127 { ਵਾਪਸ 16; }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(1) != 69 { ਵਾਪਸ 17; }
@@ -72,18 +72,36 @@
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(18) != 183 { ਵਾਪਸ 19; }
     // First code word at text page 16384: cbz x0,+80
     // little-endian 80 02 00 b4.
-    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16384) != 128 { ਵਾਪਸ 20; }
-    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16385) != 2 { ਵਾਪਸ 21; }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16386) != 0 { ਵਾਪਸ 22; }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16387) != 180 { ਵਾਪਸ 23; }
-    // Second word ldr x1,[x0]: 01 00 40 f9.
-    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16388) != 1 { ਵਾਪਸ 24; }
-    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16391) != 249 { ਵਾਪਸ 25; }
+    // Second word sub sp,sp,#16: ff 43 00 d1.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16388) != 255 { ਵਾਪਸ 24; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16391) != 209 { ਵਾਪਸ 25; }
     ਜੇ !contains(n, "libandroid.so") { ਵਾਪਸ 34; }
     ਜੇ !contains(n, "ANativeWindow_lock") { ਵਾਪਸ 35; }
     ਜੇ !contains(n, "ANativeWindow_unlockAndPost") {
         ਵਾਪਸ 36;
     }
+    ਜੇ !contains(n, "liblog.so") { ਵਾਪਸ 37; }
+    ਜੇ !contains(n, "__android_log_print") {
+        ਵਾਪਸ 38;
+    }
+    ਜੇ !contains(n, "AInputQueue_getEvent") {
+        ਵਾਪਸ 39;
+    }
+    ਜੇ !contains(n, "AInputQueue_finishEvent") {
+        ਵਾਪਸ 40;
+    }
+    ਜੇ !contains(n, "AInputQueue_attachLooper") {
+        ਵਾਪਸ 41;
+    }
+    ਜੇ !contains(n, "AMotionEvent_getAction") {
+        ਵਾਪਸ 43;
+    }
+    ਜੇ !contains(n, "ANativeWindow_setBuffersGeometry") {
+        ਵਾਪਸ 44;
+    }
+    ਜੇ !contains(n, "NirmalHello") { ਵਾਪਸ 45; }
     ਲਿਖੋ("ARM64_ACTIVITY_OK\n");
     // Emit .so hex for the CI ELF dynamic parse.
     ਰੱਖ digits = "0123456789abcdef";

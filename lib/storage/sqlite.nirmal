@@ -34,10 +34,10 @@
 // 7 schema_len 8 cur_rowid 9 reader varint len
 // 10 next_page 11 indexes 12 index_entries
 // 13 cur_is_index 14 icells_len 15 last_payload
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tname: [ਪੂਰਨ੩੨; 512];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tname_len: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tsql: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tsql_len: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tname: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tname_len: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tsql: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tsql_len: [ਪੂਰਨ੩੨; 8];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_troot: [ਪੂਰਨ੩੨; 8];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_trows: [ਪੂਰਨ੩੨; 8];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tlast: [ਪੂਰਨ੩੨; 8];
@@ -57,18 +57,18 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_first: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_count: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_rpayload: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_icells: [ਪੂਰਨ੩੨; 65536];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ioff: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ilen: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iidx: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ipayload: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iname: [ਪੂਰਨ੩੨; 512];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iname_len: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_itbl: [ਪੂਰਨ੩੨; 512];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_itbl_len: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_isql: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_isql_len: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iroot: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_icells: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ioff: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ilen: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iidx: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ipayload: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iname: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iname_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_itbl: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_itbl_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_isql: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_isql_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iroot: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_idiv: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ikey: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ikey_state: [ਪੂਰਨ੩੨; 4];
@@ -109,10 +109,10 @@
         i = i + 1;
     }
     i = 0;
-    ਜਦਤੱਕ i < 4 { sq_iroot[i] = 0; i = i + 1; }
+    ਜਦਤੱਕ i < 16 { sq_iroot[i] = 0; i = i + 1; }
 }
 ਜਨਤਕ ਕੰਮ add_table(name: ਲਿਖਤ, sql: ਲਿਖਤ) -> ਤਰਕ {
-    ਜੇ sq_state[0] >= 4 || ਲੰਬਾਈ(name) < 1 || ਲੰਬਾਈ(name) > 128
+    ਜੇ sq_state[0] >= 8 || ਲੰਬਾਈ(name) < 1 || ਲੰਬਾਈ(name) > 128
         || ਲੰਬਾਈ(sql) < 1 || ਲੰਬਾਈ(sql) > 512 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ t = sq_state[0];
     sq_tname_len[t] = ਲੰਬਾਈ(name);
@@ -175,6 +175,21 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਜਨਤਕ ਕੰਮ col_blob(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ sq_state[4] < 0 || sq_state[5] >= 12
+        || sq_state[6] + ਲੰਬਾਈ(s) > 32768 { ਵਾਪਸ ਝੂਠ; }
+    sq_ctype[sq_state[5]] = 3;
+    sq_ctoff[sq_state[5]] = sq_state[6];
+    sq_ctlen[sq_state[5]] = ਲੰਬਾਈ(s);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        sq_ctext[sq_state[6] + i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    sq_state[6] = sq_state[6] + ਲੰਬਾਈ(s);
+    sq_state[5] = sq_state[5] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
 // Text column made of count repeats of s (large TEXT
 // values for overflow-page snapshots without building
 // a giant literal). Total length bounded by the pool.
@@ -234,6 +249,7 @@
 ਕੰਮ serial_type(c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ sq_ctype[c] == 0 { ਵਾਪਸ 0; }
     ਜੇ sq_ctype[c] == 2 { ਵਾਪਸ 13 + 2 * sq_ctlen[c]; }
+    ਜੇ sq_ctype[c] == 3 { ਵਾਪਸ 12 + 2 * sq_ctlen[c]; }
     ਰੱਖ v = sq_cint_signed[c];
     ਜੇ v >= -128 && v <= 127 { ਵਾਪਸ 1; }
     ਜੇ v >= -32768 && v <= 32767 { ਵਾਪਸ 2; }
@@ -313,7 +329,7 @@
                 i = i + 1;
             }
         }
-        ਜੇ sq_ctype[c] == 2 {
+        ਜੇ sq_ctype[c] == 2 || sq_ctype[c] == 3 {
             ਬਦਲ i = 0;
             ਜਦਤੱਕ i < sq_ctlen[c] {
                 pool_put(pool, p,
@@ -446,7 +462,7 @@
 // CREATE INDEX passes its sql text.
 ਜਨਤਕ ਕੰਮ add_index(name: ਲਿਖਤ, tbl_name: ਲਿਖਤ,
         sql: ਲਿਖਤ) -> ਤਰਕ {
-    ਜੇ sq_state[11] >= 4 || ਲੰਬਾਈ(name) < 1
+    ਜੇ sq_state[11] >= 16 || ਲੰਬਾਈ(name) < 1
         || ਲੰਬਾਈ(name) > 128 || ਲੰਬਾਈ(tbl_name) < 1
         || ਲੰਬਾਈ(tbl_name) > 128 || ਲੰਬਾਈ(sql) > 512 {
         ਵਾਪਸ ਝੂਠ;
@@ -476,7 +492,7 @@
 ਜਨਤਕ ਕੰਮ index_entry_begin(idx: ਪੂਰਨ੩੨,
         rowid: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ idx < 0 || idx >= sq_state[11] || rowid < 1
-        || sq_state[12] >= 2048 || sq_state[4] >= 0 {
+        || sq_state[12] >= 8192 || sq_state[4] >= 0 {
         ਵਾਪਸ ਝੂਠ;
     }
     sq_state[4] = idx;
@@ -562,7 +578,7 @@
     }
     ਰੱਖ at = sq_state[14];
     ਰੱਖ n = encode_index_cell(at, sq_state[8]);
-    ਜੇ n < 0 || at + n > 65536 {
+    ਜੇ n < 0 || at + n > 262144 {
         sq_state[4] = -1;
         sq_state[13] = 0;
         ਵਾਪਸ ਝੂਠ;

@@ -62,7 +62,7 @@ jobs:
           rc=0
           results/sha256-stream-test || rc=$?
           test "$rc" = 42
-          "$N" build dictionary/npud.nirmal dictionary/sha256_stream.nirmal --single-core -o results/npud-nirmal
+          "$N" build dictionary/npud.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal --single-core -o results/npud-nirmal
           A="dictionary/seed.tsv dictionary/seed_pa_glosses.tsv dictionary/sources.json"
           results/npud-nirmal $A summary > results/nirmal-summary.json
           diff -u results/dictionary-summary.json results/nirmal-summary.json
@@ -79,6 +79,21 @@ jobs:
           results/npud-nirmal results/seed-mutated.tsv dictionary/seed_pa_glosses.tsv dictionary/sources.json summary > results/mutated.out || rc=$?
           test "$rc" = 1
           test ! -s results/mutated.out
+          # C4: audit/expansion/complete byte-identical diffs
+          results/npud-nirmal $A audit-corpus compiler/tests/fixtures/dialect-forms-2752.tsv > results/ni-audit.json
+          diff -u results/corpus-gaps.json results/ni-audit.json
+          B="$A dictionary/expansion.tsv dictionary/form_review.tsv dictionary/expansion_sources.json"
+          ls dictionary/*expansion* dictionary/*form_review* dictionary/*sources*.json
+          results/npud-nirmal $B expansion-summary > results/ni-exp-summary.json
+          diff -u results/expanded-summary.json results/ni-exp-summary.json
+          results/npud-nirmal $B expansion-export > results/ni-exp.jsonl
+          diff -u results/expanded-dictionary.jsonl results/ni-exp.jsonl
+          C="$B dictionary/seed_pa_gloss_completion.tsv dictionary/completion_sources.json"
+          ls dictionary/*completion*
+          results/npud-nirmal $C complete-summary > results/ni-comp-summary.json
+          diff -u results/bilingual-summary.json results/ni-comp-summary.json
+          results/npud-nirmal $C complete-export > results/ni-comp.jsonl
+          diff -u results/bilingual-dictionary.jsonl results/ni-comp.jsonl
       - name: Nirmal bzip2/SQLite/TLS/X25519 parity (100% slice C2+C3)
         run: |
           set -euo pipefail

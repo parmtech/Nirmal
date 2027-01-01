@@ -1,0 +1,425 @@
+// SPDX-License-Identifier: Apache-2.0
+// Wikidata offline logic in Nirmal: batch discovery,
+// catalog parse, batch decode validation, partition
+// (accepted/quarantine via projection), dump array
+// scan, SHA-1 publisher checksum. Live fetch is the
+// HTTPS client route; this CLI works on saved bytes
+// so fixture parity is testable without network.
+// Bounds: ids 10001, line 262144 (DOM pool bound).
+ਮੋਡੀਊਲ ਵਿਕੀਆਫਲਾਈਨ;
+ਵਰਤ ਜੇਸਨਡੋਮ;
+ਵਰਤ ਵਿੱਕੀਡਾਟਾ;
+ਵਰਤ ਬਾਈਨਰੀ;
+ਵਰਤ ਸ਼ਾ੧;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_ids: [ਪੂਰਨ੩੨; 10001];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_state: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_digits: [ਪੂਰਨ੩੨; 12];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_selected: [ਪੂਰਨ੩੨; 200];
+
+ਕੰਮ print_int(v: ਪੂਰਨ੩੨) {
+    ਜੇ v == 0 { ਲਿਖੋ("0"); ਵਾਪਸ; }
+    ਬਦਲ x = v;
+    ਜੇ x < 0 { ਲਿਖੋ("-"); x = 0 - x; }
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ x > 0 {
+        wo_digits[n] = x % 10;
+        n = n + 1;
+        x = x / 10;
+    }
+    ਬਦਲ i = n - 1;
+    ਰੱਖ hex = "0123456789";
+    ਜਦਤੱਕ i >= 0 {
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, wo_digits[i], 1));
+        i = i - 1;
+    }
+}
+ਕੰਮ print_lid(v: ਪੂਰਨ੩੨) {
+    ਲਿਖੋ("L");
+    print_int(v);
+}
+ਕੰਮ str_eq_pool(node: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(node) != 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜੇਸਨਡੋਮ::str_len(node) != ਲੰਬਾਈ(s) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ a = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::str_start(node) + i);
+        ਜੇ a != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ parse_lid_pool(node: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // value = https?://www.wikidata.org/entity/L<n>
+    ਜੇ ਜੇਸਨਡੋਮ::node_type(node) != 4 { ਵਾਪਸ -1; }
+    ਰੱਖ start = ਜੇਸਨਡੋਮ::str_start(node);
+    ਰੱਖ len = ਜੇਸਨਡੋਮ::str_len(node);
+    ਬਦਲ slash = -1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਜੇਸਨਡੋਮ::pool_byte(start + i) == 47 {
+            slash = i;
+        }
+        i = i + 1;
+    }
+    ਜੇ slash < 0 || slash + 2 >= len { ਵਾਪਸ -1; }
+    ਜੇ ਜੇਸਨਡੋਮ::pool_byte(start + slash + 1) != 76 {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ v = 0;
+    i = slash + 2;
+    ਜੇ ਜੇਸਨਡੋਮ::pool_byte(start + i) < 49 ||
+        ਜੇਸਨਡੋਮ::pool_byte(start + i) > 57 {
+        ਵਾਪਸ -1;
+    }
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ d = ਜੇਸਨਡੋਮ::pool_byte(start + i);
+        ਜੇ d < 48 || d > 57 { ਵਾਪਸ -1; }
+        v = v * 10 + (d - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ sort_ids(n: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ j = i;
+        ਜਦਤੱਕ j > 0 && wo_ids[j - 1] > wo_ids[j] {
+            ਰੱਖ tmp = wo_ids[j - 1];
+            wo_ids[j - 1] = wo_ids[j];
+            wo_ids[j] = tmp;
+            j = j - 1;
+        }
+        i = i + 1;
+    }
+}
+ਕੰਮ contains_id(n: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ wo_ids[i] == v { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ collect_bindings(raw: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(raw);
+    ਜੇ root < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ results = ਜੇਸਨਡੋਮ::get(root, "results");
+    ਜੇ results < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ bindings = ਜੇਸਨਡੋਮ::get(results, "bindings");
+    ਜੇ bindings < 0 ||
+        ਜੇਸਨਡੋਮ::node_type(bindings) != 5 {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ n = 0;
+    ਬਦਲ row = ਜੇਸਨਡੋਮ::child(bindings);
+    ਜਦਤੱਕ row >= 0 {
+        ਜੇ n >= 10001 { ਵਾਪਸ -1; }
+        ਰੱਖ lex = ਜੇਸਨਡੋਮ::get(row, "lexeme");
+        ਜੇ lex < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ typ = ਜੇਸਨਡੋਮ::get(lex, "type");
+        ਜੇ typ < 0 || !str_eq_pool(typ, "uri") {
+            ਵਾਪਸ -1;
+        }
+        ਰੱਖ val = ਜੇਸਨਡੋਮ::get(lex, "value");
+        ਜੇ val < 0 { ਵਾਪਸ -1; }
+        ਰੱਖ v = parse_lid_pool(val);
+        ਜੇ v <= 0 { ਵਾਪਸ -1; }
+        wo_ids[n] = v;
+        n = n + 1;
+        row = ਜੇਸਨਡੋਮ::next(row);
+    }
+    ਵਾਪਸ n;
+}
+ਕੰਮ pilot_id(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i == 0 { ਵਾਪਸ 8370; }
+    ਜੇ i == 1 { ਵਾਪਸ 45436; }
+    ਜੇ i == 2 { ਵਾਪਸ 680110; }
+    ਜੇ i == 3 { ਵਾਪਸ 740318; }
+    ਜੇ i == 4 { ਵਾਪਸ 750580; }
+    ਵਾਪਸ 907713;
+}
+ਕੰਮ cmd_discover(path: ਲਿਖਤ, limit: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ limit < 6 || limit > 200 { ਵਾਪਸ 2; }
+    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
+    ਰੱਖ found = collect_bindings(raw);
+    ਜੇ found <= 0 || found > 201 { ਵਾਪਸ 1; }
+    sort_ids(found);
+    // dedupe in place
+    ਬਦਲ uniq = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < found {
+        ਜੇ uniq == 0 || wo_ids[i] != wo_ids[uniq - 1] {
+            wo_ids[uniq] = wo_ids[i];
+            uniq = uniq + 1;
+        }
+        i = i + 1;
+    }
+    ਬਦਲ pilot_in = 0;
+    i = 0;
+    ਜਦਤੱਕ i < 6 {
+        ਰੱਖ has = contains_id(uniq, pilot_id(i));
+        ਜੇ has { pilot_in = pilot_in + 1; }
+        i = i + 1;
+    }
+    // selected: pilots then unique, truncated
+    ਬਦਲ sel = 0;
+    i = 0;
+    ਜਦਤੱਕ i < 6 && sel < limit {
+        wo_selected[sel] = pilot_id(i);
+        sel = sel + 1;
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < uniq && sel < limit {
+        ਬਦਲ seen = ਝੂਠ;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < sel {
+            ਜੇ wo_selected[j] == wo_ids[i] { seen = ਸੱਚ; }
+            j = j + 1;
+        }
+        ਜੇ seen == ਝੂਠ {
+            wo_selected[sel] = wo_ids[i];
+            sel = sel + 1;
+        }
+        i = i + 1;
+    }
+    ਲਿਖੋ("returned_rows=");
+    print_int(found);
+    ਲਿਖੋ(" unique=");
+    print_int(uniq);
+    ਲਿਖੋ(" duplicates=");
+    print_int(found - uniq);
+    ਲਿਖੋ(" pilot_in_discovery=");
+    print_int(pilot_in);
+    ਲਿਖੋ(" selected=");
+    print_int(sel);
+    ਲਿਖੋ("\n");
+    i = 0;
+    ਜਦਤੱਕ i < sel {
+        print_lid(wo_selected[i]);
+        ਲਿਖੋ("\n");
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ cmd_catalog(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
+    ਰੱਖ n = collect_bindings(raw);
+    ਜੇ n <= 0 { ਵਾਪਸ 1; }
+    sort_ids(n);
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < n {
+        ਜੇ wo_ids[i] == wo_ids[i - 1] { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਲਿਖੋ("catalog=");
+    print_int(n);
+    ਲਿਖੋ(" capped=");
+    ਜੇ n == 10001 { ਲਿਖੋ("true"); }
+    ਜੇ n != 10001 { ਲਿਖੋ("false"); }
+    ਲਿਖੋ("\n");
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        print_lid(wo_ids[i]);
+        ਲਿਖੋ("\n");
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ parse_int(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = 0;
+    ਬਦਲ i = 0;
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ -1; }
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ d = ਬਾਈਟ(s, i);
+        ਜੇ d < 48 || d > 57 { ਵਾਪਸ -1; }
+        v = v * 10 + (d - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ cmd_sha1(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(path) == 0 { ਵਾਪਸ 1; }
+    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
+    ਸ਼ਾ੧::reset();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(raw) {
+        ਰੱਖ ok = ਸ਼ਾ੧::update_byte(ਬਾਈਟ(raw, i));
+        ਜੇ ok == ਝੂਠ { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਰੱਖ fin = ਸ਼ਾ੧::finish();
+    ਜੇ fin == ਝੂਠ { ਵਾਪਸ 1; }
+    ਬਦਲ d = 0;
+    ਜਦਤੱਕ d < 40 {
+        ਲਿਖੋ(ਸ਼ਾ੧::hex_digit(d));
+        d = d + 1;
+    }
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ line_project(raw: ਲਿਖਤ, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨, require_rev: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ line = ਟੁਕੜਾ(raw, start, len);
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(line);
+    ਜੇ root < 0 { ਵਾਪਸ -100; }
+    ਵਾਪਸ ਵਿੱਕੀਡਾਟਾ::project(root, line, require_rev);
+}
+ਕੰਮ cmd_partition(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
+    ਬਦਲ accepted = 0;
+    ਬਦਲ rejected = 0;
+    ਬਦਲ pos = 0;
+    ਜਦਤੱਕ pos < ਲੰਬਾਈ(raw) {
+        ਬਦਲ end = pos;
+        ਜਦਤੱਕ end < ਲੰਬਾਈ(raw) &&
+            ਬਾਈਟ(raw, end) != 10 {
+            end = end + 1;
+        }
+        ਜੇ end > pos {
+            ਰੱਖ rc = line_project(raw, pos,
+                end - pos, 1);
+            ਜੇ rc == 0 { accepted = accepted + 1; }
+            ਜੇ rc != 0 { rejected = rejected + 1; }
+        }
+        pos = end + 1;
+    }
+    ਲਿਖੋ("accepted=");
+    print_int(accepted);
+    ਲਿਖੋ(" rejected=");
+    print_int(rejected);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ dump_entity(raw: ਲਿਖਤ, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    // returns 0 non-target, 1 accepted, 2 quarantined,
+    // -1 error; wo_state[0]=comma flag out
+    wo_state[0] = 0;
+    ਜੇ ਬਾਈਟ(raw, b - 1) == 44 { wo_state[0] = 1; }
+    ਬਦਲ elen = b - a;
+    ਜੇ wo_state[0] == 1 { elen = elen - 1; }
+    ਰੱਖ line = ਟੁਕੜਾ(raw, a, elen);
+    ਰੱਖ root = ਜੇਸਨਡੋਮ::parse(line);
+    ਜੇ root < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ typ = ਜੇਸਨਡੋਮ::get(root, "type");
+    ਜੇ typ < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ typ_ok = str_eq_pool(typ, "lexeme");
+    ਜੇ typ_ok == ਝੂਠ { ਵਾਪਸ -1; }
+    ਰੱਖ lang = ਜੇਸਨਡੋਮ::get(root, "language");
+    ਜੇ lang < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ is_target = str_eq_pool(lang, "Q58635");
+    ਜੇ is_target == ਝੂਠ { ਵਾਪਸ 0; }
+    ਰੱਖ rc = ਵਿੱਕੀਡਾਟਾ::project(root, line, 0);
+    ਜੇ rc == 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 2;
+}
+ਕੰਮ cmd_dump_scan(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
+    ਬਦਲ opened = 0;
+    ਬਦਲ closed = 0;
+    ਬਦਲ previous = 0;
+    ਬਦਲ comma = 0;
+    ਬਦਲ scanned = 0;
+    ਬਦਲ target = 0;
+    ਬਦਲ accepted = 0;
+    ਬਦਲ quarantined = 0;
+    ਬਦਲ pos = 0;
+    ਜਦਤੱਕ pos < ਲੰਬਾਈ(raw) {
+        ਬਦਲ lend = pos;
+        ਜਦਤੱਕ lend < ਲੰਬਾਈ(raw) &&
+            ਬਾਈਟ(raw, lend) != 10 {
+            lend = lend + 1;
+        }
+        ਬਦਲ la = pos;
+        ਬਦਲ lb = lend;
+        ਜਦਤੱਕ la < lb && (ਬਾਈਟ(raw, la) == 32 ||
+            ਬਾਈਟ(raw, la) == 9 ||
+            ਬਾਈਟ(raw, la) == 13) {
+            la = la + 1;
+        }
+        ਜਦਤੱਕ lb > la && (ਬਾਈਟ(raw, lb - 1) == 32 ||
+            ਬਾਈਟ(raw, lb - 1) == 9 ||
+            ਬਾਈਟ(raw, lb - 1) == 13) {
+            lb = lb - 1;
+        }
+        ਜੇ lb > la {
+            ਬਦਲ handled = 0;
+            ਜੇ opened == 0 {
+                ਜੇ lb - la != 1 || ਬਾਈਟ(raw, la) != 91 {
+                    ਵਾਪਸ 1;
+                }
+                opened = 1;
+                handled = 1;
+            }
+            ਜੇ handled == 0 && closed == 1 {
+                ਵਾਪਸ 1;
+            }
+            ਜੇ handled == 0 && lb - la == 1 &&
+                ਬਾਈਟ(raw, la) == 93 {
+                ਜੇ previous == 1 && comma == 1 {
+                    ਵਾਪਸ 1;
+                }
+                closed = 1;
+                handled = 1;
+            }
+            ਜੇ handled == 0 {
+                ਜੇ previous == 1 && comma == 0 {
+                    ਵਾਪਸ 1;
+                }
+                ਰੱਖ outcome = dump_entity(raw, la, lb);
+                ਜੇ outcome < 0 { ਵਾਪਸ 1; }
+                comma = wo_state[0];
+                scanned = scanned + 1;
+                ਜੇ outcome == 1 {
+                    target = target + 1;
+                    accepted = accepted + 1;
+                }
+                ਜੇ outcome == 2 {
+                    target = target + 1;
+                    quarantined = quarantined + 1;
+                }
+                previous = 1;
+            }
+        }
+        pos = lend + 1;
+    }
+    ਜੇ opened == 0 || closed == 0 { ਵਾਪਸ 1; }
+    ਲਿਖੋ("scanned=");
+    print_int(scanned);
+    ਲਿਖੋ(" target=");
+    print_int(target);
+    ਲਿਖੋ(" accepted=");
+    print_int(accepted);
+    ਲਿਖੋ(" quarantined=");
+    print_int(quarantined);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
+    ਰੱਖ cmd = ਦਲੀਲ(1);
+    ਜੇ cmd == "sha1" { ਵਾਪਸ cmd_sha1(ਦਲੀਲ(2)); }
+    ਜੇ cmd == "catalog" {
+        ਵਾਪਸ cmd_catalog(ਦਲੀਲ(2));
+    }
+    ਜੇ cmd == "partition" {
+        ਵਾਪਸ cmd_partition(ਦਲੀਲ(2));
+    }
+    ਜੇ cmd == "dump-scan" {
+        ਵਾਪਸ cmd_dump_scan(ਦਲੀਲ(2));
+    }
+    ਜੇ cmd == "discover" {
+        ਬਦਲ limit = 200;
+        ਜੇ ਦਲੀਲਗਿਣਤੀ() >= 4 {
+            limit = parse_int(ਦਲੀਲ(3));
+        }
+        ਵਾਪਸ cmd_discover(ਦਲੀਲ(2), limit);
+    }
+    ਵਾਪਸ 2;
+}

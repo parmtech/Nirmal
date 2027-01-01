@@ -1,0 +1,566 @@
+// SPDX-License-Identifier: Apache-2.0
+// HTTPS GET client in Nirmal (100% slice C4): DNS A
+// resolve (caller resolver), TCP connect, TLS 1.3
+// handshake (ChaCha20-Poly1305, X25519, certificate
+// chain verified against caller-loaded DER anchor in
+// cert slot 4, hostname + unix time checked), HTTP/1.1
+// GET with Host/User-Agent/Accept, response read to
+// close or Content-Length, chunked transfer decoding.
+// Redirects are reported (status + Location), not
+// followed silently. Bounded response 262144 bytes.
+// No gzip (Accept-Encoding: identity), no cookies, no
+// client certificate. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਐਚਟੀਟੀਪੀਐਸ;
+ਵਰਤ ਜਾਲ;
+ਵਰਤ ਡੀਐਨਐਸਹੱਲ;
+ਵਰਤ ਟੀਐਲਐਸਹੱਥ;
+ਵਰਤ ਸਰਟਜਾਂਚ;
+ਵਰਤ ਬਾਈਨਰੀ;
+ਵਰਤ ਐਕਸ੨੫੫੧੯;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_resp: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_state: [ਪੂਰਨ੩੨; 16];
+// hc_state: 0 resp len 1 status 2 body start
+// 3 body len (decoded, in place) 4 fd
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_rec: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_priv: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hc_plain: [ਪੂਰਨ੩੨; 8192];
+
+ਕੰਮ send_bytes(fd: ਪੂਰਨ੩੨, which: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // which 0 = handshake out, 1 = hc_rec
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ b = 0;
+        ਜੇ which == 0 { b = ਟੀਐਲਐਸਹੱਥ::out_byte(i); }
+        ਜੇ which == 1 { b = hc_rec[i]; }
+        ਰੱਖ ok = ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b);
+        ਜੇ ok < 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਰੱਖ sent = ਜਾਲ::ਭੇਜੋਜਾਲ(fd, ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ(),
+        30000);
+    ਵਾਪਸ sent == len;
+}
+// Read exactly len bytes into hc_rec at offset.
+ਕੰਮ read_exact(fd: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ got = 0;
+    ਜਦਤੱਕ got < len {
+        ਰੱਖ n = ਜਾਲ::ਲਓਜਾਲ(fd, len - got, 30000);
+        ਜੇ n <= 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < n {
+            hc_rec[offset + got + i] = ਜਾਲ::ਬਾਈਟਜਾਲ(i);
+            i = i + 1;
+        }
+        got = got + n;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Read one TLS record into handshake msg staging.
+// Returns record type or negative.
+ਕੰਮ read_record(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ok = read_exact(fd, 0, 5);
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    ਰੱਖ rtype = hc_rec[0];
+    ਰੱਖ rlen = hc_rec[3] * 256 + hc_rec[4];
+    ਜੇ rlen > 18432 - 5 { ਵਾਪਸ -2; }
+    ਰੱਖ ok2 = read_exact(fd, 5, rlen);
+    ਜੇ !ok2 { ਵਾਪਸ -3; }
+    ਟੀਐਲਐਸਹੱਥ::msg_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 + rlen {
+        ਰੱਖ put = ਟੀਐਲਐਸਹੱਥ::msg_put(hc_rec[i]);
+        ਜੇ !put { ਵਾਪਸ -4; }
+        i = i + 1;
+    }
+    ਵਾਪਸ rtype;
+}
+ਕੰਮ load_anchor(anchor_der: ਲਿਖਤ) -> ਤਰਕ {
+    ਸਰਟਜਾਂਚ::reset();
+    ਸਰਟਜਾਂਚ::slot_clear(4);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(anchor_der) {
+        ਰੱਖ ok = ਸਰਟਜਾਂਚ::slot_put(4,
+            ਬਾਈਟ(anchor_der, i));
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਲੰਬਾਈ(anchor_der) > 0;
+}
+// GET https://host/path via resolver ra.rb.rc.rd.
+// anchor_der is the trust-anchor certificate DER.
+// Returns HTTP status or negative error.
+ਕੰਮ stage_public_key_inner() -> ਤਰਕ {
+    ਐਕਸ੨੫੫੧੯::reset();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਰੱਖ ok = ਐਕਸ੨੫੫੧੯::scalar_put(hc_priv[i]);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ u = 0;
+        ਜੇ i == 0 { u = 9; }
+        ਰੱਖ ok2 = ਐਕਸ੨੫੫੧੯::u_put(u);
+        ਜੇ !ok2 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਰੱਖ computed = ਐਕਸ੨੫੫੧੯::compute();
+    ਜੇ !computed { ਵਾਪਸ ਝੂਠ; }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਰੱਖ ok = ਟੀਐਲਐਸਹੱਥ::msg_put(
+            ਐਕਸ੨੫੫੧੯::out_byte(i));
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ stage_public_key() -> ਤਰਕ {
+    // Private key was staged into handshake priv; we
+    // need it here too, so get_connected stages it in
+    // hc_priv first via priv staging mirror below.
+    ਵਾਪਸ stage_public_key_inner();
+}
+ਕੰਮ copy_plain(plain_len: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < plain_len {
+        hc_plain[i] = ਟੀਐਲਐਸਹੱਥ::msg_byte(i);
+        i = i + 1;
+    }
+}
+ਕੰਮ stage_slice(offset: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਟੀਐਲਐਸਹੱਥ::msg_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ ok = ਟੀਐਲਐਸਹੱਥ::msg_put(
+            hc_plain[offset + i]);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ dispatch_step(which_step: ਪੂਰਨ੩੨, host: ਲਿਖਤ,
+        unix_time: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ result = -36;
+    ਜੇ which_step == 0 {
+        result = ਟੀਐਲਐਸਹੱਥ::accept_encrypted_extensions();
+    }
+    ਜੇ which_step == 1 {
+        result = ਟੀਐਲਐਸਹੱਥ::accept_certificate(host,
+            unix_time);
+    }
+    ਜੇ which_step == 2 {
+        result = ਟੀਐਲਐਸਹੱਥ::accept_certificate_verify();
+    }
+    ਜੇ which_step == 3 {
+        result = ਟੀਐਲਐਸਹੱਥ::accept_server_finished();
+    }
+    ਵਾਪਸ result;
+}
+ਕੰਮ accept_one(step: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨, host: ਲਿਖਤ, unix_time: ਪੂਰਨ੬੪,
+        plain_len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    copy_plain(plain_len);
+    ਰੱਖ staged = stage_slice(offset, len);
+    ਜੇ !staged { ਵਾਪਸ -35; }
+    ਵਾਪਸ dispatch_step(step, host, unix_time);
+}
+ਕੰਮ restore_plain(offset: ਪੂਰਨ੩੨,
+        plain_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // Plaintext was copied to hc_plain by accept_one
+    // before restaging; put it back into msg.
+    ਟੀਐਲਐਸਹੱਥ::msg_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < plain_len {
+        ਰੱਖ ok = ਟੀਐਲਐਸਹੱਥ::msg_put(hc_plain[i]);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ accept_flight(fd: ਪੂਰਨ੩੨, host: ਲਿਖਤ,
+        unix_time: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ seq = 0;
+    ਬਦਲ step = 0;
+    ਜਦਤੱਕ step < 4 {
+        ਬਦਲ rtype = read_record(fd);
+        ਜਦਤੱਕ rtype == 20 { rtype = read_record(fd); }
+        ਜੇ rtype != 23 { ਵਾਪਸ -30; }
+        ਰੱਖ plain_len = ਟੀਐਲਐਸਹੱਥ::unprotect_record(4,
+            ਜਾਂਚਬਦਲੀ(seq));
+        ਜੇ plain_len < 0 { ਵਾਪਸ -31; }
+        seq = seq + 1;
+        // Split coalesced handshake messages.
+        ਬਦਲ offset = 0;
+        ਜਦਤੱਕ offset < plain_len && step < 4 {
+            ਜੇ offset + 4 > plain_len { ਵਾਪਸ -32; }
+            ਰੱਖ mlen = ਟੀਐਲਐਸਹੱਥ::msg_byte(offset + 1)
+                * 65536
+                + ਟੀਐਲਐਸਹੱਥ::msg_byte(offset + 2) * 256
+                + ਟੀਐਲਐਸਹੱਥ::msg_byte(offset + 3);
+            ਜੇ offset + 4 + mlen > plain_len {
+                ਵਾਪਸ -33;
+            }
+            ਰੱਖ accepted = accept_one(step, offset,
+                4 + mlen, host, unix_time, plain_len);
+            ਜੇ accepted != 0 { ਵਾਪਸ accepted; }
+            offset = offset + 4 + mlen;
+            step = step + 1;
+            // accept_one restaged msg; restore remaining
+            // plaintext from hc_rec copy.
+            ਰੱਖ restored = restore_plain(offset,
+                plain_len);
+            ਜੇ !restored { ਵਾਪਸ -34; }
+        }
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ stage_text(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ ok = ਟੀਐਲਐਸਹੱਥ::msg_put(ਬਾਈਟ(s, i));
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ stage_request(host: ਲਿਖਤ, path: ਲਿਖਤ) -> ਤਰਕ {
+    ਟੀਐਲਐਸਹੱਥ::msg_clear();
+    ਬਦਲ ok = stage_text("GET ");
+    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    ok = stage_text(path);
+    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    ok = stage_text(" HTTP/1.1\r\nHost: ");
+    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    ok = stage_text(host);
+    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    ok = stage_text(
+        "\r\nUser-Agent: NirmalLexiconResearch/0.6 (https://github.com/parmtech/Nirmal)\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n");
+    ਵਾਪਸ ok;
+}
+ਕੰਮ find_header_end() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + 3 < hc_state[0] {
+        ਜੇ hc_resp[i] == 13 && hc_resp[i + 1] == 10 &&
+            hc_resp[i + 2] == 13 &&
+            hc_resp[i + 3] == 10 {
+            ਵਾਪਸ i + 4;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ header_value(name: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    // Returns value start offset or -1; length via
+    // hc_state[5].
+    ਰੱਖ hend = find_header_end();
+    ਜੇ hend < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < hend {
+        ਬਦਲ line_end = i;
+        ਜਦਤੱਕ line_end < hend &&
+            hc_resp[line_end] != 10 {
+            line_end = line_end + 1;
+        }
+        // Match name case-insensitively at line start.
+        ਬਦਲ matched = 1;
+        ਜੇ i + ਲੰਬਾਈ(name) >= line_end { matched = 0; }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ matched == 1 && j < ਲੰਬਾਈ(name) {
+            ਬਦਲ a = hc_resp[i + j];
+            ਬਦਲ b = ਬਾਈਟ(name, j);
+            ਜੇ a >= 65 && a <= 90 { a = a + 32; }
+            ਜੇ b >= 65 && b <= 90 { b = b + 32; }
+            ਜੇ a != b { matched = 0; }
+            j = j + 1;
+        }
+        ਜੇ matched == 1 &&
+            hc_resp[i + ਲੰਬਾਈ(name)] == 58 {
+            ਬਦਲ vstart = i + ਲੰਬਾਈ(name) + 1;
+            ਜਦਤੱਕ vstart < line_end &&
+                hc_resp[vstart] == 32 {
+                vstart = vstart + 1;
+            }
+            ਬਦਲ vend = line_end;
+            ਜੇ vend > vstart && hc_resp[vend - 1] == 13 {
+                vend = vend - 1;
+            }
+            hc_state[5] = vend - vstart;
+            ਵਾਪਸ vstart;
+        }
+        i = line_end + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ response_complete() -> ਤਰਕ {
+    ਰੱਖ hend = find_header_end();
+    ਜੇ hend < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ cl_start = header_value("content-length");
+    ਜੇ cl_start >= 0 {
+        ਬਦਲ value = 0;
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < hc_state[5] {
+            ਰੱਖ b = hc_resp[cl_start + i];
+            ਜੇ b < 48 || b > 57 { ਵਾਪਸ ਝੂਠ; }
+            value = value * 10 + (b - 48);
+            i = i + 1;
+        }
+        ਵਾਪਸ hc_state[0] - hend >= value;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ decode_chunked(start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ read_at = start;
+    ਬਦਲ write_at = start;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        // Hex size line.
+        ਬਦਲ size = 0;
+        ਬਦਲ digits = 0;
+        ਜਦਤੱਕ read_at < hc_state[0] &&
+            hc_resp[read_at] != 13 &&
+            hc_resp[read_at] != 59 {
+            ਰੱਖ b = hc_resp[read_at];
+            ਬਦਲ v = -1;
+            ਜੇ b >= 48 && b <= 57 { v = b - 48; }
+            ਜੇ b >= 97 && b <= 102 { v = b - 87; }
+            ਜੇ b >= 65 && b <= 70 { v = b - 55; }
+            ਜੇ v < 0 { ਵਾਪਸ -1; }
+            size = size * 16 + v;
+            digits = digits + 1;
+            read_at = read_at + 1;
+        }
+        ਜੇ digits == 0 { ਵਾਪਸ -1; }
+        // Skip extensions to CRLF.
+        ਜਦਤੱਕ read_at + 1 < hc_state[0] &&
+            !(hc_resp[read_at] == 13 &&
+              hc_resp[read_at + 1] == 10) {
+            read_at = read_at + 1;
+        }
+        ਜੇ read_at + 1 >= hc_state[0] { ਵਾਪਸ -1; }
+        read_at = read_at + 2;
+        ਜੇ size == 0 { done = 1; }
+        ਜੇ size > 0 {
+            ਜੇ read_at + size > hc_state[0] {
+                ਵਾਪਸ -1;
+            }
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < size {
+                hc_resp[write_at + i] =
+                    hc_resp[read_at + i];
+                i = i + 1;
+            }
+            write_at = write_at + size;
+            read_at = read_at + size;
+            ਜੇ read_at + 1 >= hc_state[0] ||
+                hc_resp[read_at] != 13 ||
+                hc_resp[read_at + 1] != 10 {
+                ਵਾਪਸ -1;
+            }
+            read_at = read_at + 2;
+        }
+    }
+    ਵਾਪਸ write_at - start;
+}
+ਕੰਮ parse_response() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ hend = find_header_end();
+    ਜੇ hend < 0 { ਵਾਪਸ -42; }
+    // Status: HTTP/1.1 NNN
+    ਜੇ hc_state[0] < 12 { ਵਾਪਸ -43; }
+    ਬਦਲ status = 0;
+    ਬਦਲ i = 9;
+    ਜਦਤੱਕ i < 12 {
+        ਰੱਖ b = hc_resp[i];
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -44; }
+        status = status * 10 + (b - 48);
+        i = i + 1;
+    }
+    hc_state[1] = status;
+    hc_state[2] = hend;
+    ਰੱਖ te_start = header_value("transfer-encoding");
+    ਬਦਲ chunked = 0;
+    ਜੇ te_start >= 0 && hc_state[5] >= 7 {
+        // contains "chunked"
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j + 7 <= hc_state[5] {
+            ਜੇ hc_resp[te_start + j] == 99 &&
+                hc_resp[te_start + j + 1] == 104 &&
+                hc_resp[te_start + j + 2] == 117 &&
+                hc_resp[te_start + j + 3] == 110 &&
+                hc_resp[te_start + j + 4] == 107 &&
+                hc_resp[te_start + j + 5] == 101 &&
+                hc_resp[te_start + j + 6] == 100 {
+                chunked = 1;
+            }
+            j = j + 1;
+        }
+    }
+    ਜੇ chunked == 1 {
+        ਰੱਖ decoded = decode_chunked(hend);
+        ਜੇ decoded < 0 { ਵਾਪਸ -45; }
+        hc_state[3] = decoded;
+    }
+    ਜੇ chunked == 0 {
+        ਰੱਖ cl_start = header_value("content-length");
+        ਜੇ cl_start >= 0 {
+            ਬਦਲ value = 0;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < hc_state[5] {
+                value = value * 10 +
+                    (hc_resp[cl_start + j] - 48);
+                j = j + 1;
+            }
+            ਜੇ hc_state[0] - hend < value {
+                ਵਾਪਸ -46;
+            }
+            hc_state[3] = value;
+        }
+        ਜੇ cl_start < 0 {
+            hc_state[3] = hc_state[0] - hend;
+        }
+    }
+    ਵਾਪਸ status;
+}
+ਕੰਮ read_response(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ seq = 0;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਬਦਲ rtype = read_record(fd);
+        ਜੇ rtype < 0 { done = 1; }
+        ਜੇ rtype == 20 { rtype = 23; }
+        ਜੇ done == 0 && rtype != 23 { ਵਾਪਸ -40; }
+        ਜੇ done == 0 {
+            ਬਦਲ plain_len =
+                ਟੀਐਲਐਸਹੱਥ::unprotect_app_record(6,
+                    ਜਾਂਚਬਦਲੀ(seq));
+            ਜੇ plain_len < 0 {
+                // Post-handshake message (NewSessionTicket
+                // / KeyUpdate, inner type 22) at same seq:
+                // consume and continue. Alert/close ends.
+                ਰੱਖ hs_len = ਟੀਐਲਐਸਹੱਥ::unprotect_record(6,
+                    ਜਾਂਚਬਦਲੀ(seq));
+                ਜੇ hs_len >= 0 {
+                    seq = seq + 1;
+                    plain_len = -2;
+                }
+                ਜੇ hs_len < 0 { done = 1; }
+            }
+            ਜੇ plain_len >= 0 {
+                seq = seq + 1;
+                ਜੇ hc_state[0] + plain_len > 262144 {
+                    ਵਾਪਸ -41;
+                }
+                ਬਦਲ i = 0;
+                ਜਦਤੱਕ i < plain_len {
+                    hc_resp[hc_state[0] + i] =
+                        ਟੀਐਲਐਸਹੱਥ::msg_byte(i);
+                    i = i + 1;
+                }
+                hc_state[0] = hc_state[0] + plain_len;
+                ਜੇ response_complete() { done = 1; }
+            }
+        }
+    }
+    ਵਾਪਸ parse_response();
+}
+ਜਨਤਕ ਕੰਮ get_connected(fd: ਪੂਰਨ੩੨, host: ਲਿਖਤ,
+        path: ਲਿਖਤ, anchor_der: ਲਿਖਤ,
+        unix_time: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ anchor_ok = load_anchor(anchor_der);
+    ਜੇ !anchor_ok { ਵਾਪਸ -12; }
+    ਟੀਐਲਐਸਹੱਥ::reset();
+    // Client private key + random + public key.
+    ਟੀਐਲਐਸਹੱਥ::priv_clear();
+    ਟੀਐਲਐਸਹੱਥ::msg_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        hc_priv[i] = ਬੇਤਰਤੀਬਬਾਈਟ();
+        ਰੱਖ ok = ਟੀਐਲਐਸਹੱਥ::priv_put(hc_priv[i]);
+        ਜੇ !ok { ਵਾਪਸ -13; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਰੱਖ ok = ਟੀਐਲਐਸਹੱਥ::msg_put(ਬੇਤਰਤੀਬਬਾਈਟ());
+        ਜੇ !ok { ਵਾਪਸ -13; }
+        i = i + 1;
+    }
+    // X25519 public = scalar * base point (u=9).
+    ਰੱਖ pub_ok = stage_public_key();
+    ਜੇ !pub_ok { ਵਾਪਸ -14; }
+    ਰੱਖ hello_len = ਟੀਐਲਐਸਹੱਥ::build_client_hello(host);
+    ਜੇ hello_len < 0 { ਵਾਪਸ -15; }
+    ਰੱਖ sent = send_bytes(fd, 0, hello_len);
+    ਜੇ !sent { ਵਾਪਸ -16; }
+    // ServerHello (skip ChangeCipherSpec records).
+    ਬਦਲ rtype = read_record(fd);
+    ਜਦਤੱਕ rtype == 20 { rtype = read_record(fd); }
+    ਜੇ rtype != 22 { ਵਾਪਸ -17; }
+    ਰੱਖ sh = ਟੀਐਲਐਸਹੱਥ::accept_server_hello(0);
+    ਜੇ sh != 0 { ਵਾਪਸ -18; }
+    // Encrypted flight: EE, Certificate,
+    // CertificateVerify, Finished. Each may arrive in
+    // its own record or coalesced; our handshake module
+    // accepts one message per unprotect, so coalesced
+    // plaintext is split by handshake length here.
+    ਰੱਖ flight = accept_flight(fd, host, unix_time);
+    ਜੇ flight != 0 { ਵਾਪਸ flight; }
+    ਰੱਖ fin_len = ਟੀਐਲਐਸਹੱਥ::build_client_finished();
+    ਜੇ fin_len < 0 { ਵਾਪਸ -19; }
+    // Finished plaintext is in handshake out; stage it
+    // into msg and protect with client hs traffic (3).
+    ਟੀਐਲਐਸਹੱਥ::msg_clear();
+    i = 0;
+    ਜਦਤੱਕ i < fin_len {
+        ਰੱਖ ok = ਟੀਐਲਐਸਹੱਥ::msg_put(
+            ਟੀਐਲਐਸਹੱਥ::out_byte(i));
+        ਜੇ !ok { ਵਾਪਸ -19; }
+        i = i + 1;
+    }
+    ਰੱਖ rec_len = ਟੀਐਲਐਸਹੱਥ::protect_record(3,
+        ਜਾਂਚਬਦਲੀ(0), 22);
+    ਜੇ rec_len < 0 { ਵਾਪਸ -20; }
+    ਰੱਖ sent2 = send_bytes(fd, 0, rec_len);
+    ਜੇ !sent2 { ਵਾਪਸ -21; }
+    // HTTP request as application data (secret 5).
+    ਰੱਖ req_ok = stage_request(host, path);
+    ਜੇ !req_ok { ਵਾਪਸ -22; }
+    ਰੱਖ req_len = ਟੀਐਲਐਸਹੱਥ::protect_record(5,
+        ਜਾਂਚਬਦਲੀ(0), 23);
+    ਜੇ req_len < 0 { ਵਾਪਸ -23; }
+    ਰੱਖ sent3 = send_bytes(fd, 0, req_len);
+    ਜੇ !sent3 { ਵਾਪਸ -24; }
+    ਵਾਪਸ read_response(fd);
+}
+ਜਨਤਕ ਕੰਮ get(host: ਲਿਖਤ, path: ਲਿਖਤ,
+        anchor_der: ਲਿਖਤ, unix_time: ਪੂਰਨ੬੪,
+        ra: ਪੂਰਨ੩੨, rb: ਪੂਰਨ੩੨, rc: ਪੂਰਨ੩੨,
+        rd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    hc_state[0] = 0;
+    hc_state[1] = 0;
+    ਰੱਖ resolved = ਡੀਐਨਐਸਹੱਲ::ਹੱਲਕਰੋ(host, ra, rb, rc,
+        rd, 53, 10000);
+    ਜੇ resolved != 0 { ਵਾਪਸ -10; }
+    ਰੱਖ fd = ਜਾਲ::ਜੁੜੋਆਈਪੀਜਾਲ(
+        ਡੀਐਨਐਸਹੱਲ::ਹੱਲਬਾਈਟ(0), ਡੀਐਨਐਸਹੱਲ::ਹੱਲਬਾਈਟ(1),
+        ਡੀਐਨਐਸਹੱਲ::ਹੱਲਬਾਈਟ(2), ਡੀਐਨਐਸਹੱਲ::ਹੱਲਬਾਈਟ(3),
+        443, 15000);
+    ਜੇ fd < 0 { ਵਾਪਸ -11; }
+    hc_state[4] = fd;
+    ਰੱਖ status = get_connected(fd, host, path,
+        anchor_der, unix_time);
+    ਜਾਲ::ਬੰਦਜਾਲ(fd);
+    ਵਾਪਸ status;
+}
+ਜਨਤਕ ਕੰਮ status() -> ਪੂਰਨ੩੨ { ਵਾਪਸ hc_state[1]; }
+ਜਨਤਕ ਕੰਮ body_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ hc_state[3]; }
+ਜਨਤਕ ਕੰਮ body_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= hc_state[3] { ਵਾਪਸ -1; }
+    ਵਾਪਸ hc_resp[hc_state[2] + i];
+}
+ਜਨਤਕ ਕੰਮ resp_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ hc_state[0]; }
+ਜਨਤਕ ਕੰਮ resp_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= hc_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ hc_resp[i];
+}

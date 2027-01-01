@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// lib/net slice 1 (v0.12-13, hosted): TCP loopback only
+// lib/net (hosted): TCP loopback + non-loopback IPv4, UDP
 // (127.0.0.1) over the networking hosted hooks, with
 // explicit failure results. No DNS, no TLS, no UDP, no
 // IPv6 and no non-loopback address exists in this slice:
@@ -82,4 +82,68 @@
 ਜਨਤਕ ਕੰਮ ਬੰਦਜਾਲ(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ fd < 0 { ਵਾਪਸ -1; }
     ਵਾਪਸ ਜਾਲਬੰਦਕਰੋ(fd);
+}
+
+// ---- Slice C4: non-loopback TCP + UDP datagrams ----
+// IPv4 address as four octets; each validated 0..255.
+ਜਨਤਕ ਕੰਮ ਜੁੜੋਆਈਪੀਜਾਲ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨,
+    d: ਪੂਰਨ੩੨, port: ਪੂਰਨ੩੨, timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ a < 0 || a > 255 || b < 0 || b > 255
+        || c < 0 || c > 255 || d < 0 || d > 255
+        || port < 1 || port > 65535
+        || timeout_ms < 0 || timeout_ms > 3600000 {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ ਜਾਲਜੁੜੋਆਈਪੀ(a * 256 + b, c * 256 + d,
+        port, timeout_ms);
+}
+// UDP socket bound to 0.0.0.0:port (0 = ephemeral), or -1.
+ਜਨਤਕ ਕੰਮ ਡਾਟਾਗਰਾਮਬੰਨ੍ਹੋਜਾਲ(port: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ port < 0 || port > 65535 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਲਡਾਟਾਗਰਾਮਬੰਨ੍ਹੋ(port);
+}
+// Send one datagram (text bytes, 1..65536) to a.b.c.d:port.
+ਜਨਤਕ ਕੰਮ ਡਾਟਾਗਰਾਮਭੇਜੋਜਾਲ(fd: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨,
+    b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, port: ਪੂਰਨ੩੨,
+    s: ਲਿਖਤ, timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fd < 0 || a < 0 || a > 255 || b < 0 || b > 255
+        || c < 0 || c > 255 || d < 0 || d > 255
+        || port < 1 || port > 65535
+        || ਲੰਬਾਈ(s) < 1 || ਲੰਬਾਈ(s) > 65536
+        || timeout_ms < 0 || timeout_ms > 3600000 {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ ਜਾਲਡਾਟਾਗਰਾਮਭੇਜੋ(fd, a * 256 + b,
+        c * 256 + d, port, s, timeout_ms);
+}
+// Receive one datagram into this thread's net buffer
+// (read with ਬਾਈਟਜਾਲ); sender via ਭੇਜਣਵਾਲਾਜਾਲ.
+ਜਨਤਕ ਕੰਮ ਡਾਟਾਗਰਾਮਲਓਜਾਲ(fd: ਪੂਰਨ੩੨, max: ਪੂਰਨ੩੨,
+    timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fd < 0 || max < 1 || max > 65536
+        || timeout_ms < 0 || timeout_ms > 3600000 {
+        ਵਾਪਸ ਜਾਲਡਾਟਾਗਰਾਮਲਓ(-1, 1, 0);
+    }
+    ਵਾਪਸ ਜਾਲਡਾਟਾਗਰਾਮਲਓ(fd, max, timeout_ms);
+}
+// Sender of last datagram: which 0..3 octet, 4 port.
+ਜਨਤਕ ਕੰਮ ਭੇਜਣਵਾਲਾਜਾਲ(which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ which == 4 { ਵਾਪਸ ਜਾਲਡਾਟਾਗਰਾਮਭੇਜਣਵਾਲਾ(2); }
+    ਜੇ which == 0 {
+        ਵਾਪਸ ਜਾਲਡਾਟਾਗਰਾਮਭੇਜਣਵਾਲਾ(0) / 256;
+    }
+    ਜੇ which == 1 {
+        ਰੱਖ hi = ਜਾਲਡਾਟਾਗਰਾਮਭੇਜਣਵਾਲਾ(0);
+        ਜੇ hi < 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ hi - (hi / 256) * 256;
+    }
+    ਜੇ which == 2 {
+        ਵਾਪਸ ਜਾਲਡਾਟਾਗਰਾਮਭੇਜਣਵਾਲਾ(1) / 256;
+    }
+    ਜੇ which == 3 {
+        ਰੱਖ lo = ਜਾਲਡਾਟਾਗਰਾਮਭੇਜਣਵਾਲਾ(1);
+        ਜੇ lo < 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ lo - (lo / 256) * 256;
+    }
+    ਵਾਪਸ -1;
 }

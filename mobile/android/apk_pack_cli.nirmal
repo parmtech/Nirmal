@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: Apache-2.0
+// apk_pack.py CLI in Nirmal (slice C4): binary-file
+// build/verify parity over apk_build/apk_verify plus
+// lib/io binary IO, replacing the hex-file boundary of
+// apk_driver/apk_verify_driver for this CLI shape:
+//
+//   apk_pack_cli build --so LIB.so --out APP.apk
+//       [--package P] [--label L] [--lib-name STEM]
+//   apk_pack_cli verify --apk APP.apk
+//
+// Defaults match apk_pack.py (package
+// au.parmtech.nirmal.hello, label "Nirmal Hello", lib
+// nirmal_mobile, version 1/0.1.0, min 26 target 34).
+// Build prints "built unsigned APK: OUT" then the verify
+// report, exit 0/1 as Python; usage/packaging errors
+// exit 2. Capacities fail closed (lib 65536 B, APK
+// 262144 B from apk_build/apk_verify). Signing is never
+// done here: SDK apksigner + owner keystore, reported.
+ਮੋਡੀਊਲ ਏਪੀਕੇਸੀਐਲਆਈ;
+ਵਰਤ ਏਪੀਕੇਬਿਲਡ;
+ਵਰਤ ਏਪੀਕੇਜਾਂਚ;
+ਵਰਤ ਬਾਈਨਰੀ;
+ਵਰਤ ਸ਼ਾ੨੫੬;
+
+ਕੰਮ num(n: ਪੂਰਨ੩੨) {
+    ਜੇ n < 0 { ਲਿਖੋ("-"); num(0 - n); ਵਾਪਸ; }
+    ਜੇ n >= 10 { num(n / 10); }
+    ਰੱਖ d = "0123456789";
+    ਲਿਖੋ(ਟੁਕੜਾ(d, n % 10, 1));
+}
+ਕੰਮ char_of(b: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਰੱਖ table = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    ਵਾਪਸ ਟੁਕੜਾ(table, b - 32, 1);
+}
+ਕੰਮ entry_name(e: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਏਪੀਕੇਜਾਂਚ::entry_name_len(e) {
+        ਰੱਖ b = ਏਪੀਕੇਜਾਂਚ::entry_name_byte(e, i);
+        ਜੇ b >= 32 && b <= 126 { ਲਿਖੋ(char_of(b)); }
+        ਨਹੀਂਤਾਂ { ਲਿਖੋ("?"); }
+        i = i + 1;
+    }
+}
+// Verify report over APK bytes; returns 0/1. Split
+// into small functions (checker function-size limit).
+ਕੰਮ verify_load(apk_data: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਏਪੀਕੇਜਾਂਚ::input_clear();
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(apk_data) {
+        ਰੱਖ b = ਬਾਈਟ(apk_data, i);
+        ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_put(b) { ਵਾਪਸ 1; }
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(b) { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ 1; }
+    ਲਿਖੋ("sha256=");
+    i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਲਿਖੋ(ਸ਼ਾ੨੫੬::ਸ਼ਾਹੈਕਸਅੰਕ(i));
+        i = i + 1;
+    }
+    ਲਿਖੋ(" bytes=");
+    num(ਲੰਬਾਈ(apk_data));
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ verify_entries() {
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_count() > 0 {
+        ਲਿਖੋ("entries=[");
+        ਬਦਲ e = 0;
+        ਜਦਤੱਕ e < ਏਪੀਕੇਜਾਂਚ::entry_count() {
+            ਜੇ e > 0 { ਲਿਖੋ(", "); }
+            ਲਿਖੋ("'");
+            entry_name(e);
+            ਲਿਖੋ("'");
+            e = e + 1;
+        }
+        ਲਿਖੋ("]\n");
+    }
+    ਰੱਖ kind = ਏਪੀਕੇਜਾਂਚ::verify_signed_kind();
+    ਜੇ kind == 2 { ਲਿਖੋ("signed=v2\n"); }
+    ਨਹੀਂਤਾਂ ਜੇ kind == 1 { ਲਿਖੋ("signed=v1\n"); }
+    ਨਹੀਂਤਾਂ {
+        ਲਿਖੋ("UNSIGNED: needs SDK apksigner + owner keystore (separate step, blocker for install)\n");
+    }
+}
+ਕੰਮ verify_libs() {
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < ਏਪੀਕੇਜਾਂਚ::entry_count() {
+        ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_kind(e) == 1 {
+            entry_name(e);
+            ਲਿਖੋ(" data_offset=");
+            num(ਏਪੀਕੇਜਾਂਚ::entry_data_offset(e));
+            ਲਿਖੋ(" aligned16384=");
+            ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_data_offset(e) % 16384 == 0 {
+                ਲਿਖੋ("True");
+            } ਨਹੀਂਤਾਂ { ਲਿਖੋ("False"); }
+            ਲਿਖੋ(" stored=");
+            ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_method(e) == 0 {
+                ਲਿਖੋ("True");
+            } ਨਹੀਂਤਾਂ { ਲਿਖੋ("False"); }
+            ਲਿਖੋ("\n");
+            ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_so_machine(e) >= 0 {
+                entry_name(e);
+                ਲਿਖੋ(" so_e_machine=");
+                num(ਏਪੀਕੇਜਾਂਚ::entry_so_machine(e));
+                ਲਿਖੋ(" (183=AArch64)\n");
+            }
+        }
+        e = e + 1;
+    }
+}
+ਕੰਮ verify_tail(err_bits: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ man_entry = ਏਪੀਕੇਜਾਂਚ::manifest_entry();
+    ਜੇ man_entry >= 0 {
+        ਲਿਖੋ("manifest_axml_ok=");
+        ਜੇ err_bits & 896 == 0 { ਲਿਖੋ("True"); }
+        ਨਹੀਂਤਾਂ { ਲਿਖੋ("False"); }
+        ਲਿਖੋ(" lib_name_packaged=");
+        ਜੇ err_bits & 128 == 0 { ਲਿਖੋ("True"); }
+        ਨਹੀਂਤਾਂ { ਲਿਖੋ("False"); }
+        ਲਿਖੋ(" bytes=");
+        num(ਏਪੀਕੇਜਾਂਚ::entry_usize(man_entry));
+        ਲਿਖੋ("\n");
+    }
+    ਜੇ err_bits == 0 {
+        ਲਿਖੋ("VERIFY_OK\n");
+        ਵਾਪਸ 0;
+    }
+    ਲਿਖੋ("FAIL: error_bits=");
+    num(err_bits);
+    ਲਿਖੋ("\nVERIFY_FAIL\n");
+    ਵਾਪਸ 1;
+}
+ਕੰਮ verify_report(apk_data: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ verify_load(apk_data) != 0 { ਵਾਪਸ 1; }
+    ਰੱਖ bits = ਏਪੀਕੇਜਾਂਚ::verify();
+    verify_entries();
+    verify_libs();
+    ਵਾਪਸ verify_tail(bits);
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 { ਵਾਪਸ 2; }
+    ਰੱਖ cmd = ਦਲੀਲ(1);
+    ਬਦਲ so_path = "";
+    ਬਦਲ out_path = "";
+    ਬਦਲ apk_path = "";
+    ਬਦਲ package = "au.parmtech.nirmal.hello";
+    ਬਦਲ label = "Nirmal Hello";
+    ਬਦਲ lib_name = "nirmal_mobile";
+    ਬਦਲ i = 2;
+    ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
+        ਜੇ i + 1 >= ਦਲੀਲਗਿਣਤੀ() { ਵਾਪਸ 2; }
+        ਰੱਖ flag = ਦਲੀਲ(i);
+        ਰੱਖ value = ਦਲੀਲ(i + 1);
+        ਜੇ flag == "--so" { so_path = value; }
+        ਨਹੀਂਤਾਂ ਜੇ flag == "--out" { out_path = value; }
+        ਨਹੀਂਤਾਂ ਜੇ flag == "--apk" { apk_path = value; }
+        ਨਹੀਂਤਾਂ ਜੇ flag == "--package" { package = value; }
+        ਨਹੀਂਤਾਂ ਜੇ flag == "--label" { label = value; }
+        ਨਹੀਂਤਾਂ ਜੇ flag == "--lib-name" { lib_name = value; }
+        ਨਹੀਂਤਾਂ { ਵਾਪਸ 2; }
+        i = i + 2;
+    }
+    ਜੇ cmd == "verify" {
+        ਜੇ apk_path == "" { ਵਾਪਸ 2; }
+        ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(apk_path) != 1 {
+            ਲਿਖੋ("FAIL: cannot read APK\nVERIFY_FAIL\n");
+            ਵਾਪਸ 1;
+        }
+        ਵਾਪਸ verify_report(ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(apk_path));
+    }
+    ਜੇ cmd != "build" { ਵਾਪਸ 2; }
+    ਜੇ so_path == "" || out_path == "" { ਵਾਪਸ 2; }
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(so_path) != 1 { ਵਾਪਸ 2; }
+    ਰੱਖ so = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(so_path);
+    ਜੇ ਲੰਬਾਈ(so) == 0 || ਲੰਬਾਈ(so) > 65536 { ਵਾਪਸ 2; }
+    ਏਪੀਕੇਬਿਲਡ::lib_clear(0);
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(so) {
+        ਜੇ !ਏਪੀਕੇਬਿਲਡ::lib_put(0, ਬਾਈਟ(so, i)) {
+            ਵਾਪਸ 2;
+        }
+        i = i + 1;
+    }
+    ਰੱਖ total = ਏਪੀਕੇਬਿਲਡ::build_apk(package, label,
+        lib_name, 1, "0.1.0", 26, 34, "");
+    ਜੇ total <= 0 { ਵਾਪਸ 2; }
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    i = 0;
+    ਜਦਤੱਕ i < total {
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(ਏਪੀਕੇਬਿਲਡ::apk_byte(i)) < 0 {
+            ਵਾਪਸ 2;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਬਾਈਨਰੀ::ਲਿਖੋਬਾਈਨਰੀ(out_path) != total { ਵਾਪਸ 2; }
+    ਲਿਖੋ("built unsigned APK: ");
+    ਲਿਖੋ(out_path);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ verify_report(ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(out_path));
+}

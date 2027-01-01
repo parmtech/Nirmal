@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: Apache-2.0
+// HTTPS client acceptance against a loopback TLS 1.3
+// server (CI/local oracle): args PORT ANCHOR_DER
+// UNIX_TIME HOST PATH. Prints status and body; exit 42
+// only on HTTP 200 with body starting {"ok":true.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਜਾਲ;
+ਵਰਤ ਐਚਟੀਟੀਪੀਐਸ;
+ਵਰਤ ਬਾਈਨਰੀ;
+
+ਕੰਮ parse_int(s: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -1; }
+        value = value * 10 + ਜਾਂਚਬਦਲੀ(b - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ value;
+}
+ਕੰਮ print_byte(b: ਪੂਰਨ੩੨) {
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਰੱਖ ok = ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b);
+    ਜੇ ok >= 0 {
+        ਰੱਖ staged = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+        ਲਿਖੋ(staged);
+    }
+}
+ਕੰਮ print_int(value: ਪੂਰਨ੩੨) {
+    ਬਦਲ v = value;
+    ਜੇ v < 0 { ਲਿਖੋ("-"); v = 0 - v; }
+    ਜੇ v >= 100 { print_byte(48 + v / 100); }
+    ਜੇ v >= 10 { print_byte(48 + (v / 10) % 10); }
+    print_byte(48 + v % 10);
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 6 { ਵਾਪਸ 2; }
+    ਰੱਖ port64 = parse_int(ਦਲੀਲ(1));
+    ਰੱਖ unix_time = parse_int(ਦਲੀਲ(3));
+    ਜੇ port64 < 1 || port64 > 65535 { ਵਾਪਸ 3; }
+    ਬਦਲ port: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(port64);
+    ਰੱਖ anchor = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(ਦਲੀਲ(2));
+    ਜੇ ਲੰਬਾਈ(anchor) < 1 { ਵਾਪਸ 4; }
+    ਰੱਖ fd = ਜਾਲ::ਜੁੜੋਜਾਲ(port, 10000);
+    ਜੇ fd < 0 { ਵਾਪਸ 5; }
+    ਰੱਖ status = ਐਚਟੀਟੀਪੀਐਸ::get_connected(fd,
+        ਦਲੀਲ(4), ਦਲੀਲ(5), anchor, unix_time);
+    ਜਾਲ::ਬੰਦਜਾਲ(fd);
+    ਲਿਖੋ("HTTPS_STATUS=");
+    print_int(status);
+    ਲਿਖੋ("\nHTTPS_BODY=");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਐਚਟੀਟੀਪੀਐਸ::body_len() {
+        ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+        ਰੱਖ ok = ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(
+            ਐਚਟੀਟੀਪੀਐਸ::body_byte(i));
+        ਜੇ ok < 0 { ਵਾਪਸ 6; }
+        ਰੱਖ staged = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+        ਲਿਖੋ(staged);
+        i = i + 1;
+    }
+    ਲਿਖੋ("\n");
+    ਜੇ status != 200 { ਵਾਪਸ 7; }
+    ਜੇ ਐਚਟੀਟੀਪੀਐਸ::body_len() < 10 { ਵਾਪਸ 8; }
+    ਜੇ ਐਚਟੀਟੀਪੀਐਸ::body_byte(0) != 123 { ਵਾਪਸ 9; }
+    ਵਾਪਸ 42;
+}

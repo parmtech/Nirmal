@@ -1580,7 +1580,7 @@
     ਬਦਲ words = 0;
     ਬਦਲ count = 0;
     ਜਦਤੱਕ at < closing {
-        ਜੇ count >= 12 { ਵਾਪਸ -1; }
+        ਜੇ count >= 24 { ਵਾਪਸ -1; }
         ਬਦਲ size = 1;
         ਬਦਲ value = at;
         ਜੇ ਟੁਕੜਾ(rhs, at, 3) == "%x " { size = 2; }
@@ -1720,13 +1720,25 @@
     ਜੇ name == "pthread_join" { ਵਾਪਸ 25; }
     ਜੇ name == "malloc" { ਵਾਪਸ 26; }
     ਜੇ name == "free" { ਵਾਪਸ 27; }
+    ਜੇ name == "nirmal_net_connect_ip" { ਵਾਪਸ 28; }
+    ਜੇ name == "nirmal_net_udp_bind" { ਵਾਪਸ 29; }
+    ਜੇ name == "nirmal_net_udp_send" { ਵਾਪਸ 30; }
+    ਜੇ name == "nirmal_net_udp_recv" { ਵਾਪਸ 31; }
+    ਜੇ name == "nirmal_net_udp_sender" { ਵਾਪਸ 32; }
+    ਜੇ name == "nirmal_bin_read" { ਵਾਪਸ 33; }
+    ਜੇ name == "nirmal_bin_stage" { ਵਾਪਸ 34; }
+    ਜੇ name == "nirmal_bin_write" { ਵਾਪਸ 35; }
+    ਜੇ name == "nirmal_bin_clear" { ਵਾਪਸ 36; }
+    ਜੇ name == "nirmal_process_run8" { ਵਾਪਸ 37; }
+    ਜੇ name == "nirmal_bin_text" { ਵਾਪਸ 38; }
+    ਜੇ name == "nirmal_bin_exists" { ਵਾਪਸ 39; }
     ਵਾਪਸ -1;
 }
 
 // Result kind per hosted index (0 i32, 1 i64, 3 void, 5 ptr).
 ਕੰਮ hosted_result(index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ index == 1 || index == 3 || index == 4 || index == 7 ||
-        index == 26 { ਵਾਪਸ 5; }
+        index == 26 || index == 33 || index == 38 { ਵਾਪਸ 5; }
     ਜੇ index == 9 || index == 10 { ਵਾਪਸ 1; }
     ਜੇ index == 27 { ਵਾਪਸ 3; }
     ਵਾਪਸ 0;
@@ -1800,6 +1812,50 @@
     }
     ਜੇ index == 27 {
         ਜੇ position == 0 { ਵਾਪਸ 5; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 28 {
+        ਜੇ position < 4 { ਵਾਪਸ 0; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 29 || index == 32 || index == 34 {
+        ਜੇ position == 0 { ਵਾਪਸ 0; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 30 {
+        ਜੇ position == 4 { ਵਾਪਸ 5; }
+        ਜੇ position < 7 { ਵਾਪਸ 0; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 31 {
+        ਜੇ position < 3 { ਵਾਪਸ 0; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 33 {
+        ਜੇ position == 0 || position == 2 { ਵਾਪਸ 5; }
+        ਜੇ position == 1 { ਵਾਪਸ 0; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 35 {
+        ਜੇ position == 0 { ਵਾਪਸ 5; }
+        ਜੇ position < 3 { ਵਾਪਸ 0; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 36 { ਵਾਪਸ -1; }
+    ਜੇ index == 38 {
+        ਜੇ position == 0 { ਵਾਪਸ 5; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 39 {
+        ਜੇ position == 0 { ਵਾਪਸ 5; }
+        ਜੇ position == 1 { ਵਾਪਸ 0; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 37 {
+        ਜੇ position < 18 {
+            ਜੇ position % 2 == 0 { ਵਾਪਸ 5; }
+            ਵਾਪਸ 0;
+        }
         ਵਾਪਸ -1;
     }
     ਵਾਪਸ -1;
@@ -10765,7 +10821,7 @@
     }
     ਜੇ hosted_needed[0] {
         runtime_base[0] = ((storage_size[0] + 7) / 8) * 8;
-        storage_size[0] = runtime_base[0] + 4329472;
+        storage_size[0] = runtime_base[0] + 4395008;
     }
     ਜੇ !prescan_public(ir, at) { ਵਾਪਸ ਝੂਠ; }
     has_helpers[0] = contains_helpers(ir, at);

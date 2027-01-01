@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: Apache-2.0
+// Android build orchestration in Nirmal (100% slice
+// C4), replacing the shell-script orchestration shape
+// of build_sample.sh, sample/build_signed_test.sh and
+// payload/build_payload_apk.sh:
+//   build_driver plan sample|signed-test|payload
+//   build_driver check-env
+//   build_driver run-tool PATH [ARG ... up to 8]
+//   build_driver build-unsigned APK_PACK_CLI SO OUT
+// plan prints the exact pipeline steps and the
+// signing/device blockers without running anything.
+// check-env reports ANDROID_SDK_ROOT / ANDROID_NDK_ROOT
+// and SDK tool presence, failing closed (exit 3) when
+// absent. run-tool execs one absolute-path tool with
+// up to 8 args (no shell) and passes its exit code
+// through. build-unsigned runs the Nirmal apk_pack CLI
+// build step. Signing is never performed here: SDK
+// apksigner + owner keystore remain external and
+// owner-approved. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਬਾਈਨਰੀ;
+
+ਕੰਮ eq(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(a) != ਲੰਬਾਈ(b) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(a) {
+        ਜੇ ਬਾਈਟ(a, i) != ਬਾਈਟ(b, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ stage_text(s: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(ਬਾਈਟ(s, i));
+        i = i + 1;
+    }
+}
+ਕੰਮ join_path(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    stage_text(a);
+    stage_text(b);
+    ਵਾਪਸ ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+}
+ਕੰਮ plan_sample() -> ਪੂਰਨ੩੨ {
+    ਲਿਖੋ("1 host shim logic test (exit 42 required)\n");
+    ਲਿਖੋ("2 AArch64 .so from Nirmal arm64_activity\n");
+    ਲਿਖੋ("3 apk_pack_cli build unsigned APK + verify\n");
+    ਲਿਖੋ("BLOCKER: sign with SDK apksigner + owner keystore, then device-test\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ plan_signed() -> ਪੂਰਨ੩੨ {
+    ਲਿਖੋ("1 host core logic test (exit 42 required)\n");
+    ਲਿਖੋ("2 AArch64 .so from Nirmal arm64_activity (libandroid+liblog)\n");
+    ਲਿਖੋ("3 apk_pack_cli build unsigned APK + verify\n");
+    ਲਿਖੋ("BLOCKER: debug/release signing needs SDK apksigner + owner approval; not performed\n");
+    ਲਿਖੋ("BLOCKER: device/emulator run not claimed\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ plan_payload() -> ਪੂਰਨ੩੨ {
+    ਲਿਖੋ("1 compile mobile payload .so (AArch64)\n");
+    ਲਿਖੋ("2 shell .so from Nirmal arm64_activity\n");
+    ਲਿਖੋ("3 apk_pack_cli build unsigned APK + verify\n");
+    ਲਿਖੋ("BLOCKER: signing needs SDK apksigner + owner approval; not performed\n");
+    ਲਿਖੋ("BLOCKER: qemu/emulator/device gates reported, not claimed\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ check_tool(root: ਲਿਖਤ, suffix: ਲਿਖਤ,
+        label: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ path = join_path(root, suffix);
+    ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(path) == 1 {
+        ਲਿਖੋ(label);
+        ਲਿਖੋ(": present\n");
+        ਵਾਪਸ 0;
+    }
+    ਲਿਖੋ(label);
+    ਲਿਖੋ(": MISSING\n");
+    ਵਾਪਸ 1;
+}
+ਕੰਮ check_env() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ missing = 0;
+    ਜੇ ਵਾਤਾਵਰਨਹੈ("ANDROID_SDK_ROOT") {
+        ਲਿਖੋ("ANDROID_SDK_ROOT: set\n");
+        ਰੱਖ sdk = ਵਾਤਾਵਰਨ("ANDROID_SDK_ROOT");
+        missing = missing + check_tool(sdk,
+            "/build-tools/34.0.0/aapt2", "aapt2");
+        missing = missing + check_tool(sdk,
+            "/build-tools/34.0.0/zipalign", "zipalign");
+        missing = missing + check_tool(sdk,
+            "/build-tools/34.0.0/apksigner", "apksigner");
+        missing = missing + check_tool(sdk,
+            "/platforms/android-34/android.jar",
+            "android.jar");
+    } ਨਹੀਂਤਾਂ {
+        ਲਿਖੋ("ANDROID_SDK_ROOT: MISSING\n");
+        missing = missing + 1;
+    }
+    ਜੇ ਵਾਤਾਵਰਨਹੈ("ANDROID_NDK_ROOT") {
+        ਲਿਖੋ("ANDROID_NDK_ROOT: set\n");
+        ਰੱਖ ndk = ਵਾਤਾਵਰਨ("ANDROID_NDK_ROOT");
+        missing = missing + check_tool(ndk,
+            "/toolchains/llvm/prebuilt/linux-x86_64/bin/clang",
+            "ndk clang");
+    } ਨਹੀਂਤਾਂ {
+        ਲਿਖੋ("ANDROID_NDK_ROOT: MISSING\n");
+        missing = missing + 1;
+    }
+    ਜੇ missing > 0 { ਵਾਪਸ 3; }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ arg_or_empty(i: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ i >= ਦਲੀਲਗਿਣਤੀ() { ਵਾਪਸ ""; }
+    ਵਾਪਸ ਦਲੀਲ(i);
+}
+ਕੰਮ run_tool() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() > 11 { ਵਾਪਸ 2; }
+    ਰੱਖ path = ਦਲੀਲ(2);
+    ਜੇ ਲੰਬਾਈ(path) < 1 || ਬਾਈਟ(path, 0) != 47 {
+        ਵਾਪਸ 2;
+    }
+    ਵਾਪਸ ਹੁਕਮਚਲਾਓ੮(path, arg_or_empty(3),
+        arg_or_empty(4), arg_or_empty(5),
+        arg_or_empty(6), arg_or_empty(7),
+        arg_or_empty(8), arg_or_empty(9),
+        arg_or_empty(10));
+}
+ਕੰਮ build_unsigned() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 5 { ਵਾਪਸ 2; }
+    ਰੱਖ cli = ਦਲੀਲ(2);
+    ਜੇ ਲੰਬਾਈ(cli) < 1 || ਬਾਈਟ(cli, 0) != 47 {
+        ਵਾਪਸ 2;
+    }
+    ਵਾਪਸ ਹੁਕਮਚਲਾਓ੮(cli, "build", "--so", ਦਲੀਲ(3),
+        "--out", ਦਲੀਲ(4), "", "", "");
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 {
+        ਲਿਖੋ("usage: build_driver plan|check-env|run-tool|build-unsigned\n");
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ cmd = ਦਲੀਲ(1);
+    ਜੇ eq(cmd, "plan") {
+        ਜੇ ਦਲੀਲਗਿਣਤੀ() != 3 { ਵਾਪਸ 2; }
+        ਰੱਖ which = ਦਲੀਲ(2);
+        ਜੇ eq(which, "sample") { ਵਾਪਸ plan_sample(); }
+        ਜੇ eq(which, "signed-test") {
+            ਵਾਪਸ plan_signed();
+        }
+        ਜੇ eq(which, "payload") { ਵਾਪਸ plan_payload(); }
+        ਵਾਪਸ 2;
+    }
+    ਜੇ eq(cmd, "check-env") { ਵਾਪਸ check_env(); }
+    ਜੇ eq(cmd, "run-tool") { ਵਾਪਸ run_tool(); }
+    ਜੇ eq(cmd, "build-unsigned") {
+        ਵਾਪਸ build_unsigned();
+    }
+    ਵਾਪਸ 2;
+}

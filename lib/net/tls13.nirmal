@@ -809,8 +809,11 @@
     // psk modes (6).
     ਰੱਖ ext_len = 9 + ਲੰਬਾਈ(sni) + 7 + 8 + 12 + 42 + 6;
     // Handshake body: 2 ver + 32 random + 1+32 session
-    // + 2+6 ciphers + 1+1 compression + 2 ext_len + ext.
-    ਰੱਖ body_len = 2 + 32 + 33 + 8 + 2 + 2 + ext_len;
+    // + 2+2 ciphers + 1+1 compression + 2 ext_len + ext.
+    // Only TLS_CHACHA20_POLY1305_SHA256 is offered: it
+    // is the only suite implemented, so a server can
+    // never select an unsupported AES suite.
+    ਰੱਖ body_len = 2 + 32 + 33 + 4 + 2 + 2 + ext_len;
     tls_state[5] = 0;
     hello_put(22);
     hello_put(3);
@@ -826,10 +829,8 @@
     hello_put(32);
     i = 0;
     ਜਦਤੱਕ i < 32 { hello_put(hk_a[i]); i = i + 1; }
-    hello_be16(6);
+    hello_be16(2);
     hello_be16(4867);
-    hello_be16(4865);
-    hello_be16(4866);
     hello_put(1);
     hello_put(0);
     hello_be16(ext_len);
@@ -854,14 +855,16 @@
     hello_be16(4);
     hello_be16(2);
     hello_be16(29);
-    // signature_algorithms: ecdsa_secp256r1_sha256,
-    // rsa_pss_rsae_sha256, rsa_pkcs1_sha256.
+    // signature_algorithms: ed25519,
+    // ecdsa_secp256r1_sha256, rsa_pss_rsae_sha256.
+    // (rsa_pkcs1 is not a TLS 1.3 CertificateVerify
+    // scheme and is no longer offered.)
     hello_be16(13);
     hello_be16(8);
     hello_be16(6);
+    hello_be16(2055);
     hello_be16(1027);
     hello_be16(2052);
-    hello_be16(1025);
     // key_share: x25519 + caller-supplied public bytes.
     hello_be16(51);
     hello_be16(38);
