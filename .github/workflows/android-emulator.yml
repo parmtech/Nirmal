@@ -63,16 +63,6 @@ jobs:
       - name: Build general APK with the Nirmal driver, debug-sign
         run: |
           set -euo pipefail
-          out="$PWD/results/payload"
-          mkdir -p "$out"
-          seed/nirmal-self build compiler/cross/payload_driver.nirmal \
-            compiler/native/aarch64_so.nirmal \
-            compiler/cross/frontend_aarch64.nirmal \
-            compiler/native/aarch64.nirmal \
-            --single-core -o results/payload-driver
-          results/payload-driver so | xxd -r -p > "$out/libnirmal_mobile.so"
-          sha256sum "$out/libnirmal_mobile.so"
-          echo "f9398bf02a095862c5c0226cfc6d3af15ab6333cd8aa3c240eaf4367e86a0497  $out/libnirmal_mobile.so" | sha256sum -c -
           # Payload shell: Nirmal arm64_activity .so (forwards
           # to libnirmal_mobile.so), no C shell / NDK clang.
           # Integration: rebuild-native-driver.sh deleted (#569);
@@ -159,6 +149,16 @@ jobs:
           stage=gen1-cmd22
           chmod u+x "$out/nirmal-self"
           rm -rf "$w"
+          payload="$PWD/results/payload"
+          mkdir -p "$payload"
+          kit/nirmal-self build compiler/cross/payload_driver.nirmal \
+            compiler/native/aarch64_so.nirmal \
+            compiler/cross/frontend_aarch64.nirmal \
+            compiler/native/aarch64.nirmal \
+            --single-core -o results/payload-driver
+          results/payload-driver so | xxd -r -p > "$payload/libnirmal_mobile.so"
+          sha256sum "$payload/libnirmal_mobile.so"
+          echo "f9398bf02a095862c5c0226cfc6d3af15ab6333cd8aa3c240eaf4367e86a0497  $payload/libnirmal_mobile.so" | sha256sum -c -
           kit/nirmal-self build \
             mobile/android/arm64_activity_test.nirmal \
             mobile/android/arm64_activity.nirmal \
@@ -169,18 +169,18 @@ jobs:
           test "$rc" = 42
           grep -Fx 'ARM64_ACTIVITY_OK' results/arm64.out
           tail -n 1 results/arm64.out | xxd -r -p \
-            > "$out/libnirmal_shell.so"
-          ls -l "$out/libnirmal_shell.so" "$out/libnirmal_mobile.so"
-          seed/nirmal-self build mobile/android/apk_driver.nirmal \
+            > "$payload/libnirmal_shell.so"
+          ls -l "$payload/libnirmal_shell.so" "$payload/libnirmal_mobile.so"
+          kit/nirmal-self build mobile/android/apk_driver.nirmal \
             mobile/android/apk_build.nirmal \
             mobile/android/apk_pack.nirmal \
             mobile/android/deflate.nirmal \
             --single-core -o results/apk-driver
-          xxd -p "$out/libnirmal_shell.so" > "$out/shell.hex"
-          xxd -p "$out/libnirmal_mobile.so" > "$out/mobile.hex"
+          xxd -p "$payload/libnirmal_shell.so" > "$payload/shell.hex"
+          xxd -p "$payload/libnirmal_mobile.so" > "$payload/mobile.hex"
           results/apk-driver au.parmtech.nirmal.mobile \
             "Nirmal Muse" nirmal_shell 3 0.3.0 26 34 \
-            nirmal_mobile "$out/shell.hex" "$out/mobile.hex" \
+            nirmal_mobile "$payload/shell.hex" "$payload/mobile.hex" \
             | xxd -r -p > results/nirmal-unsigned.apk
           # kit (rebuilt from this tree), not seed: binary_io
           # uses the chunked-read builtin the seed predates.
