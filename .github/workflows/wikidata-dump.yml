@@ -34,11 +34,19 @@ jobs:
           test "$(wc -c < "$RUNNER_TEMP/npud-lexemes.json.bz2")" -eq 498895044
       - name: Chunked verify + scan full pinned dump in Nirmal
         run: |
-          set -euo pipefail
-          results/wd-nirmal dump-verify "$RUNNER_TEMP/npud-lexemes.json.bz2" 498895044 6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc | tee results/dump-verify.txt
-          grep -Fx 'dump_verify=ok bytes=498895044 sha1=6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc' results/dump-verify.txt
-          results/wd-nirmal dump-bz2 "$RUNNER_TEMP/npud-lexemes.json.bz2" | tee results/dump-bz2.txt
-          grep -E '^scanned=[0-9]+ target=[0-9]+ accepted=[0-9]+ quarantined=[0-9]+ compressed_bytes=498895044 sha1=6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc$' results/dump-bz2.txt
+          set -uo pipefail
+          rc=0
+          results/wd-nirmal dump-verify "$RUNNER_TEMP/npud-lexemes.json.bz2" 498895044 6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc > results/dump-verify.txt 2>&1 || rc=$?
+          cat results/dump-verify.txt
+          echo "::notice title=dump-verify::rc=$rc out=$(cat results/dump-verify.txt)"
+          if [ "$rc" -ne 0 ]; then echo "::error title=dump-verify failed::rc=$rc"; exit "$rc"; fi
+          grep -Fx 'dump_verify=ok bytes=498895044 sha1=6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc' results/dump-verify.txt || exit 1
+          rc=0
+          results/wd-nirmal dump-bz2 "$RUNNER_TEMP/npud-lexemes.json.bz2" > results/dump-bz2.txt 2>&1 || rc=$?
+          cat results/dump-bz2.txt
+          echo "::notice title=dump-bz2::rc=$rc out=$(cat results/dump-bz2.txt)"
+          if [ "$rc" -ne 0 ]; then echo "::error title=dump-bz2 failed::rc=$rc"; exit "$rc"; fi
+          grep -E '^scanned=[0-9]+ target=[0-9]+ accepted=[0-9]+ quarantined=[0-9]+ compressed_bytes=498895044 sha1=6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc$' results/dump-bz2.txt || exit 1
           echo "::notice title=nirmal full dump::$(cat results/dump-bz2.txt)"
       - name: Preserve dump scan receipts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

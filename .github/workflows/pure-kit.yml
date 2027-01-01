@@ -407,11 +407,14 @@ jobs:
       - name: Link the Android ARM64 payload and exercise both mobile suites
         run: |
           set -euo pipefail
+          trap 'echo "::error title=link step failed::line=$LINENO cmd=$BASH_COMMAND rc=$?"' ERR
           out=$(mktemp -d "$RUNNER_TEMP/mobile-check.XXXXXXXX")
           repeat=$(mktemp -d "$RUNNER_TEMP/mobile-repeat.XXXXXXXX")
           bad=$(mktemp -d "$RUNNER_TEMP/mobile-negative.XXXXXXXX")
+          echo "::notice title=link stage::payload-build"
           python3 -B compiler/cross/build_mobile_payload.py "$out"
           python3 -B compiler/cross/build_mobile_payload.py "$repeat"
+          echo "::notice title=link stage::verify-build"
           "$PWD/results/gen2/nirmal-self" build compiler/cross/verify_mobile_payload.nirmal --single-core -o results/verify-mobile-payload
           pairs=()
           for artifact in libnirmal_mobile.so hello_mobile_aarch64 mobile_test_aarch64 android_test_aarch64; do
@@ -420,6 +423,7 @@ jobs:
             pairs+=("$out/$artifact.hex" "$repeat/$artifact.hex")
           done
           rc=0
+          echo "::notice title=link stage::verify-run"
           results/verify-mobile-payload "${pairs[@]}" || rc=$?
           test "$rc" = 42
           for damage in missing truncated different; do
@@ -434,6 +438,7 @@ jobs:
             results/verify-mobile-payload "$bad/libnirmal_mobile.so.hex" "${pairs[@]:1}" || rc=$?
             test "$rc" = 1
           done
+          echo "::notice title=link stage::qemu"
           for t in mobile_test_aarch64 android_test_aarch64; do
             chmod +x "$out/$t"
             rc=0
@@ -447,12 +452,16 @@ jobs:
           # General source-to-APK driver in Nirmal: same libs,
           # DEFLATEd manifest, apk_pack_cli verify; label and
           # lib mutations change the APK and still verify.
+          echo "::notice title=link stage::driver-build"
           "$PWD/results/gen2/nirmal-self" build mobile/android/apk_driver.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/apk-driver
           xxd -p "$out/libnirmal_shell.so" > "$out/shell.hex"
           xxd -p "$out/libnirmal_mobile.so" > "$out/mobile.hex"
+          echo "::notice title=link stage::driver-run"
           results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-unsigned.apk"
           results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse 2" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-label-mut.apk"
+          echo "::notice title=link stage::cli-build"
           "$PWD/results/gen2/nirmal-self" build mobile/android/apk_pack_cli.nirmal mobile/android/apk_build.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal --single-core -o results/apk-pack-cli
+          echo "::notice title=link stage::cli-verify"
           results/apk-pack-cli verify --apk "$out/driver-unsigned.apk"
           results/apk-pack-cli verify --apk "$out/driver-label-mut.apk"
           test "$(sha256sum < "$out/driver-unsigned.apk")" != "$(sha256sum < "$out/driver-label-mut.apk")"
