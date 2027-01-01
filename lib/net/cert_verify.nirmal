@@ -48,8 +48,8 @@
 // 16 san_count 17 serial_len 18 version
 // 19 rsa_exp_at 20 rsa_exp_len 21 curve_ok
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ cv_f: [ਪੂਰਨ੩੨; 24];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ cv_san_at: [ਪੂਰਨ੩੨; 16];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ cv_san_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cv_san_at: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cv_san_len: [ਪੂਰਨ੩੨; 128];
 // Validity as unix seconds, 16-bit quarters lo..hi.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ cv_time16: [ਪੂਰਨ੩੨; 8];
 // DER reader result: 0 tag 1 hdr_len 2 len 3 next
@@ -2415,7 +2415,7 @@
             ਜਦਤੱਕ r < val_end {
                 ਜੇ !der_read(r, val_end) { ਵਾਪਸ ਝੂਠ; }
                 ਜੇ cv_der[0] == 130 {
-                    ਜੇ cv_f[16] >= 16 { ਵਾਪਸ ਝੂਠ; }
+                    ਜੇ cv_f[16] >= 128 { ਵਾਪਸ ਝੂਠ; }
                     cv_san_at[cv_f[16]] = r + cv_der[1];
                     cv_san_len[cv_f[16]] = cv_der[2];
                     cv_f[16] = cv_f[16] + 1;
