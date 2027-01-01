@@ -106,7 +106,7 @@ jobs:
               return 1
             fi
           }
-          for f in dictionary/probe40.nirmal lib/compress/bzip2.nirmal lib/storage/sqlite.nirmal; do
+          for f in dictionary/probe41.nirmal dictionary/probe42.nirmal dictionary/probe43.nirmal dictionary/probe44.nirmal lib/compress/bzip2.nirmal lib/storage/sqlite.nirmal; do
             if "$N" check "$f" --single-core > /tmp/check.log 2>&1; then
               echo "::notice title=check $f::OK"
             else
