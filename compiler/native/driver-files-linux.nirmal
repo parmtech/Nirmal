@@ -76,14 +76,14 @@
     ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ address = file_address(buffer);
     work_address[0] = address;
-    // Slot names: 33 fixed names, 64 bytes each at offset 25600.
-    ਵਾਪਸ write_text(workspace(25600), "input.ll") && write_text(workspace(25664), "product") && write_text(workspace(25728), "emitter.ll") && write_text(workspace(25792), "emitter-linux.ll") && write_text(workspace(25856), "emitter.o") && write_text(workspace(25920), "emitter-linux.o") && write_text(workspace(25984), "emitter-start.o") && write_text(workspace(26048), "emitter-system.o") && write_text(workspace(26112), "nirmal-emitter") && write_text(workspace(26176), "native-link.ll") && write_text(workspace(26240), "native.ll") && write_text(workspace(26304), "native-link-runtime.o") && write_text(workspace(26368), "native-runtime.o") && write_text(workspace(26432), "native-link.o") && write_text(workspace(26496), "native.o") && write_text(workspace(26560), "nirmal-link") && write_text(workspace(26624), "nirmal-native") && write_text(workspace(26688), "driver.ll") && write_text(workspace(26752), "driver-host.ll") && write_text(workspace(26816), "driver-arguments.ll") && write_text(workspace(26880), "driver-process.ll") && write_text(workspace(26944), "driver-files.ll") && write_text(workspace(27008), "driver.o") && write_text(workspace(27072), "driver-host.o") && write_text(workspace(27136), "driver-arguments.o") && write_text(workspace(27200), "driver-process.o") && write_text(workspace(27264), "driver-files.o") && write_text(workspace(27328), "driver-start.o") && write_text(workspace(27392), "driver-host-system.o") && write_text(workspace(27456), "driver-process-system.o") && write_text(workspace(27520), "driver-file-system.o") && write_text(workspace(27584), "nirmal-self") && write_text(workspace(27648), "rebuilt-emitter.ll");
+    // Slot names: 36 fixed names, 64 bytes each at offset 25600.
+    ਵਾਪਸ write_text(workspace(25600), "input.ll") && write_text(workspace(25664), "product") && write_text(workspace(25728), "emitter.ll") && write_text(workspace(25792), "emitter-linux.ll") && write_text(workspace(25856), "emitter.o") && write_text(workspace(25920), "emitter-linux.o") && write_text(workspace(25984), "emitter-start.o") && write_text(workspace(26048), "emitter-system.o") && write_text(workspace(26112), "nirmal-emitter") && write_text(workspace(26176), "native-link.ll") && write_text(workspace(26240), "native.ll") && write_text(workspace(26304), "native-link-runtime.o") && write_text(workspace(26368), "native-runtime.o") && write_text(workspace(26432), "native-link.o") && write_text(workspace(26496), "native.o") && write_text(workspace(26560), "nirmal-link") && write_text(workspace(26624), "nirmal-native") && write_text(workspace(26688), "driver.ll") && write_text(workspace(26752), "driver-host.ll") && write_text(workspace(26816), "driver-arguments.ll") && write_text(workspace(26880), "driver-process.ll") && write_text(workspace(26944), "driver-files.ll") && write_text(workspace(27008), "driver.o") && write_text(workspace(27072), "driver-host.o") && write_text(workspace(27136), "driver-arguments.o") && write_text(workspace(27200), "driver-process.o") && write_text(workspace(27264), "driver-files.o") && write_text(workspace(27328), "driver-start.o") && write_text(workspace(27392), "driver-host-system.o") && write_text(workspace(27456), "driver-process-system.o") && write_text(workspace(27520), "driver-file-system.o") && write_text(workspace(27584), "nirmal-self") && write_text(workspace(27648), "rebuilt-emitter.ll") && write_text(workspace(27712), "native-sub.ll") && write_text(workspace(27776), "native-sub.o") && write_text(workspace(27840), "intermediate-native");
 }
 ਕੰਮ file_name(slot: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮ {
     ਵਾਪਸ workspace(25600 + slot * 64);
 }
 ਕੰਮ valid_slot(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਵਾਪਸ slot >= 0 && slot < 33;
+    ਵਾਪਸ slot >= 0 && slot < 36;
 }
 ਕੰਮ word32(data: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ a = raw_byte(data, at);
@@ -209,7 +209,7 @@
     ਰੱਖ stage = stage_descriptor[0];
     ਰੱਖ parent = parent_descriptor[0];
     ਬਦਲ slot = 0;
-    ਜਦਤੱਕ slot < 33 {
+    ਜਦਤੱਕ slot < 36 {
         ਰੱਖ removed_file = file_unlinkat(stage, file_name(slot), 0);
         slot = slot + 1;
     }
@@ -278,7 +278,7 @@
     ਵਾਪਸ file_openat(stage, file_name(slot), 655553, permissions);
 }
 ਜਨਤਕ ਕੰਮ nh_run(slot: ਪੂਰਨ੩੨, output_mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ active_stage[0] == 0 || slot < -1 || slot > 32 || output_mode < 0 ||
+    ਜੇ active_stage[0] == 0 || slot < -1 || slot > 35 || output_mode < 0 ||
         output_mode > 3 || (output_mode != 0 && slot < 0) { ਵਾਪਸ -1; }
     ਰੱਖ argv = driver_arguments();
     ਜੇ argv == ਖਾਲੀਪਤਾ { ਵਾਪਸ -1; }
@@ -417,7 +417,7 @@
     ਜੇ dest < 0 { ਵਾਪਸ 1; }
     ਬਦਲ published = 0;
     ਬਦਲ slot = 0;
-    ਜਦਤੱਕ slot < 33 {
+    ਜਦਤੱਕ slot < 36 {
         ਜੇ file_statat(stage, file_name(slot), workspace(8448), 256) == 0 {
             ਰੱਖ fd = open_regular(slot);
             ਜੇ fd < 0 {
