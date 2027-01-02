@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: Apache-2.0
+// N06 continuation: indexed records, range/tag search,
+// verified backup snapshot and pinned-reader isolation,
+// in Nirmal only. Complements txn_journal.nirmal (atomic
+// transactions + journal recovery) with the pieces it
+// does not claim: a maintained sorted-key index, a
+// secondary tag index (count + nth lookup), lexicographic
+// range search, a whole-snapshot export whose import is
+// verified completely (magic, version, bounds, sorted
+// unique keys, CRC32) before any live record changes --
+// a damaged snapshot is rejected whole and the prior
+// record set stays intact -- and a pinned reader copy so
+// a reader keeps seeing one complete generation while a
+// writer commits newer records (interleaved single-
+// instance model; the caller still serializes calls and
+// owns durable persistence/fsync, NIR-LIB-05).
+// CRC32 (IEEE 802.3) is corruption detection only, not
+// a MAC and not encryption. Bounds: 24 records, key
+// 1..16 B, tag 1..8 B, i32 value, snapshot 1024 B.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸੂਚਕਰਿਕਾਰਡ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_key: [ਪੂਰਨ੩੨; 384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_tag: [ਪੂਰਨ੩੨; 192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_klen: [ਪੂਰਨ੩੨; 24];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_tlen: [ਪੂਰਨ੩੨; 24];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_val: [ਪੂਰਨ੩੨; 24];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_used: [ਪੂਰਨ੩੨; 24];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_order: [ਪੂਰਨ੩੨; 24];
+// pinned reader copy (keys + values, sorted order)
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_rkey: [ਪੂਰਨ੩੨; 384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_rklen: [ਪੂਰਨ੩੨; 24];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_rval: [ਪੂਰਨ੩੨; 24];
+// snapshot export/import staging
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_snap: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_stage: [ਪੂਰਨ੩੨; 64];
+// state: 0 count 1 generation 2 reader_count
+// 3 reader_generation 4 snap_len 5 import_len
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_state: [ਪੂਰਨ੩੨; 6];
+
+ਕੰਮ ix_crc32(at: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ crc: ਕੁਦਰਤੀ੬੪ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ bb: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ix_snap[at + i]);
+        crc = crc ^ bb;
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ k < 8 {
+            ਜੇ crc & 1 == 1 {
+                crc = (crc >> 1) ^ 3988292384;
+            } ਨਹੀਂਤਾਂ {
+                crc = crc >> 1;
+            }
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ crc ^ 4294967295;
+}
+// Compare staged key (ix_stage, n bytes) with slot key:
+// -1 less, 0 equal, 1 greater (lexicographic bytes).
+ਕੰਮ ix_cmp_stage(slot: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n && i < ix_klen[slot] {
+        ਜੇ ix_stage[i] < ix_key[slot * 16 + i] { ਵਾਪਸ -1; }
+        ਜੇ ix_stage[i] > ix_key[slot * 16 + i] { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ n < ix_klen[slot] { ਵਾਪਸ -1; }
+    ਜੇ n > ix_klen[slot] { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ ix_stage_text(s: ਲਿਖਤ, max: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n < 1 || n > max { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ix_stage[i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਕੰਮ ix_find(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 24 {
+        ਜੇ ix_used[slot] == 1 && ix_cmp_stage(slot, n) == 0 {
+            ਵਾਪਸ slot;
+        }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Rebuild the sorted index from live records (insertion
+// sort over at most 24 slots; index always reflects the
+// committed set, never a half-updated one).
+ਕੰਮ ix_reindex() {
+    ਬਦਲ m = 0;
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 24 {
+        ਜੇ ix_used[slot] == 1 {
+            ix_order[m] = slot;
+            m = m + 1;
+        }
+        slot = slot + 1;
+    }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < m {
+        ਰੱਖ cur = ix_order[i];
+        ਬਦਲ j = i - 1;
+        ਬਦਲ moving = ਸੱਚ;
+        ਜਦਤੱਕ j >= 0 && moving {
+            // stage cur key, compare against order[j]
+            ਬਦਲ t = 0;
+            ਜਦਤੱਕ t < ix_klen[cur] {
+                ix_stage[t] = ix_key[cur * 16 + t];
+                t = t + 1;
+            }
+            ਜੇ ix_cmp_stage(ix_order[j], ix_klen[cur]) < 0 {
+                ix_order[j + 1] = ix_order[j];
+                j = j - 1;
+            } ਨਹੀਂਤਾਂ {
+                moving = ਝੂਠ;
+            }
+        }
+        ix_order[j + 1] = cur;
+        i = i + 1;
+    }
+}
+ਜਨਤਕ ਕੰਮ idx_reset() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 24 {
+        ix_used[i] = 0;
+        ix_klen[i] = 0;
+        ix_tlen[i] = 0;
+        ix_val[i] = 0;
+        i = i + 1;
+    }
+    ix_state[0] = 0;
+    ix_state[1] = 1;
+    ix_state[2] = 0;
+    ix_state[3] = 0;
+    ix_state[4] = 0;
+    ix_state[5] = 0;
+}
+// Insert or update one record. A new key at capacity
+// fails whole; updating an existing key always fits.
+ਜਨਤਕ ਕੰਮ idx_put(key: ਲਿਖਤ, tag: ਲਿਖਤ,
+        value: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ n = ix_stage_text(key, 16);
+    ਜੇ n < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ tn = ਲੰਬਾਈ(tag);
+    ਜੇ tn < 1 || tn > 8 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ slot = ix_find(n);
+    ਜੇ slot < 0 {
+        ਜੇ ix_state[0] >= 24 { ਵਾਪਸ ਝੂਠ; }
+        slot = 0;
+        ਜਦਤੱਕ slot < 24 && ix_used[slot] == 1 {
+            slot = slot + 1;
+        }
+        ix_state[0] = ix_state[0] + 1;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ix_key[slot * 16 + i] = ix_stage[i];
+        i = i + 1;
+    }
+    ix_klen[slot] = n;
+    i = 0;
+    ਜਦਤੱਕ i < tn {
+        ix_tag[slot * 8 + i] = ਬਾਈਟ(tag, i);
+        i = i + 1;
+    }
+    ix_tlen[slot] = tn;
+    ix_val[slot] = value;
+    ix_used[slot] = 1;
+    ix_state[1] = ix_state[1] + 1;
+    ix_reindex();
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ idx_delete(key: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ix_stage_text(key, 16);
+    ਜੇ n < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ slot = ix_find(n);
+    ਜੇ slot < 0 { ਵਾਪਸ ਝੂਠ; }
+    ix_used[slot] = 0;
+    ix_state[0] = ix_state[0] - 1;
+    ix_state[1] = ix_state[1] + 1;
+    ix_reindex();
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ idx_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ix_state[0]; }
+ਜਨਤਕ ਕੰਮ idx_generation() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ix_state[1]; }
+// Rank in sorted-key order, -1 when absent.
+ਜਨਤਕ ਕੰਮ idx_rank_of(key: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ix_stage_text(key, 16);
+    ਜੇ n < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ix_state[0] {
+        ਜੇ ix_cmp_stage(ix_order[r], n) == 0 { ਵਾਪਸ r; }
+        r = r + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ idx_value_at_rank(r: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ r < 0 || r >= ix_state[0] { ਵਾਪਸ 0; }
+    ਵਾਪਸ ix_val[ix_order[r]];
+}
+ਜਨਤਕ ਕੰਮ idx_key_len_at_rank(r: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ r < 0 || r >= ix_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ix_klen[ix_order[r]];
+}
+ਜਨਤਕ ਕੰਮ idx_key_byte_at_rank(r: ਪੂਰਨ੩੨,
+        i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ r < 0 || r >= ix_state[0] { ਵਾਪਸ -1; }
+    ਰੱਖ slot = ix_order[r];
+    ਜੇ i < 0 || i >= ix_klen[slot] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ix_key[slot * 16 + i];
+}
+// Count records whose key is in [lo, hi] lexicographic.
+ਜਨਤਕ ਕੰਮ idx_range_count(lo: ਲਿਖਤ, hi: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ln = ਲੰਬਾਈ(lo);
+    ਰੱਖ hn = ਲੰਬਾਈ(hi);
+    ਜੇ ln < 1 || ln > 16 || hn < 1 || hn > 16 { ਵਾਪਸ -1; }
+    ਬਦਲ found = 0;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ix_state[0] {
+        ਰੱਖ slot = ix_order[r];
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ln { ix_stage[i] = ਬਾਈਟ(lo, i); i = i + 1; }
+        ਰੱਖ ge_lo = ix_cmp_stage(slot, ln) <= 0;
+        i = 0;
+        ਜਦਤੱਕ i < hn { ix_stage[i] = ਬਾਈਟ(hi, i); i = i + 1; }
+        ਰੱਖ le_hi = ix_cmp_stage(slot, hn) >= 0;
+        ਜੇ ge_lo && le_hi { found = found + 1; }
+        r = r + 1;
+    }
+    ਵਾਪਸ found;
+}
+// Secondary tag index: count and nth value in key order.
+ਕੰਮ ix_tag_match(slot: ਪੂਰਨ੩੨, tag: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ix_tlen[slot] != ਲੰਬਾਈ(tag) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ix_tlen[slot] {
+        ਜੇ ix_tag[slot * 8 + i] != ਬਾਈਟ(tag, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ idx_tag_count(tag: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(tag) < 1 || ਲੰਬਾਈ(tag) > 8 { ਵਾਪਸ -1; }
+    ਬਦਲ found = 0;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ix_state[0] {
+        ਜੇ ix_tag_match(ix_order[r], tag) {
+            found = found + 1;
+        }
+        r = r + 1;
+    }
+    ਵਾਪਸ found;
+}
+ਜਨਤਕ ਕੰਮ idx_tag_nth_value(tag: ਲਿਖਤ,
+        nth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ nth < 0 { ਵਾਪਸ 0; }
+    ਬਦਲ seen = 0;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ix_state[0] {
+        ਜੇ ix_tag_match(ix_order[r], tag) {
+            ਜੇ seen == nth {
+                ਵਾਪਸ ix_val[ix_order[r]];
+            }
+            seen = seen + 1;
+        }
+        r = r + 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Pin a reader generation: copies the sorted set. Later
+// writer commits do not change what this reader sees.
+ਜਨਤਕ ਕੰਮ idx_reader_open() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ix_state[0] {
+        ਰੱਖ slot = ix_order[r];
+        ix_rklen[r] = ix_klen[slot];
+        ix_rval[r] = ix_val[slot];
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ix_klen[slot] {
+            ix_rkey[r * 16 + i] = ix_key[slot * 16 + i];
+            i = i + 1;
+        }
+        r = r + 1;
+    }
+    ix_state[2] = ix_state[0];
+    ix_state[3] = ix_state[1];
+    ਵਾਪਸ ix_state[3];
+}
+ਜਨਤਕ ਕੰਮ idx_reader_count() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ix_state[2];
+}
+ਜਨਤਕ ਕੰਮ idx_reader_value_at_rank(r: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ r < 0 || r >= ix_state[2] { ਵਾਪਸ 0; }
+    ਵਾਪਸ ix_rval[r];
+}
+// Snapshot format: "IX" version(1) count, then per
+// record in sorted order: klen tlen value(i32 LE)
+// key tag; trailer CRC32 LE over all preceding bytes.
+ਜਨਤਕ ਕੰਮ idx_snapshot_export() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = 0;
+    ix_snap[at] = 73; at = at + 1;
+    ix_snap[at] = 88; at = at + 1;
+    ix_snap[at] = 1; at = at + 1;
+    ix_snap[at] = ix_state[0]; at = at + 1;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ix_state[0] {
+        ਰੱਖ slot = ix_order[r];
+        ix_snap[at] = ix_klen[slot]; at = at + 1;
+        ix_snap[at] = ix_tlen[slot]; at = at + 1;
+        ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ix_val[slot]);
+        ਬਦਲ b = 0;
+        ਜਦਤੱਕ b < 4 {
+            ਰੱਖ byte: ਕੁਦਰਤੀ੬੪ = v & 255;
+            ix_snap[at] = ਜਾਂਚਬਦਲੀ(byte);
+            at = at + 1;
+            v = v >> 8;
+            b = b + 1;
+        }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ix_klen[slot] {
+            ix_snap[at] = ix_key[slot * 16 + i];
+            at = at + 1;
+            i = i + 1;
+        }
+        i = 0;
+        ਜਦਤੱਕ i < ix_tlen[slot] {
+            ix_snap[at] = ix_tag[slot * 8 + i];
+            at = at + 1;
+            i = i + 1;
+        }
+        r = r + 1;
+    }
+    ਬਦਲ crc = ix_crc32(0, at);
+    ਬਦਲ b = 0;
+    ਜਦਤੱਕ b < 4 {
+        ਰੱਖ byte: ਕੁਦਰਤੀ੬੪ = crc & 255;
+        ix_snap[at] = ਜਾਂਚਬਦਲੀ(byte);
+        at = at + 1;
+        crc = crc >> 8;
+        b = b + 1;
+    }
+    ix_state[4] = at;
+    ਵਾਪਸ at;
+}
+ਜਨਤਕ ਕੰਮ idx_snapshot_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ix_state[4] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ix_snap[i];
+}
+ਜਨਤਕ ਕੰਮ idx_import_begin() {
+    ix_state[5] = 0;
+}
+ਜਨਤਕ ਕੰਮ idx_import_byte(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || ix_state[5] >= 1024 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ix_snap[ix_state[5]] = b;
+    ix_state[5] = ix_state[5] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Verify the whole staged snapshot, then replace the
+// live set in one step. Any defect: return ਝੂਠ with the
+// prior set untouched. Codes via idx_import_verify:
+// 0 ok, 1 magic/version, 2 bounds/count, 3 CRC,
+// 4 keys not strictly sorted/unique.
+ਜਨਤਕ ਕੰਮ idx_import_verify() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ix_state[5];
+    ਜੇ n < 8 { ਵਾਪਸ 2; }
+    ਜੇ ix_snap[0] != 73 || ix_snap[1] != 88
+        || ix_snap[2] != 1 { ਵਾਪਸ 1; }
+    ਰੱਖ count = ix_snap[3];
+    ਜੇ count > 24 { ਵਾਪਸ 2; }
+    ਬਦਲ crc: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ b = 3;
+    ਜਦਤੱਕ b >= 0 {
+        crc = (crc << 8)
+            | ਜਾਂਚਬਦਲੀ(ix_snap[n - 4 + b]);
+        b = b - 1;
+    }
+    ਜੇ crc != ix_crc32(0, n - 4) { ਵਾਪਸ 3; }
+    ਬਦਲ at = 4;
+    ਬਦਲ r = 0;
+    ਬਦਲ prev_len = 0;
+    ਜਦਤੱਕ r < count {
+        ਜੇ at + 6 > n - 4 { ਵਾਪਸ 2; }
+        ਰੱਖ klen = ix_snap[at];
+        ਰੱਖ tlen = ix_snap[at + 1];
+        ਜੇ klen < 1 || klen > 16 || tlen < 1 || tlen > 8 {
+            ਵਾਪਸ 2;
+        }
+        ਜੇ at + 6 + klen + tlen > n - 4 { ਵਾਪਸ 2; }
+        // strictly increasing keys (sorted + unique)
+        ਜੇ r > 0 {
+            ਬਦਲ i = 0;
+            ਬਦਲ cmp = 0;
+            ਜਦਤੱਕ i < klen && i < prev_len && cmp == 0 {
+                ਰੱਖ cur = ix_snap[at + 6 + i];
+                ਰੱਖ prev = ix_stage[i];
+                ਜੇ prev < cur { cmp = -1; }
+                ਜੇ prev > cur { cmp = 1; }
+                i = i + 1;
+            }
+            ਜੇ cmp == 0 {
+                ਜੇ prev_len < klen { cmp = -1; }
+                ਜੇ prev_len > klen { cmp = 1; }
+            }
+            ਜੇ cmp >= 0 { ਵਾਪਸ 4; }
+        }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < klen {
+            ix_stage[i] = ix_snap[at + 6 + i];
+            i = i + 1;
+        }
+        prev_len = klen;
+        at = at + 6 + klen + tlen;
+        r = r + 1;
+    }
+    ਜੇ at != n - 4 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ idx_import_commit() -> ਤਰਕ {
+    ਜੇ idx_import_verify() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ count = ix_snap[3];
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 24 {
+        ix_used[slot] = 0;
+        slot = slot + 1;
+    }
+    ਬਦਲ at = 4;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < count {
+        ਰੱਖ klen = ix_snap[at];
+        ਰੱਖ tlen = ix_snap[at + 1];
+        ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+        ਬਦਲ b = 3;
+        ਜਦਤੱਕ b >= 0 {
+            v = (v << 8) | ਜਾਂਚਬਦਲੀ(ix_snap[at + 2 + b]);
+            b = b - 1;
+        }
+        ix_val[r] = ਜਾਂਚਬਦਲੀ(v);
+        ix_klen[r] = klen;
+        ix_tlen[r] = tlen;
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < klen {
+            ix_key[r * 16 + i] = ix_snap[at + 6 + i];
+            i = i + 1;
+        }
+        i = 0;
+        ਜਦਤੱਕ i < tlen {
+            ix_tag[r * 8 + i] = ix_snap[at + 6 + klen + i];
+            i = i + 1;
+        }
+        ix_used[r] = 1;
+        at = at + 6 + klen + tlen;
+        r = r + 1;
+    }
+    ix_state[0] = count;
+    ix_state[1] = ix_state[1] + 1;
+    ix_reindex();
+    ਵਾਪਸ ਸੱਚ;
+}

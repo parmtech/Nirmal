@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: Apache-2.0
+// N07 continuation: protected-record envelope gate,
+// identity pinning, nonce-reuse registry, key-custody
+// state and an entropy sanity gate, in Nirmal only.
+// Complements replay_guard.nirmal (sequence window +
+// key lifecycle) and tls13/cert_verify: this module
+// invents NO cryptography and computes no AEAD or
+// signature. The caller authenticates with a standard
+// algorithm and OS key protection first; this gate then
+// decides whether the envelope may be accepted at all:
+// known pinned identity (constant-time fingerprint
+// compare), active non-revoked key generation, not
+// expired, strictly increasing sequence, nonce never
+// reused under this peer, exact tag length, bounded
+// AAD/ciphertext, and key custody unlocked. Every
+// rejection is a distinct code and changes no state, so
+// a rejected record cannot burn a sequence or nonce.
+// The entropy gate only sanity-checks caller-supplied
+// OS entropy bytes (length, not constant, not all zero);
+// it is not an entropy source. Independent security
+// review and OS key-store binding remain BLOCKED.
+// Bounds: 8 peers, fingerprint 16 B, nonce ring 32.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ;
+
+// peer fields: 0 id 1 state (0 empty 1 active 3 revoked)
+// 2 generation 3 expiry 4 last_seq (-1 none)
+// 5 accepted 6 custody (0 locked 1 unlocked 2 destroyed)
+// 7 nonce_head
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_peer: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_fp: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_nonce: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_presented: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_ent: [ਪੂਰਨ੩੨; 64];
+// state: 0 presented_len 1 entropy_len
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_state: [ਪੂਰਨ੩੨; 2];
+
+ਜਨਤਕ ਕੰਮ env_reset() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 { pe_peer[i] = 0; i = i + 1; }
+    i = 0;
+    ਜਦਤੱਕ i < 256 { pe_nonce[i] = 0; i = i + 1; }
+    pe_state[0] = 0;
+    pe_state[1] = 0;
+}
+ਕੰਮ pe_find(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 8 {
+        ਜੇ pe_peer[slot * 8 + 1] != 0
+            && pe_peer[slot * 8] == id {
+            ਵਾਪਸ slot;
+        }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Pin a peer identity: fingerprint bytes are loaded
+// first with env_fp_begin/env_fp_put, then registered.
+// Re-adding an id (including a revoked one) is refused.
+ਜਨਤਕ ਕੰਮ env_fp_begin() { pe_state[0] = 0; }
+ਜਨਤਕ ਕੰਮ env_fp_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || pe_state[0] >= 16 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    pe_presented[pe_state[0]] = b;
+    pe_state[0] = pe_state[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ env_pin_peer(id: ਪੂਰਨ੩੨, generation: ਪੂਰਨ੩੨,
+        expiry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id < 1 || generation < 1 || expiry < 1
+        || pe_state[0] != 16 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ pe_find(id) >= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 8 && pe_peer[slot * 8 + 1] != 0 {
+        slot = slot + 1;
+    }
+    ਜੇ slot >= 8 { ਵਾਪਸ ਝੂਠ; }
+    pe_peer[slot * 8] = id;
+    pe_peer[slot * 8 + 1] = 1;
+    pe_peer[slot * 8 + 2] = generation;
+    pe_peer[slot * 8 + 3] = expiry;
+    pe_peer[slot * 8 + 4] = -1;
+    pe_peer[slot * 8 + 5] = 0;
+    pe_peer[slot * 8 + 6] = 0;
+    pe_peer[slot * 8 + 7] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        pe_fp[slot * 16 + i] = pe_presented[i];
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        pe_nonce[slot * 32 + i] = 0;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Key custody: locked by default. Unlock requires the
+// current generation; destroy is terminal (no unlock,
+// no accept); lock returns to locked.
+ਜਨਤਕ ਕੰਮ env_unlock(id: ਪੂਰਨ੩੨,
+        generation: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ slot = pe_find(id);
+    ਜੇ slot < 0 || pe_peer[slot * 8 + 1] != 1
+        || pe_peer[slot * 8 + 6] == 2
+        || generation != pe_peer[slot * 8 + 2] {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    pe_peer[slot * 8 + 6] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ env_lock(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ slot = pe_find(id);
+    ਜੇ slot < 0 || pe_peer[slot * 8 + 6] != 1 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    pe_peer[slot * 8 + 6] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ env_destroy(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ slot = pe_find(id);
+    ਜੇ slot < 0 || pe_peer[slot * 8 + 6] == 2 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    pe_peer[slot * 8 + 6] = 2;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ env_revoke(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ slot = pe_find(id);
+    ਜੇ slot < 0 || pe_peer[slot * 8 + 1] != 1 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    pe_peer[slot * 8 + 1] = 3;
+    pe_peer[slot * 8 + 6] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ env_accepted(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = pe_find(id);
+    ਜੇ slot < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ pe_peer[slot * 8 + 5];
+}
+// Entropy sanity gate over caller-supplied OS entropy:
+// at least 16 bytes, not all zero, not constant, at
+// least 8 distinct byte values. A pass is necessary,
+// never sufficient, evidence of good entropy.
+ਜਨਤਕ ਕੰਮ env_entropy_begin() { pe_state[1] = 0; }
+ਜਨਤਕ ਕੰਮ env_entropy_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || pe_state[1] >= 64 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    pe_ent[pe_state[1]] = b;
+    pe_state[1] = pe_state[1] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ env_entropy_ok() -> ਤਰਕ {
+    ਜੇ pe_state[1] < 16 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ distinct = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < pe_state[1] {
+        ਬਦਲ seen = ਝੂਠ;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < i {
+            ਜੇ pe_ent[j] == pe_ent[i] { seen = ਸੱਚ; }
+            j = j + 1;
+        }
+        ਜੇ !seen { distinct = distinct + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ distinct >= 8;
+}
+// Accept one authenticated envelope. The presented
+// fingerprint must already be loaded (16 B). Codes:
+// 0 accepted, 1 unknown peer, 2 revoked, 3 expired,
+// 4 sequence not increasing (replay/reorder), 5 wrong
+// generation, 6 identity fingerprint mismatch,
+// 7 nonce reused, 8 bad envelope shape (version, tag
+// length, AAD/ciphertext bounds, bad nonce/seq),
+// 9 key custody not unlocked. Rejection changes no
+// state: sequence and nonce are not burned.
+ਜਨਤਕ ਕੰਮ env_accept(id: ਪੂਰਨ੩੨, generation: ਪੂਰਨ੩੨,
+        seq: ਪੂਰਨ੩੨, nonce: ਪੂਰਨ੩੨, version: ਪੂਰਨ੩੨,
+        tag_len: ਪੂਰਨ੩੨, aad_len: ਪੂਰਨ੩੨,
+        ct_len: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = pe_find(id);
+    ਜੇ slot < 0 { ਵਾਪਸ 1; }
+    ਜੇ pe_peer[slot * 8 + 1] == 3 { ਵਾਪਸ 2; }
+    ਜੇ version != 1 || tag_len != 16 || aad_len < 0
+        || aad_len > 256 || ct_len < 1 || ct_len > 65536
+        || nonce < 1 || seq < 0 || pe_state[0] != 16 {
+        ਵਾਪਸ 8;
+    }
+    // Constant-time fingerprint compare, no early exit.
+    ਬਦਲ diff = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        diff = diff | (pe_fp[slot * 16 + i]
+            ^ pe_presented[i]);
+        i = i + 1;
+    }
+    ਜੇ diff != 0 { ਵਾਪਸ 6; }
+    ਜੇ generation != pe_peer[slot * 8 + 2] { ਵਾਪਸ 5; }
+    ਜੇ now < 0 || now >= pe_peer[slot * 8 + 3] {
+        ਵਾਪਸ 3;
+    }
+    ਜੇ pe_peer[slot * 8 + 6] != 1 { ਵਾਪਸ 9; }
+    ਜੇ seq <= pe_peer[slot * 8 + 4] { ਵਾਪਸ 4; }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ pe_nonce[slot * 32 + i] == nonce { ਵਾਪਸ 7; }
+        i = i + 1;
+    }
+    pe_nonce[slot * 32 + pe_peer[slot * 8 + 7]] = nonce;
+    pe_peer[slot * 8 + 7]
+        = (pe_peer[slot * 8 + 7] + 1) % 32;
+    pe_peer[slot * 8 + 4] = seq;
+    pe_peer[slot * 8 + 5] = pe_peer[slot * 8 + 5] + 1;
+    ਵਾਪਸ 0;
+}

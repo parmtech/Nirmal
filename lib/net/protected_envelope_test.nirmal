@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+// N07 acceptance: identity pinning mismatch, custody
+// lock/destroy, expiry, wrong generation, replay
+// sequence, nonce reuse, bad envelope shape, revoked
+// terminal, entropy sanity gate. Rejections must not
+// burn sequence/nonce. Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ;
+
+ਕੰਮ load_fp(base: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_fp_begin();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_fp_put(base + i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_reset();
+    // Unknown peer before pinning.
+    ਜੇ !load_fp(16) { ਵਾਪਸ 1; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 0, 100, 1, 16,
+            8, 32, 10) != 1 { ਵਾਪਸ 2; }
+    ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_pin_peer(7, 1, 1000) {
+        ਵਾਪਸ 3;
+    }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_pin_peer(7, 1, 1000) {
+        ਵਾਪਸ 4;
+    }
+    // Custody locked by default; wrong-gen unlock fails.
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 0, 100, 1, 16,
+            8, 32, 10) != 9 { ਵਾਪਸ 5; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_unlock(7, 2) { ਵਾਪਸ 6; }
+    ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_unlock(7, 1) { ਵਾਪਸ 7; }
+    // Valid envelope accepted (seq/nonce not burned by
+    // the earlier custody rejection).
+    ਜੇ !load_fp(16) { ਵਾਪਸ 8; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 0, 100, 1, 16,
+            8, 32, 10) != 0 { ਵਾਪਸ 9; }
+    // Replay sequence and nonce reuse rejected.
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 0, 101, 1, 16,
+            8, 32, 11) != 4 { ਵਾਪਸ 10; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 1, 100, 1, 16,
+            8, 32, 11) != 7 { ਵਾਪਸ 11; }
+    // Identity mismatch: one fingerprint byte differs.
+    ਜੇ !load_fp(17) { ਵਾਪਸ 12; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 1, 101, 1, 16,
+            8, 32, 11) != 6 { ਵਾਪਸ 13; }
+    // Wrong generation, expiry, bad shape; none burns
+    // seq 1 / nonce 101.
+    ਜੇ !load_fp(16) { ਵਾਪਸ 14; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 2, 1, 101, 1, 16,
+            8, 32, 11) != 5 { ਵਾਪਸ 15; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 1, 101, 1, 16,
+            8, 32, 1000) != 3 { ਵਾਪਸ 16; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 1, 101, 2, 16,
+            8, 32, 11) != 8 { ਵਾਪਸ 17; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 1, 101, 1, 12,
+            8, 32, 11) != 8 { ਵਾਪਸ 18; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 1, 101, 1, 16,
+            8, 0, 11) != 8 { ਵਾਪਸ 19; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 1, 101, 1, 16,
+            8, 32, 11) != 0 { ਵਾਪਸ 20; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accepted(7) != 2 {
+        ਵਾਪਸ 21;
+    }
+    // Lock blocks, unlock restores, destroy terminal.
+    ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_lock(7) { ਵਾਪਸ 22; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 2, 102, 1, 16,
+            8, 32, 12) != 9 { ਵਾਪਸ 23; }
+    ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_unlock(7, 1) { ਵਾਪਸ 24; }
+    ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_destroy(7) { ਵਾਪਸ 25; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_unlock(7, 1) { ਵਾਪਸ 26; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(7, 1, 2, 102, 1, 16,
+            8, 32, 12) != 9 { ਵਾਪਸ 27; }
+    // Revocation terminal; re-pin refused.
+    ਜੇ !load_fp(64) { ਵਾਪਸ 28; }
+    ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_pin_peer(9, 1, 1000) {
+        ਵਾਪਸ 29;
+    }
+    ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_revoke(9) { ਵਾਪਸ 30; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_accept(9, 1, 0, 200, 1, 16,
+            8, 32, 10) != 2 { ਵਾਪਸ 31; }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_pin_peer(9, 2, 2000) {
+        ਵਾਪਸ 32;
+    }
+    // Entropy gate: short, constant, low-diversity fail;
+    // 32 varied bytes pass.
+    ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_entropy_begin();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_entropy_put(i * 17) {
+            ਵਾਪਸ 33;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_entropy_ok() { ਵਾਪਸ 34; }
+    ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_entropy_begin();
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_entropy_put(0) {
+            ਵਾਪਸ 35;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_entropy_ok() { ਵਾਪਸ 36; }
+    ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_entropy_begin();
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_entropy_put((i * 37) % 251) {
+            ਵਾਪਸ 37;
+        }
+        i = i + 1;
+    }
+    ਜੇ !ਸੁਰੱਖਿਅਤਲਿਫਾਫਾ::env_entropy_ok() { ਵਾਪਸ 38; }
+    ਵਾਪਸ 42;
+}
