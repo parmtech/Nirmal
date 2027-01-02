@@ -96,6 +96,10 @@
 // square px dimensions (33 bytes). Header validation is
 // what the builder claims; this is not a decodable image.
 ਕੰਮ put_png_header(px: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ put_png_header_fields(px, 8, 6, 0);
+}
+ਕੰਮ put_png_header_fields(px: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨,
+        colour: ਪੂਰਨ੩੨, interlace: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 33 {
         ਬਦਲ b = 0;
@@ -116,8 +120,9 @@
         ਜੇ i == 19 { b = px % 256; }
         ਜੇ i == 22 { b = px / 256; }
         ਜੇ i == 23 { b = px % 256; }
-        ਜੇ i == 24 { b = 8; }
-        ਜੇ i == 25 { b = 6; }
+        ਜੇ i == 24 { b = depth; }
+        ਜੇ i == 25 { b = colour; }
+        ਜੇ i == 28 { b = interlace; }
         ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_put(b) { ਵਾਪਸ ਝੂਠ; }
         i = i + 1;
     }
@@ -199,13 +204,37 @@
     ਜੇ !fill_fake_so(0, 1) { ਵਾਪਸ 102; }
     ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
             "counter_lib", 1, "1.0", 26, 34, "") != -13 { ਵਾਪਸ 103; }
+    // IHDR field validation: illegal depth/colour pairing,
+    // unknown colour type and bad interlace all reject -13;
+    // a legal palette header (depth 8, colour 3) builds.
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_set_px(192) { ਵਾਪਸ 104; }
+    ਜੇ !put_png_header_fields(192, 4, 6, 0) { ਵਾਪਸ 105; }
+    ਜੇ !fill_fake_so(0, 1) { ਵਾਪਸ 106; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
+            "counter_lib", 1, "1.0", 26, 34, "") != -13 { ਵਾਪਸ 107; }
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_set_px(192) { ਵਾਪਸ 108; }
+    ਜੇ !put_png_header_fields(192, 8, 1, 0) { ਵਾਪਸ 109; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
+            "counter_lib", 1, "1.0", 26, 34, "") != -13 { ਵਾਪਸ 110; }
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_set_px(192) { ਵਾਪਸ 111; }
+    ਜੇ !put_png_header_fields(192, 8, 6, 2) { ਵਾਪਸ 112; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
+            "counter_lib", 1, "1.0", 26, 34, "") != -13 { ਵਾਪਸ 113; }
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_set_px(192) { ਵਾਪਸ 114; }
+    ਜੇ !put_png_header_fields(192, 8, 3, 1) { ਵਾਪਸ 115; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
+            "counter_lib", 1, "1.0", 26, 34, "") <= 0 { ਵਾਪਸ 116; }
     // Golden unchanged: cleared state, mask 0 manifest is
     // the pre-extension byte length for the hello inputs.
     ਏਪੀਕੇਬਿਲਡ::builder_clear();
-    ਜੇ ਏਪੀਕੇਬਿਲਡ::permissions() != 0 { ਵਾਪਸ 104; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::permissions() != 0 { ਵਾਪਸ 117; }
     ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("au.parmtech.nirmal.hello",
             "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 26,
-            34) != 1528 { ਵਾਪਸ 105; }
+            34) != 1528 { ਵਾਪਸ 118; }
     ਵਾਪਸ 0;
 }
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {

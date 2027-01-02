@@ -25,6 +25,8 @@
     store_n[0] = 0;
     picker[0] = 0; picker[1] = -1; picker[2] = 0;
     life[0] = 0;
+    i = 0;
+    ਜਦਤੱਕ i < 11 { sess[i] = 0; i = i + 1; }
     ਵਾਪਸ ਸੱਚ;
 }
 ਜਨਤਕ ਕੰਮ perm_state(p: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
@@ -39,14 +41,26 @@
     }
     ਵਾਪਸ ਝੂਠ;
 }
+// An out-of-range resolve value is a caller bug, not a
+// denial: reject it and stay in requested state so the
+// real OS answer can still arrive.
 ਜਨਤਕ ਕੰਮ perm_resolve(p: ਪੂਰਨ੩੨, granted: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ p < 0 || p > 6 || perm[p] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ granted != 0 && granted != 1 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ granted == 1 { perm[p] = 2; } ਨਹੀਂਤਾਂ { perm[p] = 3; }
     ਵਾਪਸ ਸੱਚ;
 }
+// Revoking stops every active session that needed this
+// permission in the same step (camera/mic/Bluetooth/QR/
+// biometric), so no session outlives its grant.
 ਜਨਤਕ ਕੰਮ perm_revoke(p: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ p < 0 || p > 6 || perm[p] != 2 { ਵਾਪਸ ਝੂਠ; }
     perm[p] = 4;
+    ਬਦਲ cap = 1;
+    ਜਦਤੱਕ cap <= 10 {
+        ਜੇ cap_perm(cap) == p { sess[cap] = 0; }
+        cap = cap + 1;
+    }
     ਵਾਪਸ ਸੱਚ;
 }
 ਜਨਤਕ ਕੰਮ can_use(p: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -57,7 +71,7 @@
 // 5 file-picker 6 qr-read 7 qr-write 8 notification
 // 9 biometric 10 secure-store. Returns required permission
 // index, -2 = none needed (speaker/qr-write), -1 invalid.
-ਜਨਤਕ ਕੰਮ capability_permission(cap: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਕੰਮ cap_perm(cap: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ cap == 1 || cap == 6 { ਵਾਪਸ 0; }
     ਜੇ cap == 2 { ਵਾਪਸ 1; }
     ਜੇ cap == 4 { ਵਾਪਸ 3; }
@@ -67,11 +81,38 @@
     ਜੇ cap == 3 || cap == 7 { ਵਾਪਸ -2; }
     ਵਾਪਸ -1;
 }
+ਜਨਤਕ ਕੰਮ capability_permission(cap: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ cap_perm(cap);
+}
 ਜਨਤਕ ਕੰਮ capability_ready(cap: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਰੱਖ p = capability_permission(cap);
     ਜੇ p == -1 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ p == -2 { ਵਾਪਸ ਸੱਚ; }
     ਵਾਪਸ can_use(p);
+}
+// Active capability sessions, one per capability id.
+// A session may begin only while its permission is
+// granted (or none is needed); perm_revoke and
+// force-stop end sessions immediately. session_active
+// re-checks the grant, so a stale flag alone never
+// authorises hardware use. The OS adapter that would
+// open the camera/mic/Bluetooth stays BLOCKED here.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sess: [ਪੂਰਨ੩੨; 11];
+ਜਨਤਕ ਕੰਮ session_begin(cap: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cap < 1 || cap > 10 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ sess[cap] == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !capability_ready(cap) { ਵਾਪਸ ਝੂਠ; }
+    sess[cap] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ session_active(cap: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cap < 1 || cap > 10 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ sess[cap] == 1 && capability_ready(cap);
+}
+ਜਨਤਕ ਕੰਮ session_end(cap: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cap < 1 || cap > 10 || sess[cap] != 1 { ਵਾਪਸ ਝੂਠ; }
+    sess[cap] = 0;
+    ਵਾਪਸ ਸੱਚ;
 }
 // Battery/background: unknown battery (-1) is explicit,
 // never guessed. Background work allowed only when charging
@@ -119,6 +160,9 @@
 // Returns 1 authenticated, 0 failed, -1 refused (no
 // permission / locked / clock went backwards).
 ਜਨਤਕ ਕੰਮ auth_attempt(success: ਪੂਰਨ੩੨, now_s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // An out-of-range result is refused, never counted
+    // as a failure toward lockout.
+    ਜੇ success != 0 && success != 1 { ਵਾਪਸ -1; }
     ਜੇ now_s < 0 || now_s < auth[2] { ਵਾਪਸ -1; }
     ਜੇ !can_use(6) || auth_locked(now_s) { ਵਾਪਸ -1; }
     auth[2] = now_s;
@@ -213,7 +257,10 @@
 ਜਨਤਕ ਕੰਮ picker_resolve(result: ਪੂਰਨ੩੨, size_bytes: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ picker[0] != 1 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ result == 1 {
-        ਜੇ size_bytes < 0 { ਵਾਪਸ ਝੂਠ; }
+        // 256 MiB ceiling: a larger pick is refused and
+        // the picker stays pending for a valid answer,
+        // so a huge file is never silently accepted.
+        ਜੇ size_bytes < 0 || size_bytes > 268435456 { ਵਾਪਸ ਝੂਠ; }
         picker[1] = size_bytes;
     } ਨਹੀਂਤਾਂ ਜੇ result != 0 && result != 2 { ਵਾਪਸ ਝੂਠ; }
     picker[0] = 0;
@@ -242,6 +289,8 @@
         auth[0] = 0;
         auth[1] = 0;
         picker[0] = 0;
+        ਬਦਲ cap = 1;
+        ਜਦਤੱਕ cap <= 10 { sess[cap] = 0; cap = cap + 1; }
     }
     ਜੇ next == 1 { dev[2] = 1; }
     ਜੇ next == 0 { dev[2] = 0; }

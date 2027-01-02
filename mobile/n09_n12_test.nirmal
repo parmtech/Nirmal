@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// N09-N12 acceptance, exit 42 only exact. Host logic only:
+// N09-N12 acceptance (282 numbered checks), exit 42 only exact. Host logic only:
 // no APK install, rendering, IME or hardware is proven
 // here. The two-app unsigned APK build/verify proof lives
 // in android_verify_test.nirmal (combined-program function
@@ -149,6 +149,93 @@
     ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::qr_modules(11) != -1 { ਵਾਪਸ 204; }
     ਵਾਪਸ 0;
 }
+ਕੰਮ harden_checks() -> ਪੂਰਨ੩੨ {
+    // N09: descriptor caps now match the APK builder exactly.
+    ਜੇ ਐਪਵੇਰਵਾ::validate(1, 26, 34, 0, 5, 100, 192, 1, 40000) != -4 { ਵਾਪਸ 208; }
+    ਜੇ ਐਪਵੇਰਵਾ::validate(1, 26, 34, 0, 2, 40000, 192, 1, 40000) != -7 { ਵਾਪਸ 209; }
+    ਜੇ ਐਪਵੇਰਵਾ::validate(2100000001, 26, 34, 0, 0, 0, 192, 1, 40000) != -1 { ਵਾਪਸ 210; }
+    ਜੇ ਐਪਵੇਰਵਾ::validate(2100000000, 21, 35, 127, 4, 65536, 512, 1, 65536) != 0 { ਵਾਪਸ 211; }
+    // N10: strict UTF-8 (overlong, surrogate, out of range).
+    ਜੇ ਲੇਆਉਟਪਾਠ::utf8_decode(224, 128, 175, 0) != -1 { ਵਾਪਸ 212; }
+    ਜੇ ਲੇਆਉਟਪਾਠ::utf8_decode(224, 160, 128, 0) != 2048 { ਵਾਪਸ 213; }
+    ਜੇ ਲੇਆਉਟਪਾਠ::utf8_decode(237, 160, 128, 0) != -1 { ਵਾਪਸ 214; }
+    ਜੇ ਲੇਆਉਟਪਾਠ::utf8_decode(240, 128, 128, 128) != -1 { ਵਾਪਸ 215; }
+    ਜੇ ਲੇਆਉਟਪਾਠ::utf8_decode(240, 144, 128, 128) != 65536 { ਵਾਪਸ 216; }
+    ਜੇ ਲੇਆਉਟਪਾਠ::utf8_decode(244, 143, 191, 191) != 1114111 { ਵਾਪਸ 217; }
+    ਜੇ ਲੇਆਉਟਪਾਠ::utf8_decode(244, 144, 128, 128) != -1 { ਵਾਪਸ 218; }
+    ਜੇ !ਲੇਆਉਟਪਾਠ::clear() || ਲੇਆਉਟਪਾਠ::put_cp(55296) { ਵਾਪਸ 219; }
+    // Regional indicators pair into flags (GB12/13).
+    ਜੇ !ਲੇਆਉਟਪਾਠ::put_cp(127462) || !ਲੇਆਉਟਪਾਠ::put_cp(127463) { ਵਾਪਸ 220; }
+    ਜੇ !ਲੇਆਉਟਪਾਠ::put_cp(127464) || !ਲੇਆਉਟਪਾਠ::put_cp(127465) { ਵਾਪਸ 221; }
+    ਜੇ ਲੇਆਉਟਪਾਠ::cluster_count() != 2 { ਵਾਪਸ 222; }
+    ਜੇ ਲੇਆਉਟਪਾਠ::cursor_next(0) != 2 || ਲੇਆਉਟਪਾਠ::cursor_prev(4) != 2 { ਵਾਪਸ 223; }
+    // CRLF is one cluster; keycap sequence is one cluster.
+    ਜੇ !ਲੇਆਉਟਪਾਠ::clear() || !ਲੇਆਉਟਪਾਠ::put_cp(97) { ਵਾਪਸ 224; }
+    ਜੇ !ਲੇਆਉਟਪਾਠ::put_cp(13) || !ਲੇਆਉਟਪਾਠ::put_cp(10) { ਵਾਪਸ 225; }
+    ਜੇ !ਲੇਆਉਟਪਾਠ::put_cp(98) || ਲੇਆਉਟਪਾਠ::cluster_count() != 3 { ਵਾਪਸ 226; }
+    ਜੇ !ਲੇਆਉਟਪਾਠ::clear() || !ਲੇਆਉਟਪਾਠ::put_cp(49) { ਵਾਪਸ 227; }
+    ਜੇ !ਲੇਆਉਟਪਾਠ::put_cp(65039) || !ਲੇਆਉਟਪਾਠ::put_cp(8419) { ਵਾਪਸ 228; }
+    ਜੇ ਲੇਆਉਟਪਾਠ::cluster_count() != 1 { ਵਾਪਸ 229; }
+    // N11: typing/backspace replace or delete the selection.
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::clear() || !ਵਿਜੇਟਇਨਪੁੱਟ::insert(97) { ਵਾਪਸ 230; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::insert(98) || !ਵਿਜੇਟਇਨਪੁੱਟ::insert(99) { ਵਾਪਸ 231; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::insert(100) || !ਵਿਜੇਟਇਨਪੁੱਟ::select(1, 3) { ਵਾਪਸ 232; }
+    ਜੇ ਵਿਜੇਟਇਨਪੁੱਟ::insert(55296) || ਵਿਜੇਟਇਨਪੁੱਟ::len() != 4 { ਵਾਪਸ 233; }
+    ਜੇ ਵਿਜੇਟਇਨਪੁੱਟ::selection_len() != 2 { ਵਾਪਸ 234; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::insert(88) || ਵਿਜੇਟਇਨਪੁੱਟ::len() != 3 { ਵਾਪਸ 235; }
+    ਜੇ ਵਿਜੇਟਇਨਪੁੱਟ::at(1) != 88 || ਵਿਜੇਟਇਨਪੁੱਟ::cursor() != 2 { ਵਾਪਸ 236; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::select(0, 3) || !ਵਿਜੇਟਇਨਪੁੱਟ::backspace() { ਵਾਪਸ 237; }
+    ਜੇ ਵਿਜੇਟਇਨਪੁੱਟ::len() != 0 || ਵਿਜੇਟਇਨਪੁੱਟ::backspace() { ਵਾਪਸ 238; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::insert(97) || !ਵਿਜੇਟਇਨਪੁੱਟ::insert(98) { ਵਾਪਸ 239; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::insert(99) || !ਵਿਜੇਟਇਨਪੁੱਟ::move_cursor(0) { ਵਾਪਸ 240; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::delete_forward() || ਵਿਜੇਟਇਨਪੁੱਟ::at(0) != 98 { ਵਾਪਸ 241; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::move_cursor(2) || ਵਿਜੇਟਇਨਪੁੱਟ::delete_forward() { ਵਾਪਸ 242; }
+    // Substring search incl. overlap and non-overlap count.
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::clear() || !ਵਿਜੇਟਇਨਪੁੱਟ::insert(97) { ਵਾਪਸ 243; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::insert(98) || !ਵਿਜੇਟਇਨਪੁੱਟ::insert(97) { ਵਾਪਸ 244; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::insert(98) || !ਵਿਜੇਟਇਨਪੁੱਟ::insert(97) { ਵਾਪਸ 245; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::insert(98) || ਵਿਜੇਟਇਨਪੁੱਟ::find_pattern(0) != -1 { ਵਾਪਸ 246; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::pattern_put(97) || !ਵਿਜੇਟਇਨਪੁੱਟ::pattern_put(98) { ਵਾਪਸ 247; }
+    ਜੇ ਵਿਜੇਟਇਨਪੁੱਟ::find_pattern(0) != 0 || ਵਿਜੇਟਇਨਪੁੱਟ::find_pattern(1) != 2 { ਵਾਪਸ 248; }
+    ਜੇ ਵਿਜੇਟਇਨਪੁੱਟ::count_pattern() != 3 { ਵਾਪਸ 249; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::clear() || !ਵਿਜੇਟਇਨਪੁੱਟ::insert(97) { ਵਾਪਸ 250; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::insert(97) || !ਵਿਜੇਟਇਨਪੁੱਟ::insert(97) { ਵਾਪਸ 251; }
+    ਜੇ !ਵਿਜੇਟਇਨਪੁੱਟ::pattern_put(97) || !ਵਿਜੇਟਇਨਪੁੱਟ::pattern_put(97) { ਵਾਪਸ 252; }
+    ਜੇ ਵਿਜੇਟਇਨਪੁੱਟ::find_pattern(1) != 1 || ਵਿਜੇਟਇਨਪੁੱਟ::count_pattern() != 1 { ਵਾਪਸ 253; }
+    // N12: invalid resolve/auth values fail closed, sessions
+    // stop on revoke and force-stop, picker size ceiling.
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::clear() || !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::perm_request(0) { ਵਾਪਸ 254; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::perm_resolve(0, 2) { ਵਾਪਸ 255; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::perm_state(0) != 1 { ਵਾਪਸ 256; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::perm_resolve(0, 1) { ਵਾਪਸ 257; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_begin(1) { ਵਾਪਸ 258; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_begin(1) { ਵਾਪਸ 259; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_begin(6) { ਵਾਪਸ 260; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_begin(2) { ਵਾਪਸ 261; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_active(1) { ਵਾਪਸ 262; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::perm_revoke(0) { ਵਾਪਸ 263; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_active(1) { ਵਾਪਸ 264; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_active(6) { ਵਾਪਸ 265; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::perm_request(6) { ਵਾਪਸ 266; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::perm_resolve(6, 1) { ਵਾਪਸ 267; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::auth_attempt(2, 10) != -1 { ਵਾਪਸ 268; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::auth_attempt(0, 10) != 0 { ਵਾਪਸ 269; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::auth_attempt(1, 11) != 1 { ਵਾਪਸ 270; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::picker_begin(1) { ਵਾਪਸ 271; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::picker_resolve(1, 268435457) { ਵਾਪਸ 272; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::picker_pending() { ਵਾਪਸ 273; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::picker_resolve(1, 268435456) { ਵਾਪਸ 274; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::perm_request(1) { ਵਾਪਸ 275; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::perm_resolve(1, 1) { ਵਾਪਸ 276; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_begin(2) { ਵਾਪਸ 277; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::lifecycle_to(3) { ਵਾਪਸ 278; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_active(2) { ਵਾਪਸ 279; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::lifecycle_to(0) { ਵਾਪਸ 280; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_begin(2) { ਵਾਪਸ 281; }
+    ਜੇ !ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_end(2) { ਵਾਪਸ 282; }
+    ਜੇ ਡਿਵਾਈਸਇੰਟਰਫੇਸ::session_end(2) { ਵਾਪਸ 283; }
+    ਵਾਪਸ 0;
+}
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     // N09: counter app vs notebook app, distinct fingerprints.
     ਜੇ !ਐਪਵੇਰਵਾ::clear() { ਵਾਪਸ 1; }
@@ -240,6 +327,8 @@
     ਜੇ r1 != 0 { ਵਾਪਸ r1; }
     ਰੱਖ r2 = n12_checks();
     ਜੇ r2 != 0 { ਵਾਪਸ r2; }
+    ਰੱਖ r3 = harden_checks();
+    ਜੇ r3 != 0 { ਵਾਪਸ r3; }
     // N09 descriptor for the notebook APK proof app.
     ਜੇ ਐਪਵੇਰਵਾ::validate(3, 26, 34, 48, 2, 14, 192, 1, 281) != 0 { ਵਾਪਸ 205; }
     ਜੇ !ਐਪਵੇਰਵਾ::needs_permission(32) { ਵਾਪਸ 206; }

@@ -21,6 +21,8 @@
         ਵਾਪਸ ਝੂਠ;
     }
     ਜੇ cp >= 768 && cp <= 879 { ਵਾਪਸ ਸੱਚ; }
+    // Combining marks for symbols, incl. keycap U+20E3.
+    ਜੇ cp >= 8400 && cp <= 8447 { ਵਾਪਸ ਸੱਚ; }
     ਜੇ cp == 8204 || cp == 8205 { ਵਾਪਸ ਸੱਚ; }
     ਜੇ cp >= 65024 && cp <= 65039 { ਵਾਪਸ ਸੱਚ; }
     ਜੇ cp >= 127995 && cp <= 127999 { ਵਾਪਸ ਸੱਚ; }
@@ -35,7 +37,10 @@
     ਵਾਪਸ -1;
 }
 // Decode codepoint from up to 4 bytes (unused bytes ignored).
-// Returns -1 on bad continuation / overlong lead range above.
+// Strict RFC 3629: returns -1 on bad continuation, overlong
+// forms (3-byte below U+0800, 4-byte below U+10000), UTF-16
+// surrogates U+D800..U+DFFF and values above U+10FFFF, so
+// layout never measures a codepoint no font can render.
 ਜਨਤਕ ਕੰਮ utf8_decode(b0: ਪੂਰਨ੩੨, b1: ਪੂਰਨ੩੨, b2: ਪੂਰਨ੩੨, b3: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ n = utf8_len(b0);
     ਜੇ n == 1 { ਵਾਪਸ b0; }
@@ -45,11 +50,16 @@
     }
     ਜੇ n == 3 {
         ਜੇ b1 < 128 || b1 > 191 || b2 < 128 || b2 > 191 { ਵਾਪਸ -1; }
-        ਵਾਪਸ (b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128);
+        ਰੱਖ cp3 = (b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128);
+        ਜੇ cp3 < 2048 { ਵਾਪਸ -1; }
+        ਜੇ cp3 >= 55296 && cp3 <= 57343 { ਵਾਪਸ -1; }
+        ਵਾਪਸ cp3;
     }
     ਜੇ n == 4 {
         ਜੇ b1 < 128 || b1 > 191 || b2 < 128 || b2 > 191 || b3 < 128 || b3 > 191 { ਵਾਪਸ -1; }
-        ਵਾਪਸ (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128);
+        ਰੱਖ cp4 = (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128);
+        ਜੇ cp4 < 65536 || cp4 > 1114111 { ਵਾਪਸ -1; }
+        ਵਾਪਸ cp4;
     }
     ਵਾਪਸ -1;
 }
@@ -60,6 +70,7 @@
 ਜਨਤਕ ਕੰਮ clear() -> ਤਰਕ { cp_n[0] = 0; ਵਾਪਸ ਸੱਚ; }
 ਜਨਤਕ ਕੰਮ put_cp(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ cp <= 0 || cp > 1114111 || cp_n[0] >= 512 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cp >= 55296 && cp <= 57343 { ਵਾਪਸ ਝੂਠ; }
     cps[cp_n[0]] = cp;
     cp_n[0] = cp_n[0] + 1;
     ਵਾਪਸ ਸੱਚ;
@@ -68,10 +79,24 @@
 // True when cp at i continues previous cluster: combining mark,
 // or consonant after virama (2637, Gurmukhi conjunct e.g. ਸ੍ਰ)
 // or after ZWJ (8205). Without this ਸ੍ਰੀ splits into two clusters.
+// Also UAX #29 GB3 (CR x LF stays one cluster) and GB12/13
+// (regional indicators pair up: an RI joins only when an odd
+// number of RIs immediately precede it, so two flags in a row
+// are two clusters, never one or four).
 ਜਨਤਕ ਕੰਮ joins_previous(i: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ i <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cps[i - 1] == 13 && cps[i] == 10 { ਵਾਪਸ ਸੱਚ; }
     ਜੇ is_combining(cps[i]) { ਵਾਪਸ ਸੱਚ; }
     ਜੇ cps[i - 1] == 2637 || cps[i - 1] == 8205 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cps[i] >= 127462 && cps[i] <= 127487 {
+        ਬਦਲ before = 0;
+        ਬਦਲ j = i - 1;
+        ਜਦਤੱਕ j >= 0 && cps[j] >= 127462 && cps[j] <= 127487 {
+            before = before + 1;
+            j = j - 1;
+        }
+        ਵਾਪਸ before % 2 == 1;
+    }
     ਵਾਪਸ ਝੂਠ;
 }
 ਜਨਤਕ ਕੰਮ cluster_count() -> ਪੂਰਨ੩੨ {
