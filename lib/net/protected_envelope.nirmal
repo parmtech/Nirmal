@@ -15,6 +15,12 @@
 // AAD/ciphertext, and key custody unlocked. Every
 // rejection is a distinct code and changes no state, so
 // a rejected record cannot burn a sequence or nonce.
+// Key rotation: generation-checked, expiry only moves
+// forward, custody re-locks, and sequence/nonce state
+// is preserved so rotation cannot reset replay
+// protection. Rejections are counted per code in
+// aggregate (no peer id, no fingerprint) for
+// privacy-preserving failure reporting.
 // The entropy gate only sanity-checks caller-supplied
 // OS entropy bytes (length, not constant, not all zero);
 // it is not an entropy source. Independent security
@@ -33,15 +39,16 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_presented: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_ent: [ਪੂਰਨ੩੨; 64];
 // state: 0 presented_len 1 entropy_len
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_state: [ਪੂਰਨ੩੨; 2];
+// 2..10 rejection counters for codes 1..9, 11 rotations
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_state: [ਪੂਰਨ੩੨; 12];
 
 ਜਨਤਕ ਕੰਮ env_reset() {
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 64 { pe_peer[i] = 0; i = i + 1; }
     i = 0;
     ਜਦਤੱਕ i < 256 { pe_nonce[i] = 0; i = i + 1; }
-    pe_state[0] = 0;
-    pe_state[1] = 0;
+    i = 0;
+    ਜਦਤੱਕ i < 12 { pe_state[i] = 0; i = i + 1; }
 }
 ਕੰਮ pe_find(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ slot = 0;
@@ -142,6 +149,54 @@
     ਜੇ slot < 0 { ਵਾਪਸ -1; }
     ਵਾਪਸ pe_peer[slot * 8 + 5];
 }
+ਜਨਤਕ ਕੰਮ env_generation(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = pe_find(id);
+    ਜੇ slot < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ pe_peer[slot * 8 + 2];
+}
+ਜਨਤਕ ਕੰਮ env_expiry(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = pe_find(id);
+    ਜੇ slot < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ pe_peer[slot * 8 + 3];
+}
+// Rotate a peer key: caller must present the current
+// generation, the new generation and expiry must both
+// move forward, and custody re-locks until the new
+// generation is unlocked. Sequence, nonce registry,
+// accepted count and pinned fingerprint are preserved.
+// Revoked or destroyed peers cannot rotate. Any
+// refusal changes nothing.
+ਜਨਤਕ ਕੰਮ env_rotate(id: ਪੂਰਨ੩੨, old_generation: ਪੂਰਨ੩੨,
+        new_generation: ਪੂਰਨ੩੨,
+        new_expiry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ slot = pe_find(id);
+    ਜੇ slot < 0 || pe_peer[slot * 8 + 1] != 1
+        || pe_peer[slot * 8 + 6] == 2
+        || old_generation != pe_peer[slot * 8 + 2]
+        || new_generation <= old_generation
+        || new_expiry <= pe_peer[slot * 8 + 3] {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    pe_peer[slot * 8 + 2] = new_generation;
+    pe_peer[slot * 8 + 3] = new_expiry;
+    pe_peer[slot * 8 + 6] = 0;
+    pe_state[11] = pe_state[11] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Aggregate rejection count for one env_accept code
+// (1..9); -1 for an unknown code. Counts carry no
+// peer identity, so they are safe to report.
+ਜਨਤਕ ਕੰਮ env_rejections(code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ code < 1 || code > 9 { ਵਾਪਸ -1; }
+    ਵਾਪਸ pe_state[1 + code];
+}
+ਜਨਤਕ ਕੰਮ env_rotations() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ pe_state[11];
+}
+ਕੰਮ pe_reject(code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    pe_state[1 + code] = pe_state[1 + code] + 1;
+    ਵਾਪਸ code;
+}
 // Entropy sanity gate over caller-supplied OS entropy:
 // at least 16 bytes, not all zero, not constant, at
 // least 8 distinct byte values. A pass is necessary,
@@ -185,12 +240,12 @@
         tag_len: ਪੂਰਨ੩੨, aad_len: ਪੂਰਨ੩੨,
         ct_len: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ slot = pe_find(id);
-    ਜੇ slot < 0 { ਵਾਪਸ 1; }
-    ਜੇ pe_peer[slot * 8 + 1] == 3 { ਵਾਪਸ 2; }
+    ਜੇ slot < 0 { ਵਾਪਸ pe_reject(1); }
+    ਜੇ pe_peer[slot * 8 + 1] == 3 { ਵਾਪਸ pe_reject(2); }
     ਜੇ version != 1 || tag_len != 16 || aad_len < 0
         || aad_len > 256 || ct_len < 1 || ct_len > 65536
         || nonce < 1 || seq < 0 || pe_state[0] != 16 {
-        ਵਾਪਸ 8;
+        ਵਾਪਸ pe_reject(8);
     }
     // Constant-time fingerprint compare, no early exit.
     ਬਦਲ diff = 0;
@@ -200,16 +255,16 @@
             ^ pe_presented[i]);
         i = i + 1;
     }
-    ਜੇ diff != 0 { ਵਾਪਸ 6; }
-    ਜੇ generation != pe_peer[slot * 8 + 2] { ਵਾਪਸ 5; }
+    ਜੇ diff != 0 { ਵਾਪਸ pe_reject(6); }
+    ਜੇ generation != pe_peer[slot * 8 + 2] { ਵਾਪਸ pe_reject(5); }
     ਜੇ now < 0 || now >= pe_peer[slot * 8 + 3] {
-        ਵਾਪਸ 3;
+        ਵਾਪਸ pe_reject(3);
     }
-    ਜੇ pe_peer[slot * 8 + 6] != 1 { ਵਾਪਸ 9; }
-    ਜੇ seq <= pe_peer[slot * 8 + 4] { ਵਾਪਸ 4; }
+    ਜੇ pe_peer[slot * 8 + 6] != 1 { ਵਾਪਸ pe_reject(9); }
+    ਜੇ seq <= pe_peer[slot * 8 + 4] { ਵਾਪਸ pe_reject(4); }
     i = 0;
     ਜਦਤੱਕ i < 32 {
-        ਜੇ pe_nonce[slot * 32 + i] == nonce { ਵਾਪਸ 7; }
+        ਜੇ pe_nonce[slot * 32 + i] == nonce { ਵਾਪਸ pe_reject(7); }
         i = i + 1;
     }
     pe_nonce[slot * 32 + pe_peer[slot * 8 + 7]] = nonce;
