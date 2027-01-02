@@ -220,3 +220,76 @@
     ਜੇ class < 0 || class > 2 { ਵਾਪਸ -1; }
     ਵਾਪਸ ਵਰਗਥੱਲੇ[class];
 }
+
+// Device removal (N18 w3): unregister one device (handover
+// away / consent withdrawn for that device), shifting the
+// rest down with their usage and retry counts intact. Bytes
+// already charged stay charged to the shared budget: removal
+// never refunds or rewrites accounting history.
+ਜਨਤਕ ਕੰਮ ਯੰਤਰਹਟਾਓ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ j = i;
+    ਜਦਤੱਕ j + 1 < ਯੰਤਰਗਿਣਤੀ[0] {
+        ਯੰਤਰ[j] = ਯੰਤਰ[j + 1];
+        ਯੰਤਰਉੱਪਰ[j] = ਯੰਤਰਉੱਪਰ[j + 1];
+        ਯੰਤਰਥੱਲੇ[j] = ਯੰਤਰਥੱਲੇ[j + 1];
+        ਯੰਤਰਦੁਹਰਾਓ[j] = ਯੰਤਰਦੁਹਰਾਓ[j + 1];
+        j = j + 1;
+    }
+    ਰੱਖ last = ਯੰਤਰਗਿਣਤੀ[0] - 1;
+    ਯੰਤਰ[last] = 0;
+    ਯੰਤਰਉੱਪਰ[last] = 0;
+    ਯੰਤਰਥੱਲੇ[last] = 0;
+    ਯੰਤਰਦੁਹਰਾਓ[last] = 0;
+    ਯੰਤਰਗਿਣਤੀ[0] = last;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਯੰਤਰਗਿਣਤੀਵੇਖੋ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਯੰਤਰਗਿਣਤੀ[0]; }
+// Budget used percent (N18 w3): direction 0 upload, 1
+// download; used * 100 / budget truncating, -1 when no
+// budget is configured or direction is invalid. Visible
+// stop/budget display input; never exceeds 100 because
+// ਖਰਚੋ refuses over-budget charges.
+ਕੰਮ ਪ੍ਰਤੀਸ਼ਤ(used: ਪੂਰਨ੩੨, budget: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Overflow-safe: budget can be 100000000, so used * 100
+    // would overflow i32; divide by budget/100 instead
+    // (exact when budget is a multiple of 100).
+    ਬਦਲ pct = 0;
+    ਜੇ budget >= 100 {
+        pct = used / (budget / 100);
+    } ਨਹੀਂਤਾਂ {
+        pct = used * 100 / budget;
+    }
+    ਜੇ pct > 100 { pct = 100; }
+    ਵਾਪਸ pct;
+}
+ਜਨਤਕ ਕੰਮ ਵਰਤੋਂਪ੍ਰਤੀਸ਼ਤ(direction: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ direction == 0 {
+        ਜੇ ਕੁੱਲਉੱਪਰ[0] <= 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ ਪ੍ਰਤੀਸ਼ਤ(ਵਰਤਿਆਉੱਪਰ[0], ਕੁੱਲਉੱਪਰ[0]);
+    }
+    ਜੇ direction == 1 {
+        ਜੇ ਕੁੱਲਥੱਲੇ[0] <= 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ ਪ੍ਰਤੀਸ਼ਤ(ਵਰਤਿਆਥੱਲੇ[0], ਕੁੱਲਥੱਲੇ[0]);
+    }
+    ਵਾਪਸ -1;
+}
+// Equal fair share per registered device (N18 w3),
+// truncating; -1 with no devices/budget or bad direction.
+// The fairness cap in ਖਰਚੋ is twice this share.
+ਜਨਤਕ ਕੰਮ ਬਰਾਬਰਹਿੱਸਾ(direction: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਯੰਤਰਗਿਣਤੀ[0] <= 0 { ਵਾਪਸ -1; }
+    ਜੇ direction == 0 { ਵਾਪਸ ਕੁੱਲਉੱਪਰ[0] / ਯੰਤਰਗਿਣਤੀ[0]; }
+    ਜੇ direction == 1 { ਵਾਪਸ ਕੁੱਲਥੱਲੇ[0] / ਯੰਤਰਗਿਣਤੀ[0]; }
+    ਵਾਪਸ -1;
+}
+// Class-total audit sums (N18 w3): all traffic classes
+// together, to cross-check against shared-budget usage
+// (class charges plus any unclassed ਖਰਚੋ charges).
+ਜਨਤਕ ਕੰਮ ਵਰਗਜੋੜਉੱਪਰ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਵਰਗਉੱਪਰ[0] + ਵਰਗਉੱਪਰ[1] + ਵਰਗਉੱਪਰ[2];
+}
+ਜਨਤਕ ਕੰਮ ਵਰਗਜੋੜਥੱਲੇ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਵਰਗਥੱਲੇ[0] + ਵਰਗਥੱਲੇ[1] + ਵਰਗਥੱਲੇ[2];
+}

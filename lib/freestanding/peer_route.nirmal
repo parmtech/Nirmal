@@ -226,3 +226,45 @@
     ਜੇ route == 2 { ਵਾਪਸ 3; }
     ਵਾਪਸ -1;
 }
+
+// Stale-record sweep (N13 w3): remove every discovered or
+// invited record whose discovery expiry has passed and
+// return how many were removed, freeing their slots for new
+// sightings. Paired and revoked records are never swept:
+// pairing survives discovery expiry and revocation stays
+// terminal until explicit ਹਟਾਓ. -1 invalid time.
+ਜਨਤਕ ਕੰਮ ਮਿਆਦਸਾਫ਼(now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ now < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ ਹਾਲਤਾਂ[i] >= 1 && ਹਾਲਤਾਂ[i] <= 2 && now >= ਮਿਆਦ[i] {
+            ਸਲਾਟਸਾਫ਼(i);
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Paired-peer count only (discovered/invited/revoked do not
+// count): the consenting set a caller may route to.
+ਜਨਤਕ ਕੰਮ ਜੁੜੇਗਿਣਤੀ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ ਹਾਲਤਾਂ[i] == 3 && ਸਹਿਮਤੀ[i] == 1 { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Seconds left on a live invite, for countdown display.
+// -1 when there is no live invite (unknown, not invited, or
+// invite/discovery already expired); never negative.
+ਜਨਤਕ ਕੰਮ ਸੱਦਾਬਾਕੀਵੇਲਾ(id: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 || ਹਾਲਤਾਂ[i] != 2 || now < 0 { ਵਾਪਸ -1; }
+    ਜੇ now >= ਸੱਦਾਮਿਆਦ[i] || now >= ਮਿਆਦ[i] { ਵਾਪਸ -1; }
+    ਬਦਲ ਬਾਕੀ = ਸੱਦਾਮਿਆਦ[i] - now;
+    ਜੇ ਮਿਆਦ[i] - now < ਬਾਕੀ { ਬਾਕੀ = ਮਿਆਦ[i] - now; }
+    ਵਾਪਸ ਬਾਕੀ;
+}

@@ -223,3 +223,62 @@
     }
     ਵਾਪਸ n;
 }
+
+// DC-offset removal (N15 w3): subtract the truncating mean
+// in place (saturating) and return the mean removed, so a
+// biased capture is centred before gate/mix/encode. Sum is
+// bounded: 512 * 32768 fits i32. -40000 invalid (outside
+// PCM16, same sentinel as ਲਓ).
+ਜਨਤਕ ਕੰਮ ਡੀਸੀਘਟਾਓ(len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) { ਵਾਪਸ -40000; }
+    ਬਦਲ total = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        total = total + ਅੰਦਰਬਫਰ[i];
+        i = i + 1;
+    }
+    ਰੱਖ mean = total / len;
+    i = 0;
+    ਜਦਤੱਕ i < len {
+        ਅੰਦਰਬਫਰ[i] = ਸੀਮਾ(ਅੰਦਰਬਫਰ[i] - mean);
+        i = i + 1;
+    }
+    ਵਾਪਸ mean;
+}
+// Zero-crossing count (N15 w3): sign changes between
+// consecutive non-zero samples. A voice-activity / pitch
+// primitive beside ਔਸਤਪੱਧਰ; silence and DC give 0. -1 invalid.
+ਜਨਤਕ ਕੰਮ ਸਿਫਰਪਾਰ(len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ prev_sign = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ sign = 0;
+        ਜੇ ਅੰਦਰਬਫਰ[i] > 0 { sign = 1; }
+        ਜੇ ਅੰਦਰਬਫਰ[i] < 0 { sign = -1; }
+        ਜੇ sign != 0 {
+            ਜੇ prev_sign != 0 && sign != prev_sign { n = n + 1; }
+            prev_sign = sign;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Linear fade (N15 w3) over the first fade_len samples
+// (direction 0, fade-in: sample i scaled by i/fade_len) or
+// the last fade_len samples (direction 1, fade-out: sample
+// len-1-i scaled by i/fade_len), truncating, so start/stop
+// and mute transitions do not click. Returns fade_len.
+ਜਨਤਕ ਕੰਮ ਹੌਲੀਬਦਲੋ(len: ਪੂਰਨ੩੨, fade_len: ਪੂਰਨ੩੨, direction: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) || fade_len <= 0 || fade_len > len { ਵਾਪਸ -1; }
+    ਜੇ direction < 0 || direction > 1 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < fade_len {
+        ਬਦਲ idx = i;
+        ਜੇ direction == 1 { idx = len - 1 - i; }
+        ਅੰਦਰਬਫਰ[idx] = ਸੀਮਾ(ਅੰਦਰਬਫਰ[idx] * i / fade_len);
+        i = i + 1;
+    }
+    ਵਾਪਸ fade_len;
+}
