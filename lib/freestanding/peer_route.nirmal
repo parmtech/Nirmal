@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding peer discovery/pairing/route selection (N13
+// foundation slice): allocation-free, fixed 8-peer table, pure
+// state machine. No socket, no discovery broadcast, no QR scan,
+// no identity cryptography here: the caller feeds already
+// received discovery records and invite codes, and a separate
+// verified-identity layer (N07) must bind peer id to a key
+// before pairing is trusted. Discovery is NOT authorization:
+// a discovered record grants nothing. Pairing needs a
+// short-lived invite code plus explicit consent, three wrong
+// codes cancel the invite, revocation is terminal until the
+// record is removed and rediscovered. Route selection never
+// falls back to an unauthorized relay: relay (route 2) is
+// chosen only when the record is marked authorized AND the
+// caller reports the relay reachable; direct (route 1) only
+// when reachable. Metadata: direct exposes each peer address
+// to the other peer; relay exposes both addresses, timing and
+// sizes to the relay operator (content protection is N07, not
+// claimed here). Times are caller seconds. Plain cells (not
+// atomic): synchronize externally. Invalid input is explicit
+// -1/ਝੂਠ. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸਾਥੀਰਸਤਾ;
+
+// state: 0 empty, 1 discovered, 2 invited, 3 paired, 4 revoked
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਛਾਣ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਾਲਤਾਂ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਿਆਦ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਸਤੇ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਧਿਕਾਰਤ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਹਿਮਤੀ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੱਦਾਕੋਡ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੱਦਾਮਿਆਦ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੋਸ਼ਿਸ਼ਾਂ: [ਪੂਰਨ੩੨; 8];
+
+ਕੰਮ ਲੱਭੋ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ ਹਾਲਤਾਂ[i] != 0 && ਪਛਾਣ[i] == id { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ ਖਾਲੀਥਾਂ(now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ ਹਾਲਤਾਂ[i] == 0 { ਵਾਪਸ i; }
+        // Stale discovered/invited records may be reused;
+        // paired and revoked records are never evicted.
+        ਜੇ ਹਾਲਤਾਂ[i] <= 2 && now >= ਮਿਆਦ[i] { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ ਸਲਾਟਸਾਫ਼(i: ਪੂਰਨ੩੨) {
+    ਪਛਾਣ[i] = 0;
+    ਹਾਲਤਾਂ[i] = 0;
+    ਮਿਆਦ[i] = 0;
+    ਰਸਤੇ[i] = 0;
+    ਅਧਿਕਾਰਤ[i] = 0;
+    ਸਹਿਮਤੀ[i] = 0;
+    ਸੱਦਾਕੋਡ[i] = 0;
+    ਸੱਦਾਮਿਆਦ[i] = 0;
+    ਕੋਸ਼ਿਸ਼ਾਂ[i] = 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8; }
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਸਲਾਟਸਾਫ਼(i);
+        i = i + 1;
+    }
+}
+// Record/refresh a discovery sighting. route: 1 direct-capable,
+// 2 relay-only. authorized: 1 only if relay use for this peer
+// was authorized out of band. Returns slot or -1. A paired or
+// revoked record is never downgraded by a new sighting.
+ਜਨਤਕ ਕੰਮ ਖੋਜੋ(id: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨, ttl: ਪੂਰਨ੩੨, route: ਪੂਰਨ੩੨, authorized: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ id <= 0 || now < 0 || ttl <= 0 || ttl > 86400 { ਵਾਪਸ -1; }
+    ਜੇ route < 1 || route > 2 || authorized < 0 || authorized > 1 { ਵਾਪਸ -1; }
+    ਬਦਲ i = ਲੱਭੋ(id);
+    ਜੇ i >= 0 {
+        ਜੇ ਹਾਲਤਾਂ[i] >= 3 { ਵਾਪਸ i; }
+        ਮਿਆਦ[i] = now + ttl;
+        ਰਸਤੇ[i] = route;
+        ਅਧਿਕਾਰਤ[i] = authorized;
+        ਵਾਪਸ i;
+    }
+    i = ਖਾਲੀਥਾਂ(now);
+    ਜੇ i < 0 { ਵਾਪਸ -1; }
+    ਸਲਾਟਸਾਫ਼(i);
+    ਪਛਾਣ[i] = id;
+    ਹਾਲਤਾਂ[i] = 1;
+    ਮਿਆਦ[i] = now + ttl;
+    ਰਸਤੇ[i] = route;
+    ਅਧਿਕਾਰਤ[i] = authorized;
+    ਵਾਪਸ i;
+}
+// Issue a short-lived invite for a discovered peer. Code is a
+// 6-digit value the caller shows/scans (QR encoding is N12).
+ਜਨਤਕ ਕੰਮ ਸੱਦਾਦਿਓ(id: ਪੂਰਨ੩੨, code: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨, ttl: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ code < 100000 || code > 999999 || ttl <= 0 || ttl > 3600 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 || ਹਾਲਤਾਂ[i] != 1 || now >= ਮਿਆਦ[i] { ਵਾਪਸ ਝੂਠ; }
+    ਸੱਦਾਕੋਡ[i] = code;
+    ਸੱਦਾਮਿਆਦ[i] = now + ttl;
+    ਕੋਸ਼ਿਸ਼ਾਂ[i] = 0;
+    ਹਾਲਤਾਂ[i] = 2;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Confirm pairing: exact code, unexpired, explicit consent.
+// A wrong code counts; the third wrong code cancels the
+// invite back to discovered. No consent, no pairing.
+ਜਨਤਕ ਕੰਮ ਸੱਦਾਮੰਨੋ(id: ਪੂਰਨ੩੨, code: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨, consent: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 || ਹਾਲਤਾਂ[i] != 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ now >= ਸੱਦਾਮਿਆਦ[i] || now >= ਮਿਆਦ[i] {
+        ਹਾਲਤਾਂ[i] = 1;
+        ਸੱਦਾਕੋਡ[i] = 0;
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ code != ਸੱਦਾਕੋਡ[i] {
+        ਕੋਸ਼ਿਸ਼ਾਂ[i] = ਕੋਸ਼ਿਸ਼ਾਂ[i] + 1;
+        ਜੇ ਕੋਸ਼ਿਸ਼ਾਂ[i] >= 3 {
+            ਹਾਲਤਾਂ[i] = 1;
+            ਸੱਦਾਕੋਡ[i] = 0;
+        }
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ consent != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਸਹਿਮਤੀ[i] = 1;
+    ਸੱਦਾਕੋਡ[i] = 0;
+    ਹਾਲਤਾਂ[i] = 3;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸੱਦਾਰੱਦ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 || ਹਾਲਤਾਂ[i] != 2 { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤਾਂ[i] = 1;
+    ਸੱਦਾਕੋਡ[i] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Revoke a paired peer: terminal until removed+rediscovered.
+ਜਨਤਕ ਕੰਮ ਰੱਦਕਰੋ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 || ਹਾਲਤਾਂ[i] == 4 { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤਾਂ[i] = 4;
+    ਸਹਿਮਤੀ[i] = 0;
+    ਸੱਦਾਕੋਡ[i] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਹਟਾਓ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਸਲਾਟਸਾਫ਼(i);
+    ਵਾਪਸ ਸੱਚ;
+}
+// State at now; stale discovered/invited report 0.
+ਜਨਤਕ ਕੰਮ ਹਾਲਤ(id: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ 0; }
+    ਜੇ ਹਾਲਤਾਂ[i] <= 2 && now >= ਮਿਆਦ[i] { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਹਾਲਤਾਂ[i];
+}
+// 1 direct, 2 authorized relay, 0 no route. Only a paired,
+// consenting peer routes at all; an unauthorized relay is
+// never selected as fallback.
+ਜਨਤਕ ਕੰਮ ਰਸਤਾਚੁਣੋ(id: ਪੂਰਨ੩੨, direct_ok: ਪੂਰਨ੩੨, relay_ok: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 || ਹਾਲਤਾਂ[i] != 3 || ਸਹਿਮਤੀ[i] != 1 { ਵਾਪਸ 0; }
+    ਜੇ direct_ok == 1 && ਰਸਤੇ[i] == 1 { ਵਾਪਸ 1; }
+    ਜੇ relay_ok == 1 && ਅਧਿਕਾਰਤ[i] == 1 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਗਿਣਤੀ(now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ ਹਾਲਤਾਂ[i] == 3 { n = n + 1; }
+        ਜੇ ਹਾਲਤਾਂ[i] >= 1 && ਹਾਲਤਾਂ[i] <= 2 && now < ਮਿਆਦ[i] { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}

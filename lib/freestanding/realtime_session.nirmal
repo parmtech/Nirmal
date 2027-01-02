@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding real-time media session (N17 foundation
+// slice): allocation-free session state machine plus an
+// 8-packet jitter/reorder window, pure logic. No socket,
+// microphone, camera or playback access here: authenticated
+// transport (N07/N13) and devices (N15/N16) are caller
+// layers and two-device network proof remains BLOCKED
+// without authorized devices/networks. Policy (configurable
+// only by editing these documented constants): ring timeout
+// 30000 ms, reconnect deadline 15000 ms, quality ladder
+// 720/540/360/audio-only from bitrate and loss. Ending a
+// session clears mic/camera/playback flags so no stale
+// capture or ring survives hang-up; reconnect is reported
+// as reconnect (count + maximum gap), never as uninterrupted
+// operation. Times are caller milliseconds. Plain cells:
+// synchronize externally. Invalid input is explicit
+// -1/ਝੂਠ. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸਿੱਧਾਸੈਸ਼ਨ;
+
+// state: 0 idle, 1 ringing-out, 2 ringing-in, 3 active,
+// 4 reconnecting, 5 ended
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਾਲਤਸੈੱਲ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ੁਰੂਵੇਲਾ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟੁੱਟਵੇਲਾ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੜਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਡਾਫਰਕ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਈਕ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੈਮਰਾ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਚਲਾਉਣਾ: [ਪੂਰਨ੩੨; 1];
+// jitter window: expected seq, present flags for seq
+// expected..expected+7 stored by offset
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਮੀਦ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੌਜੂਦ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦੇਰਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦੋਹਰਾਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗੁਆਚਾਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ ਬੰਦਕਰੋ() {
+    ਮਾਈਕ[0] = 0;
+    ਕੈਮਰਾ[0] = 0;
+    ਚਲਾਉਣਾ[0] = 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਹਾਲਤਸੈੱਲ[0] = 0;
+    ਸ਼ੁਰੂਵੇਲਾ[0] = 0;
+    ਟੁੱਟਵੇਲਾ[0] = 0;
+    ਮੁੜਗਿਣਤੀ[0] = 0;
+    ਵੱਡਾਫਰਕ[0] = 0;
+    ਬੰਦਕਰੋ();
+    ਉਮੀਦ[0] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਮੌਜੂਦ[i] = 0;
+        i = i + 1;
+    }
+    ਦੇਰਗਿਣਤੀ[0] = 0;
+    ਦੋਹਰਾਗਿਣਤੀ[0] = 0;
+    ਗੁਆਚਾਗਿਣਤੀ[0] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਹਾਲਤ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਸੈੱਲ[0]; }
+ਜਨਤਕ ਕੰਮ ਮਾਈਕਚਾਲੂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਮਾਈਕ[0]; }
+ਜਨਤਕ ਕੰਮ ਕੈਮਰਾਚਾਲੂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਕੈਮਰਾ[0]; }
+ਜਨਤਕ ਕੰਮ ਚਲਾਉਣਾਚਾਲੂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਚਲਾਉਣਾ[0]; }
+ਜਨਤਕ ਕੰਮ ਮੁੜਜੁੜਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਮੁੜਗਿਣਤੀ[0]; }
+ਜਨਤਕ ਕੰਮ ਵੱਡਾਟੁੱਟਫਰਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਵੱਡਾਫਰਕ[0]; }
+
+// Outgoing invite from idle/ended. Media flags stay off
+// until the session is active.
+ਜਨਤਕ ਕੰਮ ਸੱਦੋ(now: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ now < 0 || (ਹਾਲਤਸੈੱਲ[0] != 0 && ਹਾਲਤਸੈੱਲ[0] != 5) { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤਸੈੱਲ[0] = 1;
+    ਸ਼ੁਰੂਵੇਲਾ[0] = now;
+    ਬੰਦਕਰੋ();
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਆਇਆਸੱਦਾ(now: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ now < 0 || (ਹਾਲਤਸੈੱਲ[0] != 0 && ਹਾਲਤਸੈੱਲ[0] != 5) { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤਸੈੱਲ[0] = 2;
+    ਸ਼ੁਰੂਵੇਲਾ[0] = now;
+    ਬੰਦਕਰੋ();
+    ਵਾਪਸ ਸੱਚ;
+}
+// Accept (either direction) within the ring timeout: media
+// flags on. Late accept ends the session instead.
+ਜਨਤਕ ਕੰਮ ਮੰਨੋ(now: ਪੂਰਨ੩੨, video: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਹਾਲਤਸੈੱਲ[0] != 1 && ਹਾਲਤਸੈੱਲ[0] != 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ video < 0 || video > 1 || now < ਸ਼ੁਰੂਵੇਲਾ[0] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ now - ਸ਼ੁਰੂਵੇਲਾ[0] > 30000 {
+        ਹਾਲਤਸੈੱਲ[0] = 5;
+        ਬੰਦਕਰੋ();
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਹਾਲਤਸੈੱਲ[0] = 3;
+    ਮਾਈਕ[0] = 1;
+    ਕੈਮਰਾ[0] = video;
+    ਚਲਾਉਣਾ[0] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Decline/busy/hang-up from any live state: ended, all
+// media flags off, no stale ring or capture.
+ਜਨਤਕ ਕੰਮ ਮੁਕਾਓ() -> ਤਰਕ {
+    ਜੇ ਹਾਲਤਸੈੱਲ[0] == 0 || ਹਾਲਤਸੈੱਲ[0] == 5 { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤਸੈੱਲ[0] = 5;
+    ਬੰਦਕਰੋ();
+    ਵਾਪਸ ਸੱਚ;
+}
+// Periodic check: ring timeout and reconnect deadline.
+// Returns the state after applying timeouts.
+ਜਨਤਕ ਕੰਮ ਮਿਆਦਜਾਂਚ(now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ (ਹਾਲਤਸੈੱਲ[0] == 1 || ਹਾਲਤਸੈੱਲ[0] == 2) && now - ਸ਼ੁਰੂਵੇਲਾ[0] > 30000 {
+        ਹਾਲਤਸੈੱਲ[0] = 5;
+        ਬੰਦਕਰੋ();
+    }
+    ਜੇ ਹਾਲਤਸੈੱਲ[0] == 4 && now - ਟੁੱਟਵੇਲਾ[0] > 15000 {
+        ਹਾਲਤਸੈੱਲ[0] = 5;
+        ਬੰਦਕਰੋ();
+    }
+    ਵਾਪਸ ਹਾਲਤਸੈੱਲ[0];
+}
+// Transport lost while active: reconnecting, media paused.
+ਜਨਤਕ ਕੰਮ ਟੁੱਟਿਆ(now: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਹਾਲਤਸੈੱਲ[0] != 3 || now < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤਸੈੱਲ[0] = 4;
+    ਟੁੱਟਵੇਲਾ[0] = now;
+    ਬੰਦਕਰੋ();
+    ਵਾਪਸ ਸੱਚ;
+}
+// Transport back within 15000 ms: active again, gap and
+// reconnect count recorded. Past the deadline: ended.
+ਜਨਤਕ ਕੰਮ ਜੁੜਿਆ(now: ਪੂਰਨ੩੨, video: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਹਾਲਤਸੈੱਲ[0] != 4 || video < 0 || video > 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ now < ਟੁੱਟਵੇਲਾ[0] { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ gap = now - ਟੁੱਟਵੇਲਾ[0];
+    ਜੇ gap > ਵੱਡਾਫਰਕ[0] { ਵੱਡਾਫਰਕ[0] = gap; }
+    ਜੇ gap > 15000 {
+        ਹਾਲਤਸੈੱਲ[0] = 5;
+        ਬੰਦਕਰੋ();
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਹਾਲਤਸੈੱਲ[0] = 3;
+    ਮੁੜਗਿਣਤੀ[0] = ਮੁੜਗਿਣਤੀ[0] + 1;
+    ਮਾਈਕ[0] = 1;
+    ਕੈਮਰਾ[0] = video;
+    ਚਲਾਉਣਾ[0] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Quality ladder while active/reconnecting: 720/540/360, or
+// 0 audio-only. Loss percent degrades one step per band.
+ਜਨਤਕ ਕੰਮ ਗੁਣਵੱਤਾ(kbps: ਪੂਰਨ੩੨, loss: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਹਾਲਤਸੈੱਲ[0] != 3 && ਹਾਲਤਸੈੱਲ[0] != 4 { ਵਾਪਸ -1; }
+    ਜੇ kbps < 0 || loss < 0 || loss > 100 { ਵਾਪਸ -1; }
+    ਬਦਲ ਪੱਧਰ = 0;
+    ਜੇ kbps >= 2500 { ਪੱਧਰ = 3; }
+    ਜੇ kbps >= 1200 && kbps < 2500 { ਪੱਧਰ = 2; }
+    ਜੇ kbps >= 500 && kbps < 1200 { ਪੱਧਰ = 1; }
+    ਜੇ loss >= 20 && ਪੱਧਰ > 0 { ਪੱਧਰ = ਪੱਧਰ - 1; }
+    ਜੇ loss >= 40 && ਪੱਧਰ > 0 { ਪੱਧਰ = ਪੱਧਰ - 1; }
+    ਜੇ ਪੱਧਰ == 3 { ਵਾਪਸ 720; }
+    ਜੇ ਪੱਧਰ == 2 { ਵਾਪਸ 540; }
+    ਜੇ ਪੱਧਰ == 1 { ਵਾਪਸ 360; }
+    ਵਾਪਸ 0;
+}
+// Jitter window start at first expected sequence number.
+ਜਨਤਕ ਕੰਮ ਪਾਕਟਸ਼ੁਰੂ(first_seq: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ first_seq < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਉਮੀਦ[0] = first_seq;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਮੌਜੂਦ[i] = 0;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Offer a packet: 1 stored, 0 duplicate, -1 late (already
+// played), -2 beyond the 8-packet window.
+ਜਨਤਕ ਕੰਮ ਪਾਕਟਪਾਓ(seq: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ seq < ਉਮੀਦ[0] {
+        ਦੇਰਗਿਣਤੀ[0] = ਦੇਰਗਿਣਤੀ[0] + 1;
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ offset = seq - ਉਮੀਦ[0];
+    ਜੇ offset >= 8 { ਵਾਪਸ -2; }
+    ਜੇ ਮੌਜੂਦ[offset] == 1 {
+        ਦੋਹਰਾਗਿਣਤੀ[0] = ਦੋਹਰਾਗਿਣਤੀ[0] + 1;
+        ਵਾਪਸ 0;
+    }
+    ਮੌਜੂਦ[offset] = 1;
+    ਵਾਪਸ 1;
+}
+// Play next in-order packet: returns its seq or -1 if the
+// expected packet has not arrived (gap).
+ਜਨਤਕ ਕੰਮ ਪਾਕਟਕੱਢੋ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਮੌਜੂਦ[0] == 0 { ਵਾਪਸ -1; }
+    ਰੱਖ seq = ਉਮੀਦ[0];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 7 {
+        ਮੌਜੂਦ[i] = ਮੌਜੂਦ[i + 1];
+        i = i + 1;
+    }
+    ਮੌਜੂਦ[7] = 0;
+    ਉਮੀਦ[0] = ਉਮੀਦ[0] + 1;
+    ਵਾਪਸ seq;
+}
+// Force-skip a missing expected packet (loss concealment
+// point): counts one lost packet, advances the window.
+ਜਨਤਕ ਕੰਮ ਪਾਕਟਛੱਡੋ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਮੌਜੂਦ[0] == 1 { ਵਾਪਸ -1; }
+    ਗੁਆਚਾਗਿਣਤੀ[0] = ਗੁਆਚਾਗਿਣਤੀ[0] + 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 7 {
+        ਮੌਜੂਦ[i] = ਮੌਜੂਦ[i + 1];
+        i = i + 1;
+    }
+    ਮੌਜੂਦ[7] = 0;
+    ਉਮੀਦ[0] = ਉਮੀਦ[0] + 1;
+    ਵਾਪਸ ਉਮੀਦ[0];
+}
+ਜਨਤਕ ਕੰਮ ਦੇਰਪਾਕਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਦੇਰਗਿਣਤੀ[0]; }
+ਜਨਤਕ ਕੰਮ ਦੋਹਰਾਪਾਕਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਦੋਹਰਾਗਿਣਤੀ[0]; }
+ਜਨਤਕ ਕੰਮ ਗੁਆਚਾਪਾਕਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗੁਆਚਾਗਿਣਤੀ[0]; }

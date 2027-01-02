@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding video frame processing (N16 foundation
+// slice): allocation-free 32x24 RGB888 frame in fixed
+// storage, pure pixel math. No camera, preview surface or
+// hardware codec access here: device capture/selection is
+// an OS interface (N12) and remains BLOCKED without
+// authorized hardware. Provides orientation rotation (90
+// degree clockwise into a 24x32 buffer), 2x box-average
+// downscale to 16x12, grayscale conversion, exact RLE
+// compression/decompression of the frame (value,count runs,
+// lossless, worst case one run per pixel), frame pacing
+// timestamps, aspect-ratio fit, and adaptive height
+// selection (360/540/720) from bitrate. RLE is a first-party
+// lossless primitive, not a perceptual video codec; no
+// compression-ratio claim is made. Plain cells: synchronize
+// externally. Invalid input is explicit -1/ਝੂਠ. Spellings
+// PROPOSED.
+ਮੋਡੀਊਲ ਵੀਡੀਓਫਰੇਮ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਫਰੇਮ: [ਪੂਰਨ੩੨; 768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਘੁਮਿਆ: [ਪੂਰਨ੩੨; 768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅੱਧਾ: [ਪੂਰਨ੩੨; 192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਨਮੁੱਲ: [ਪੂਰਨ੩੨; 768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਨਗਿਣਤੀ: [ਪੂਰਨ੩੨; 768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਨਕੁੱਲ: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ ਠੀਕਰੰਗ(c: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ c >= 0 && c <= 16777215; }
+
+ਜਨਤਕ ਕੰਮ ਚੌੜਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 32; }
+ਜਨਤਕ ਕੰਮ ਉਚਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 24; }
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 768 {
+        ਫਰੇਮ[i] = 0;
+        ਘੁਮਿਆ[i] = 0;
+        ਰਨਮੁੱਲ[i] = 0;
+        ਰਨਗਿਣਤੀ[i] = 0;
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 192 {
+        ਅੱਧਾ[i] = 0;
+        i = i + 1;
+    }
+    ਰਨਕੁੱਲ[0] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਰੰਗਬਣਾਓ(r: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255 { ਵਾਪਸ -1; }
+    ਵਾਪਸ r * 65536 + g * 256 + b;
+}
+ਜਨਤਕ ਕੰਮ ਰੱਖੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ x < 0 || x >= 32 || y < 0 || y >= 24 || !ਠੀਕਰੰਗ(c) { ਵਾਪਸ ਝੂਠ; }
+    ਫਰੇਮ[y * 32 + x] = c;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਓ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ x < 0 || x >= 32 || y < 0 || y >= 24 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਫਰੇਮ[y * 32 + x];
+}
+// Fill whole frame with one colour; returns pixel count.
+ਜਨਤਕ ਕੰਮ ਭਰੋ(c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕਰੰਗ(c) { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 768 {
+        ਫਰੇਮ[i] = c;
+        i = i + 1;
+    }
+    ਵਾਪਸ 768;
+}
+// Luminance 0..255: (299r + 587g + 114b) / 1000 truncating.
+ਜਨਤਕ ਕੰਮ ਸਲੇਟੀ(c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕਰੰਗ(c) { ਵਾਪਸ -1; }
+    ਰੱਖ r = c / 65536;
+    ਰੱਖ g = (c / 256) % 256;
+    ਰੱਖ b = c % 256;
+    ਵਾਪਸ (299 * r + 587 * g + 114 * b) / 1000;
+}
+// Rotate 90 degrees clockwise: 32x24 -> 24 wide, 32 tall.
+// out(x', y') where x' = 23 - y, y' = x.
+ਜਨਤਕ ਕੰਮ ਘੁਮਾਓ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ y = 0;
+    ਜਦਤੱਕ y < 24 {
+        ਬਦਲ x = 0;
+        ਜਦਤੱਕ x < 32 {
+            ਘੁਮਿਆ[x * 24 + (23 - y)] = ਫਰੇਮ[y * 32 + x];
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    ਵਾਪਸ 768;
+}
+ਜਨਤਕ ਕੰਮ ਘੁਮਿਆਲਓ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ x < 0 || x >= 24 || y < 0 || y >= 32 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਘੁਮਿਆ[y * 24 + x];
+}
+// 2x box-average downscale to 16x12, per channel truncating.
+ਜਨਤਕ ਕੰਮ ਅੱਧਾਕਰੋ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ y = 0;
+    ਜਦਤੱਕ y < 12 {
+        ਬਦਲ x = 0;
+        ਜਦਤੱਕ x < 16 {
+            ਰੱਖ a = ਫਰੇਮ[(2 * y) * 32 + 2 * x];
+            ਰੱਖ b = ਫਰੇਮ[(2 * y) * 32 + 2 * x + 1];
+            ਰੱਖ c = ਫਰੇਮ[(2 * y + 1) * 32 + 2 * x];
+            ਰੱਖ d = ਫਰੇਮ[(2 * y + 1) * 32 + 2 * x + 1];
+            ਰੱਖ r = (a / 65536 + b / 65536 + c / 65536 + d / 65536) / 4;
+            ਰੱਖ g = ((a / 256) % 256 + (b / 256) % 256 + (c / 256) % 256 + (d / 256) % 256) / 4;
+            ਰੱਖ bl = (a % 256 + b % 256 + c % 256 + d % 256) / 4;
+            ਅੱਧਾ[y * 16 + x] = r * 65536 + g * 256 + bl;
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    ਵਾਪਸ 192;
+}
+ਜਨਤਕ ਕੰਮ ਅੱਧਾਲਓ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ x < 0 || x >= 16 || y < 0 || y >= 12 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਅੱਧਾ[y * 16 + x];
+}
+// RLE encode the frame in raster order. Returns run count
+// (1..768). Lossless; a noisy frame can expand, reported
+// honestly by the count itself.
+ਜਨਤਕ ਕੰਮ ਸੰਕੋਚੋ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ runs = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 768 {
+        ਰੱਖ v = ਫਰੇਮ[i];
+        ਬਦਲ n = 1;
+        ਬਦਲ j = i + 1;
+        ਬਦਲ ਚੱਲਦਾ = 1;
+        ਜਦਤੱਕ ਚੱਲਦਾ == 1 && j < 768 {
+            ਜੇ ਫਰੇਮ[j] == v {
+                n = n + 1;
+                j = j + 1;
+            } ਨਹੀਂਤਾਂ {
+                ਚੱਲਦਾ = 0;
+            }
+        }
+        ਰਨਮੁੱਲ[runs] = v;
+        ਰਨਗਿਣਤੀ[runs] = n;
+        runs = runs + 1;
+        i = j;
+    }
+    ਰਨਕੁੱਲ[0] = runs;
+    ਵਾਪਸ runs;
+}
+ਜਨਤਕ ਕੰਮ ਰਨਲਓ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਰਨਕੁੱਲ[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਰਨਮੁੱਲ[i];
+}
+ਜਨਤਕ ਕੰਮ ਰਨਲੰਬਾਈ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਰਨਕੁੱਲ[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਰਨਗਿਣਤੀ[i];
+}
+// RLE decode back into the frame. Returns pixels written,
+// -1 if runs do not sum to exactly 768 (damaged stream).
+ਜਨਤਕ ਕੰਮ ਖੋਲੋ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ total = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਰਨਕੁੱਲ[0] {
+        ਜੇ ਰਨਗਿਣਤੀ[i] <= 0 || !ਠੀਕਰੰਗ(ਰਨਮੁੱਲ[i]) { ਵਾਪਸ -1; }
+        total = total + ਰਨਗਿਣਤੀ[i];
+        i = i + 1;
+    }
+    ਜੇ total != 768 { ਵਾਪਸ -1; }
+    ਬਦਲ pos = 0;
+    i = 0;
+    ਜਦਤੱਕ i < ਰਨਕੁੱਲ[0] {
+        ਬਦਲ n = 0;
+        ਜਦਤੱਕ n < ਰਨਗਿਣਤੀ[i] {
+            ਫਰੇਮ[pos] = ਰਨਮੁੱਲ[i];
+            pos = pos + 1;
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ pos;
+}
+// Frame pacing: presentation timestamp ms of frame_no at fps
+// (1..240), truncating. frame_no bounded to keep ms in range.
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਵੇਲਾ(fps: ਪੂਰਨ੩੨, frame_no: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fps < 1 || fps > 240 || frame_no < 0 || frame_no > 1000000 { ਵਾਪਸ -1; }
+    ਵਾਪਸ frame_no * 1000 / fps;
+}
+// Adaptive height from available bitrate: 720/540/360, or 0
+// below the 360 floor (caller falls back, e.g. audio-only).
+ਜਨਤਕ ਕੰਮ ਦਰਚੁਣੋ(kbps: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kbps < 0 { ਵਾਪਸ -1; }
+    ਜੇ kbps >= 2500 { ਵਾਪਸ 720; }
+    ਜੇ kbps >= 1200 { ਵਾਪਸ 540; }
+    ਜੇ kbps >= 500 { ਵਾਪਸ 360; }
+    ਵਾਪਸ 0;
+}
+// Aspect fit inside max box, preserving ratio, truncating.
+// Returns fitted width; fitted height via ਫਿੱਟਉਚਾਈ with the
+// same arguments. Never upscales beyond the source.
+ਜਨਤਕ ਕੰਮ ਫਿੱਟਚੌੜਾਈ(w: ਪੂਰਨ੩੨, h: ਪੂਰਨ੩੨, max_w: ਪੂਰਨ੩੨, max_h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ w <= 0 || h <= 0 || max_w <= 0 || max_h <= 0 { ਵਾਪਸ -1; }
+    ਜੇ w <= max_w && h <= max_h { ਵਾਪਸ w; }
+    ਜੇ max_w * h <= max_h * w { ਵਾਪਸ max_w; }
+    ਵਾਪਸ w * max_h / h;
+}
+ਜਨਤਕ ਕੰਮ ਫਿੱਟਉਚਾਈ(w: ਪੂਰਨ੩੨, h: ਪੂਰਨ੩੨, max_w: ਪੂਰਨ੩੨, max_h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ w <= 0 || h <= 0 || max_w <= 0 || max_h <= 0 { ਵਾਪਸ -1; }
+    ਜੇ w <= max_w && h <= max_h { ਵਾਪਸ h; }
+    ਜੇ max_w * h <= max_h * w { ਵਾਪਸ h * max_w / w; }
+    ਵਾਪਸ max_h;
+}

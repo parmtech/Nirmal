@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding reliable message/file-chunk queue (N14
+// foundation slice): allocation-free, fixed 16-envelope
+// sender-side offline queue, pure state machine. No storage,
+// no socket, no cryptography here: durability (N06) and
+// authenticated transport (N07) are caller layers; this
+// module owns envelope identity, ordering, deduplication,
+// acknowledgement, expiry, cancellation and chunk accounting
+// so those layers cannot double-display or falsely receipt.
+// Envelope id is immutable: re-adding a live id is a
+// duplicate (-2), never a second copy. Acknowledgement is
+// only legal from sent-unacked; acking a queued envelope
+// fails (no false receipt) and re-acking is idempotent.
+// Interruption after write but before ack returns the
+// envelope to queued for resend; the receiver dedups by id.
+// kind: 0 message, 1 file chunk (seq = chunk index, total =
+// chunk count). Checksum is caller-computed over the payload;
+// damaged content is detected by comparing before display.
+// Times are caller seconds. Plain cells: synchronize
+// externally. Invalid input is explicit -1/ਝੂਠ. Spellings
+// PROPOSED. Module name ਭਰੋਸਾਕਤਾਰ (not ਸੁਨੇਹਾਕਤਾਰ,
+// already used by kernel/ipc_endpoint) to keep the ci
+// module map unambiguous.
+ਮੋਡੀਊਲ ਭਰੋਸਾਕਤਾਰ;
+
+// state: 0 empty, 1 queued, 2 sent-unacked, 3 acked,
+// 4 cancelled, 5 expired
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਛਾਣ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪ੍ਰਾਪਤਕਰਤਾ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕ੍ਰਮ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਾਲਤਾਂ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਿਆਦ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੋਸ਼ਿਸ਼ਾਂ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਜੋੜ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਸਮ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੱਲਟੁਕੜੇ: [ਪੂਰਨ੩੨; 16];
+
+ਕੰਮ ਲੱਭੋ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ ਹਾਲਤਾਂ[i] != 0 && ਪਛਾਣ[i] == id { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ ਸਲਾਟਸਾਫ਼(i: ਪੂਰਨ੩੨) {
+    ਪਛਾਣ[i] = 0;
+    ਪ੍ਰਾਪਤਕਰਤਾ[i] = 0;
+    ਕ੍ਰਮ[i] = 0;
+    ਹਾਲਤਾਂ[i] = 0;
+    ਮਿਆਦ[i] = 0;
+    ਕੋਸ਼ਿਸ਼ਾਂ[i] = 0;
+    ਜਾਂਚਜੋੜ[i] = 0;
+    ਕਿਸਮ[i] = 0;
+    ਕੁੱਲਟੁਕੜੇ[i] = 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 16; }
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਸਲਾਟਸਾਫ਼(i);
+        i = i + 1;
+    }
+}
+// Enqueue one envelope. Returns slot, -2 duplicate live id,
+// -1 invalid or full. Terminal slots (acked/cancelled/
+// expired) may be reused by a NEW id only.
+ਜਨਤਕ ਕੰਮ ਪਾਓ(id: ਪੂਰਨ੩੨, recipient: ਪੂਰਨ੩੨, seq: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨, ttl: ਪੂਰਨ੩੨, checksum: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ id <= 0 || recipient <= 0 || seq < 0 || now < 0 { ਵਾਪਸ -1; }
+    ਜੇ ttl <= 0 || ttl > 604800 || checksum < 0 { ਵਾਪਸ -1; }
+    ਜੇ kind < 0 || kind > 1 { ਵਾਪਸ -1; }
+    ਜੇ kind == 0 && total != 0 { ਵਾਪਸ -1; }
+    ਜੇ kind == 1 && (total <= 0 || seq >= total) { ਵਾਪਸ -1; }
+    ਜੇ ਲੱਭੋ(id) >= 0 { ਵਾਪਸ -2; }
+    // Prefer a never-used slot so acked/cancelled/expired
+    // records (and their dedup) survive until the queue is
+    // actually full; only then reuse the first terminal slot.
+    ਬਦਲ i = 0;
+    ਬਦਲ ਥਾਂ = -1;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ ਥਾਂ < 0 && ਹਾਲਤਾਂ[i] == 0 { ਥਾਂ = i; }
+        i = i + 1;
+    }
+    ਜੇ ਥਾਂ < 0 {
+        i = 0;
+        ਜਦਤੱਕ i < 16 {
+            ਜੇ ਥਾਂ < 0 && ਹਾਲਤਾਂ[i] >= 3 { ਥਾਂ = i; }
+            i = i + 1;
+        }
+    }
+    ਜੇ ਥਾਂ < 0 { ਵਾਪਸ -1; }
+    ਸਲਾਟਸਾਫ਼(ਥਾਂ);
+    ਪਛਾਣ[ਥਾਂ] = id;
+    ਪ੍ਰਾਪਤਕਰਤਾ[ਥਾਂ] = recipient;
+    ਕ੍ਰਮ[ਥਾਂ] = seq;
+    ਹਾਲਤਾਂ[ਥਾਂ] = 1;
+    ਮਿਆਦ[ਥਾਂ] = now + ttl;
+    ਜਾਂਚਜੋੜ[ਥਾਂ] = checksum;
+    ਕਿਸਮ[ਥਾਂ] = kind;
+    ਕੁੱਲਟੁਕੜੇ[ਥਾਂ] = total;
+    ਵਾਪਸ ਥਾਂ;
+}
+// Next envelope to send for a recipient: lowest seq among
+// queued, marked sent-unacked, attempts incremented. Queued
+// envelopes past expiry are expired, never sent. Returns
+// envelope id or -1 when nothing is sendable.
+ਜਨਤਕ ਕੰਮ ਅਗਲਾ(recipient: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਬਦਲ ਵਧੀਆ = -1;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ ਹਾਲਤਾਂ[i] == 1 && ਪ੍ਰਾਪਤਕਰਤਾ[i] == recipient {
+            ਜੇ now >= ਮਿਆਦ[i] {
+                ਹਾਲਤਾਂ[i] = 5;
+            } ਨਹੀਂਤਾਂ ਜੇ ਵਧੀਆ < 0 || ਕ੍ਰਮ[i] < ਕ੍ਰਮ[ਵਧੀਆ] {
+                ਵਧੀਆ = i;
+            }
+        }
+        i = i + 1;
+    }
+    ਜੇ ਵਧੀਆ < 0 { ਵਾਪਸ -1; }
+    ਹਾਲਤਾਂ[ਵਧੀਆ] = 2;
+    ਕੋਸ਼ਿਸ਼ਾਂ[ਵਧੀਆ] = ਕੋਸ਼ਿਸ਼ਾਂ[ਵਧੀਆ] + 1;
+    ਵਾਪਸ ਪਛਾਣ[ਵਧੀਆ];
+}
+// Acknowledge delivery. Only sent-unacked -> acked; acked
+// again is idempotent ਸੱਚ; anything else is ਝੂਠ.
+ਜਨਤਕ ਕੰਮ ਪਹੁੰਚਰਸੀਦ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਹਾਲਤਾਂ[i] == 3 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ ਹਾਲਤਾਂ[i] != 2 { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤਾਂ[i] = 3;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Interruption/restart: sent-unacked returns to queued so it
+// is resent (receiver dedups by immutable id).
+ਜਨਤਕ ਕੰਮ ਫਿਰਕਤਾਰ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 || ਹਾਲਤਾਂ[i] != 2 { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤਾਂ[i] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਰੱਦਕਰੋ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 || ਹਾਲਤਾਂ[i] >= 3 { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤਾਂ[i] = 4;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Recipient removed: cancel everything still pending for
+// them, return how many were cancelled. Acked stay acked.
+ਜਨਤਕ ਕੰਮ ਪ੍ਰਾਪਤਕਰਤਾਹਟਾਓ(recipient: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ ਪ੍ਰਾਪਤਕਰਤਾ[i] == recipient && ਹਾਲਤਾਂ[i] >= 1 && ਹਾਲਤਾਂ[i] <= 2 {
+            ਹਾਲਤਾਂ[i] = 4;
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Expire queued/sent envelopes past deadline; return count.
+ਜਨਤਕ ਕੰਮ ਮਿਆਦਸਾਫ਼(now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ ਹਾਲਤਾਂ[i] >= 1 && ਹਾਲਤਾਂ[i] <= 2 && now >= ਮਿਆਦ[i] {
+            ਹਾਲਤਾਂ[i] = 5;
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ ਹਾਲਤ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਹਾਲਤਾਂ[i];
+}
+ਜਨਤਕ ਕੰਮ ਕੋਸ਼ਿਸ਼ਗਿਣਤੀ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਕੋਸ਼ਿਸ਼ਾਂ[i];
+}
+// Pending (queued + sent-unacked) for one recipient.
+ਜਨਤਕ ਕੰਮ ਬਾਕੀ(recipient: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ ਪ੍ਰਾਪਤਕਰਤਾ[i] == recipient && ਹਾਲਤਾਂ[i] >= 1 && ਹਾਲਤਾਂ[i] <= 2 {
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Payload integrity: caller recomputes and compares before
+// display/assembly. Mismatch means damaged, never display.
+ਜਨਤਕ ਕੰਮ ਜਾਂਚਮਿਲਾਓ(id: ਪੂਰਨ੩੨, checksum: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਜਾਂਚਜੋੜ[i] == checksum;
+}
+// File completeness: every chunk index 0..total-1 acked for
+// this recipient. Resume sends only the missing indexes,
+// which the caller reads from ਹਾਲਤ per chunk envelope.
+ਜਨਤਕ ਕੰਮ ਫਾਈਲਪੂਰੀ(recipient: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ total <= 0 || total > 16 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ ਚਾਹੀਦਾ = 0;
+    ਜਦਤੱਕ ਚਾਹੀਦਾ < total {
+        ਬਦਲ ਮਿਲਿਆ = 0;
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < 16 {
+            ਜੇ ਪ੍ਰਾਪਤਕਰਤਾ[i] == recipient && ਕਿਸਮ[i] == 1 && ਕੁੱਲਟੁਕੜੇ[i] == total && ਕ੍ਰਮ[i] == ਚਾਹੀਦਾ && ਹਾਲਤਾਂ[i] == 3 {
+                ਮਿਲਿਆ = 1;
+            }
+            i = i + 1;
+        }
+        ਜੇ ਮਿਲਿਆ == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਚਾਹੀਦਾ = ਚਾਹੀਦਾ + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}

@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding PCM processing (N15 foundation slice):
+// allocation-free 512-sample mono PCM16 in/out buffers, pure
+// sample math. No microphone, speaker, device routing or
+// audio-focus access here: those are OS interfaces (N12) and
+// remain BLOCKED without authorized hardware. Complements
+// audio_mixer (tones/mix/peak/RMS) with linear resampling
+// between 8000/16000/24000/48000 Hz, a noise gate, simple
+// delayed-echo subtraction, mute/gain with saturation,
+// clipping count, and a first-party lossy DPCM byte codec
+// (delta quantized by 256; reconstruction error per step is
+// bounded and tested, no quality claim beyond that). All
+// arithmetic saturates to PCM16, never wraps. Plain cells:
+// synchronize externally. Invalid input is explicit
+// -1/ਝੂਠ. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਆਵਾਜ਼ਨਮੂਨਾ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅੰਦਰਬਫਰ: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਾਹਰਬਫਰ: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੋਡਬਫਰ: [ਪੂਰਨ੩੨; 512];
+
+ਕੰਮ ਸੀਮਾ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ v > 32767 { ਵਾਪਸ 32767; }
+    ਜੇ v < -32768 { ਵਾਪਸ -32768; }
+    ਵਾਪਸ v;
+}
+ਕੰਮ ਪੂਰਨਮੁੱਲ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ v < 0 { ਵਾਪਸ 0 - v; }
+    ਵਾਪਸ v;
+}
+ਕੰਮ ਦਰਠੀਕ(rate: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ rate == 8000 || rate == 16000 || rate == 24000 || rate == 48000;
+}
+ਕੰਮ ਲੰਬਾਈਠੀਕ(len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ len > 0 && len <= 512;
+}
+
+ਜਨਤਕ ਕੰਮ ਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 512; }
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 512 {
+        ਅੰਦਰਬਫਰ[i] = 0;
+        ਬਾਹਰਬਫਰ[i] = 0;
+        ਕੋਡਬਫਰ[i] = 0;
+        i = i + 1;
+    }
+}
+ਜਨਤਕ ਕੰਮ ਰੱਖੋ(i: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= 512 { ਵਾਪਸ ਝੂਠ; }
+    ਅੰਦਰਬਫਰ[i] = ਸੀਮਾ(v);
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਓ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 512 { ਵਾਪਸ -40000; }
+    ਵਾਪਸ ਅੰਦਰਬਫਰ[i];
+}
+ਜਨਤਕ ਕੰਮ ਬਾਹਰਲਓ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 512 { ਵਾਪਸ -40000; }
+    ਵਾਪਸ ਬਾਹਰਬਫਰ[i];
+}
+// Linear resample in -> out. Returns output length
+// (len * out_rate / in_rate, truncating) or -1 if the
+// result would exceed the buffer. Endpoints are exact:
+// out[0] = in[0]; interpolation is integer, truncating.
+ਜਨਤਕ ਕੰਮ ਦਰਬਦਲੋ(len: ਪੂਰਨ੩੨, in_rate: ਪੂਰਨ੩੨, out_rate: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) || !ਦਰਠੀਕ(in_rate) || !ਦਰਠੀਕ(out_rate) { ਵਾਪਸ -1; }
+    ਰੱਖ out_len = len * out_rate / in_rate;
+    ਜੇ out_len <= 0 || out_len > 512 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ n < out_len {
+        // Source position in thousandths of a sample.
+        ਰੱਖ pos = n * in_rate * 1000 / out_rate;
+        ਰੱਖ idx = pos / 1000;
+        ਰੱਖ frac = pos % 1000;
+        ਜੇ idx >= len - 1 {
+            ਬਾਹਰਬਫਰ[n] = ਅੰਦਰਬਫਰ[len - 1];
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ a = ਅੰਦਰਬਫਰ[idx];
+            ਰੱਖ b = ਅੰਦਰਬਫਰ[idx + 1];
+            ਬਾਹਰਬਫਰ[n] = ਸੀਮਾ(a + (b - a) * frac / 1000);
+        }
+        n = n + 1;
+    }
+    ਵਾਪਸ out_len;
+}
+// Copy out -> in so processing chains (resample then gate).
+ਜਨਤਕ ਕੰਮ ਬਾਹਰਅੰਦਰ(len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਅੰਦਰਬਫਰ[i] = ਬਾਹਰਬਫਰ[i];
+        i = i + 1;
+    }
+    ਵਾਪਸ len;
+}
+// Noise gate in place: |sample| < threshold becomes 0.
+// Returns how many samples were gated, -1 invalid.
+ਜਨਤਕ ਕੰਮ ਸ਼ੋਰਦਰਵਾਜ਼ਾ(len: ਪੂਰਨ੩੨, threshold: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) || threshold < 0 || threshold > 32767 { ਵਾਪਸ -1; }
+    ਬਦਲ gated = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਪੂਰਨਮੁੱਲ(ਅੰਦਰਬਫਰ[i]) < threshold {
+            ਜੇ ਅੰਦਰਬਫਰ[i] != 0 { gated = gated + 1; }
+            ਅੰਦਰਬਫਰ[i] = 0;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ gated;
+}
+// Echo subtraction in -> out: out[i] = in[i] -
+// in[i-delay]*percent/100 (original samples, saturating).
+// percent 0..100, delay 1..511. This is a fixed canceller
+// primitive, not adaptive echo cancellation.
+ਜਨਤਕ ਕੰਮ ਗੂੰਜਘਟਾਓ(len: ਪੂਰਨ੩੨, delay: ਪੂਰਨ੩੨, percent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) || delay < 1 || delay > 511 { ਵਾਪਸ -1; }
+    ਜੇ percent < 0 || percent > 100 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ echo = 0;
+        ਜੇ i >= delay { echo = ਅੰਦਰਬਫਰ[i - delay] * percent / 100; }
+        ਬਾਹਰਬਫਰ[i] = ਸੀਮਾ(ਅੰਦਰਬਫਰ[i] - echo);
+        i = i + 1;
+    }
+    ਵਾਪਸ len;
+}
+// Gain/mute in place, saturating. percent 0 is mute.
+ਜਨਤਕ ਕੰਮ ਆਵਾਜ਼ਪੱਧਰ(len: ਪੂਰਨ੩੨, percent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) || percent < 0 || percent > 200 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਅੰਦਰਬਫਰ[i] = ਸੀਮਾ(ਅੰਦਰਬਫਰ[i] * percent / 100);
+        i = i + 1;
+    }
+    ਵਾਪਸ len;
+}
+// Samples at full scale (clipping indicator).
+ਜਨਤਕ ਕੰਮ ਕੱਟਗਿਣਤੀ(len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਅੰਦਰਬਫਰ[i] >= 32767 || ਅੰਦਰਬਫਰ[i] <= -32768 { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+// DPCM encode in -> code bytes 0..255: first sample and each
+// delta quantized by 256 (truncating), clamped to -128..127,
+// stored +128. Returns len or -1.
+ਜਨਤਕ ਕੰਮ ਡੈਲਟਾਕੋਡ(len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) { ਵਾਪਸ -1; }
+    ਬਦਲ prev = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ q = (ਅੰਦਰਬਫਰ[i] - prev) / 256;
+        ਜੇ q > 127 { q = 127; }
+        ਜੇ q < -128 { q = -128; }
+        ਕੋਡਬਫਰ[i] = q + 128;
+        prev = prev + q * 256;
+        i = i + 1;
+    }
+    ਵਾਪਸ len;
+}
+ਜਨਤਕ ਕੰਮ ਕੋਡਲਓ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 512 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਕੋਡਬਫਰ[i];
+}
+// DPCM decode code -> out, saturating accumulation matching
+// the encoder predictor exactly.
+ਜਨਤਕ ਕੰਮ ਡੈਲਟਾਖੋਲੋ(len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) { ਵਾਪਸ -1; }
+    ਬਦਲ prev = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਕੋਡਬਫਰ[i] < 0 || ਕੋਡਬਫਰ[i] > 255 { ਵਾਪਸ -1; }
+        prev = ਸੀਮਾ(prev + (ਕੋਡਬਫਰ[i] - 128) * 256);
+        ਬਾਹਰਬਫਰ[i] = prev;
+        i = i + 1;
+    }
+    ਵਾਪਸ len;
+}
