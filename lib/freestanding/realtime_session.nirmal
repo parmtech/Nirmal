@@ -34,6 +34,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦੇਰਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦੋਹਰਾਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗੁਆਚਾਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗੋਲਵੇਲਾਸੈੱਲ: [ਪੂਰਨ੩੨; 1];
 
 ਕੰਮ ਬੰਦਕਰੋ() {
     ਮਾਈਕ[0] = 0;
@@ -57,6 +58,7 @@
     ਦੇਰਗਿਣਤੀ[0] = 0;
     ਦੋਹਰਾਗਿਣਤੀ[0] = 0;
     ਗੁਆਚਾਗਿਣਤੀ[0] = 0;
+    ਗੋਲਵੇਲਾਸੈੱਲ[0] = 0;
 }
 ਜਨਤਕ ਕੰਮ ਹਾਲਤ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਸੈੱਲ[0]; }
 ਜਨਤਕ ਕੰਮ ਮਾਈਕਚਾਲੂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਮਾਈਕ[0]; }
@@ -219,3 +221,37 @@
 ਜਨਤਕ ਕੰਮ ਦੇਰਪਾਕਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਦੇਰਗਿਣਤੀ[0]; }
 ਜਨਤਕ ਕੰਮ ਦੋਹਰਾਪਾਕਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਦੋਹਰਾਗਿਣਤੀ[0]; }
 ਜਨਤਕ ਕੰਮ ਗੁਆਚਾਪਾਕਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗੁਆਚਾਗਿਣਤੀ[0]; }
+
+// Congestion adaptation (N17 continuation), documented
+// policy: loss >= 40 percent or jitter > 200 ms halves the
+// rate; loss >= 20 or jitter > 100 cuts it to three
+// quarters; a clean path (no loss, jitter <= 30) probes up
+// by a quarter. Rate is clamped to 64..8000 kbps so audio
+// always keeps a floor and probing never runs away.
+ਜਨਤਕ ਕੰਮ ਦਰਅਨੁਕੂਲ(current_kbps: ਪੂਰਨ੩੨, loss: ਪੂਰਨ੩੨, jitter_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ current_kbps < 64 || current_kbps > 8000 { ਵਾਪਸ -1; }
+    ਜੇ loss < 0 || loss > 100 || jitter_ms < 0 || jitter_ms > 10000 { ਵਾਪਸ -1; }
+    ਬਦਲ next = current_kbps;
+    ਜੇ loss >= 40 || jitter_ms > 200 {
+        next = current_kbps / 2;
+    } ਨਹੀਂਤਾਂ ਜੇ loss >= 20 || jitter_ms > 100 {
+        next = current_kbps * 3 / 4;
+    } ਨਹੀਂਤਾਂ ਜੇ loss == 0 && jitter_ms <= 30 {
+        next = current_kbps * 5 / 4;
+    }
+    ਜੇ next < 64 { next = 64; }
+    ਜੇ next > 8000 { next = 8000; }
+    ਵਾਪਸ next;
+}
+// Smoothed round-trip estimate: first sample seeds it,
+// later samples weigh 1/8 (EWMA), truncating. -1 invalid.
+ਜਨਤਕ ਕੰਮ ਗੋਲਵੇਲਾਦਰਜ(sample_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ sample_ms < 0 || sample_ms > 60000 { ਵਾਪਸ -1; }
+    ਜੇ ਗੋਲਵੇਲਾਸੈੱਲ[0] == 0 {
+        ਗੋਲਵੇਲਾਸੈੱਲ[0] = sample_ms;
+    } ਨਹੀਂਤਾਂ {
+        ਗੋਲਵੇਲਾਸੈੱਲ[0] = (7 * ਗੋਲਵੇਲਾਸੈੱਲ[0] + sample_ms) / 8;
+    }
+    ਵਾਪਸ ਗੋਲਵੇਲਾਸੈੱਲ[0];
+}
+ਜਨਤਕ ਕੰਮ ਗੋਲਵੇਲਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗੋਲਵੇਲਾਸੈੱਲ[0]; }

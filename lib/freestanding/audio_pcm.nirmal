@@ -180,3 +180,46 @@
     }
     ਵਾਪਸ len;
 }
+
+// Two-track mix (N15 continuation): in[i] saturates to
+// in[i] + out[i]*percent/100, where out holds the second
+// track (e.g. remote speech over local capture). Returns
+// how many samples clipped at full scale, -1 invalid.
+// Simultaneous speech is mixed, never dropped.
+ਜਨਤਕ ਕੰਮ ਮਿਲਾਓ(len: ਪੂਰਨ੩੨, percent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) || percent < 0 || percent > 200 { ਵਾਪਸ -1; }
+    ਬਦਲ clipped = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ mixed = ਅੰਦਰਬਫਰ[i] + ਬਾਹਰਬਫਰ[i] * percent / 100;
+        ਜੇ mixed > 32767 || mixed < -32768 { clipped = clipped + 1; }
+        ਅੰਦਰਬਫਰ[i] = ਸੀਮਾ(mixed);
+        i = i + 1;
+    }
+    ਵਾਪਸ clipped;
+}
+// Mean absolute level 0..32768, truncating; -1 invalid.
+// Sum is bounded: 512 * 32768 fits i32.
+ਜਨਤਕ ਕੰਮ ਔਸਤਪੱਧਰ(len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) { ਵਾਪਸ -1; }
+    ਬਦਲ total = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        total = total + ਪੂਰਨਮੁੱਲ(ਅੰਦਰਬਫਰ[i]);
+        i = i + 1;
+    }
+    ਵਾਪਸ total / len;
+}
+// Silence count: samples with |sample| <= threshold.
+// A full-len result is a silent frame (mute/focus loss
+// evidence), reported as counted, never hidden.
+ਜਨਤਕ ਕੰਮ ਚੁੱਪਗਿਣਤੀ(len: ਪੂਰਨ੩੨, threshold: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੰਬਾਈਠੀਕ(len) || threshold < 0 || threshold > 32767 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਪੂਰਨਮੁੱਲ(ਅੰਦਰਬਫਰ[i]) <= threshold { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}

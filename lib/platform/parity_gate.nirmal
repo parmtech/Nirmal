@@ -37,3 +37,32 @@
     ਜੇ os == 4 { ਵਾਪਸ 2; }
     ਵਾਪਸ -1;
 }
+
+// Support matrix (N19 continuation). OS codes as above;
+// arch: 1 x86-64, 2 ARM64. Returns the assignment priority
+// rank for a mandated pair (1 Android ARM64, 2 iOS ARM64,
+// 3 Windows x64, 4 macOS ARM64, 5 Linux x86-64), 0 for a
+// valid but unmandated pair (unsupported: BLOCKED, never
+// silently claimed), -1 invalid os/arch.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਯੰਤਰਜੋੜ(os: ਪੂਰਨ੩੨, arch: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ os < 1 || os > 6 || arch < 1 || arch > 2 { ਵਾਪਸ -1; }
+    ਜੇ os == 5 && arch == 2 { ਵਾਪਸ 1; }
+    ਜੇ os == 4 && arch == 2 { ਵਾਪਸ 2; }
+    ਜੇ os == 2 && arch == 1 { ਵਾਪਸ 3; }
+    ਜੇ os == 3 && arch == 2 { ਵਾਪਸ 4; }
+    ਜੇ os == 1 && arch == 1 { ਵਾਪਸ 5; }
+    ਵਾਪਸ 0;
+}
+// How many of the 9 checklist steps still lack evidence.
+// -1 invalid mask. Zero missing steps on weak evidence
+// still does not pass ਸਮਾਨਤਾਸਥਿਤੀ.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਕਦਮਬਾਕੀ(checklist: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ checklist < 0 || checklist > 511 { ਵਾਪਸ -1; }
+    ਬਦਲ missing = 0;
+    ਬਦਲ bit = 1;
+    ਜਦਤੱਕ bit <= 256 {
+        ਜੇ checklist / bit % 2 == 0 { missing = missing + 1; }
+        bit = bit * 2;
+    }
+    ਵਾਪਸ missing;
+}

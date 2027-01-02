@@ -35,6 +35,8 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੰਤਰਥੱਲੇ: [ਪੂਰਨ੩੨; 5];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੰਤਰਦੁਹਰਾਓ: [ਪੂਰਨ੩੨; 5];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੰਤਰਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਗਉੱਪਰ: [ਪੂਰਨ੩੨; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਗਥੱਲੇ: [ਪੂਰਨ੩੨; 3];
 
 ਕੰਮ ਲੱਭੋ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ i = 0;
@@ -69,6 +71,12 @@
         ਯੰਤਰਦੁਹਰਾਓ[i] = 0;
         i = i + 1;
     }
+    i = 0;
+    ਜਦਤੱਕ i < 3 {
+        ਵਰਗਉੱਪਰ[i] = 0;
+        ਵਰਗਥੱਲੇ[i] = 0;
+        i = i + 1;
+    }
 }
 // Configure the single shared budget. Requires consent;
 // after revocation returns -2 until ਨਵੀਂਸਹਿਮਤੀ. Resets
@@ -94,6 +102,12 @@
         ਯੰਤਰਉੱਪਰ[i] = 0;
         ਯੰਤਰਥੱਲੇ[i] = 0;
         ਯੰਤਰਦੁਹਰਾਓ[i] = 0;
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 3 {
+        ਵਰਗਉੱਪਰ[i] = 0;
+        ਵਰਗਥੱਲੇ[i] = 0;
         i = i + 1;
     }
     ਵਾਪਸ 0;
@@ -178,4 +192,31 @@
 ਜਨਤਕ ਕੰਮ ਨਵੀਂਸਹਿਮਤੀ() {
     ਰੱਦਹੋਇਆ[0] = 0;
     ਰੁਕਿਆ[0] = 1;
+}
+
+ਜਨਤਕ ਕੰਮ ਯੰਤਰਵਰਤੋਂਥੱਲੇ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਯੰਤਰਥੱਲੇ[i];
+}
+// Traffic-class accounting (N18 continuation): class 0
+// control, 1 media, 2 bulk. Charging goes through ਖਰਚੋ
+// (same shared budget, fairness, overhead and retry rules);
+// class totals record the charged amounts only on success,
+// so simultaneous classes can be audited against the one
+// budget and a refused charge records nothing.
+ਜਨਤਕ ਕੰਮ ਵਰਗਖਰਚੋ(id: ਪੂਰਨ੩੨, class: ਪੂਰਨ੩੨, up: ਪੂਰਨ੩੨, down: ਪੂਰਨ੩੨, overhead: ਪੂਰਨ੩੨, is_retry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ class < 0 || class > 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਖਰਚੋ(id, up, down, overhead, is_retry) { ਵਾਪਸ ਝੂਠ; }
+    ਵਰਗਉੱਪਰ[class] = ਵਰਗਉੱਪਰ[class] + ਚਾਰਜ(up, overhead);
+    ਵਰਗਥੱਲੇ[class] = ਵਰਗਥੱਲੇ[class] + ਚਾਰਜ(down, overhead);
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵਰਗਵਰਤੋਂਉੱਪਰ(class: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ class < 0 || class > 2 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵਰਗਉੱਪਰ[class];
+}
+ਜਨਤਕ ਕੰਮ ਵਰਗਵਰਤੋਂਥੱਲੇ(class: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ class < 0 || class > 2 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵਰਗਥੱਲੇ[class];
 }

@@ -68,3 +68,32 @@
     ਜੇ already_refunded { ਵਾਪਸ 0; }
     ਵਾਪਸ amount;
 }
+
+// Snapshot chain (N20 continuation): a new snapshot must
+// name a strictly newer version than its parent, so a
+// stale or replayed manifest cannot replace newer state.
+// 0 = chain ok, 1 = not newer than parent, -1 invalid.
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਸ਼੍ਰਿੰਖਲਾ(parent_version: ਪੂਰਨ੩੨, version: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ parent_version < 0 || version < 1 { ਵਾਪਸ -1; }
+    ਜੇ version <= parent_version { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Retention tiers by snapshot age in days: 1 keep daily
+// (<=7), 2 keep weekly (<=30), 3 keep monthly (<=365),
+// 0 expired beyond a year, -1 invalid age.
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਰੱਖਣਯੋਜਨਾ(age_days: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ age_days < 0 { ਵਾਪਸ -1; }
+    ਜੇ age_days <= 7 { ਵਾਪਸ 1; }
+    ਜੇ age_days <= 30 { ਵਾਪਸ 2; }
+    ਜੇ age_days <= 365 { ਵਾਪਸ 3; }
+    ਵਾਪਸ 0;
+}
+// Receipt idempotency order: receipt ids are monotonic.
+// 0 = new receipt, 1 = exact duplicate (retry: pay nothing
+// again), 2 = stale receipt below the last seen, -1 invalid.
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਰਸੀਦਜਾਂਚ(receipt_id: ਪੂਰਨ੩੨, last_receipt_id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ receipt_id < 1 || last_receipt_id < 0 { ਵਾਪਸ -1; }
+    ਜੇ receipt_id > last_receipt_id { ਵਾਪਸ 0; }
+    ਜੇ receipt_id == last_receipt_id { ਵਾਪਸ 1; }
+    ਵਾਪਸ 2;
+}
