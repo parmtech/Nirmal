@@ -190,3 +190,53 @@
 ਜਨਤਕ ਕੰਮ ਪਤਾਠੀਕਜਾਲ(s: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਪਤਾਅੰਕਜਾਲ(s, 0) >= 0;
 }
+
+// Format four octets as dotted text, inverse of
+// ਪਤਾਅੰਕਜਾਲ: "a.b.c.d", or "" when any octet is out of
+// 0..255. Uses the shared binary staging buffer, so it
+// replaces any bytes staged there, and the returned
+// text aliases that staging: use or copy it before the
+// next staging call (same contract as binary staging).
+ਕੰਮ ਪਤਾਅੰਕਲਿਖੋ(v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ v >= 100 {
+        ਜੇ ਬਾਈਨਰੀਬਾਈਟਜੋੜੋ(48 + v / 100) < 0 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+    }
+    ਜੇ v >= 10 {
+        ਜੇ ਬਾਈਨਰੀਬਾਈਟਜੋੜੋ(48 + (v / 10) % 10) < 0 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+    }
+    ਵਾਪਸ ਬਾਈਨਰੀਬਾਈਟਜੋੜੋ(48 + v % 10) >= 0;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਲਿਖਤਜਾਲ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨,
+        c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ a < 0 || a > 255 || b < 0 || b > 255
+        || c < 0 || c > 255 || d < 0 || d > 255 {
+        ਵਾਪਸ "";
+    }
+    ਬਾਈਨਰੀਖਾਲੀ();
+    ਜੇ !ਪਤਾਅੰਕਲਿਖੋ(a)
+        || ਬਾਈਨਰੀਬਾਈਟਜੋੜੋ(46) < 0
+        || !ਪਤਾਅੰਕਲਿਖੋ(b)
+        || ਬਾਈਨਰੀਬਾਈਟਜੋੜੋ(46) < 0
+        || !ਪਤਾਅੰਕਲਿਖੋ(c)
+        || ਬਾਈਨਰੀਬਾਈਟਜੋੜੋ(46) < 0
+        || !ਪਤਾਅੰਕਲਿਖੋ(d) {
+        ਵਾਪਸ "";
+    }
+    ਵਾਪਸ ਬਾਈਨਰੀਪਾਠ();
+}
+// Connect to a dotted-text IPv4 peer: the text is parsed
+// strictly first (invalid text is -1 and opens no
+// socket), then the octet connect runs. Hostnames are
+// not resolved here; DNS stays a separate module.
+ਜਨਤਕ ਕੰਮ ਜੁੜੋਪਤਾਜਾਲ(s: ਲਿਖਤ, port: ਪੂਰਨ੩੨,
+        timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ a = ਪਤਾਅੰਕਜਾਲ(s, 0);
+    ਜੇ a < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜੁੜੋਆਈਪੀਜਾਲ(a, ਪਤਾਅੰਕਜਾਲ(s, 1),
+        ਪਤਾਅੰਕਜਾਲ(s, 2), ਪਤਾਅੰਕਜਾਲ(s, 3),
+        port, timeout_ms);
+}

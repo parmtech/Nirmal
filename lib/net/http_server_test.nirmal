@@ -5,7 +5,11 @@
 // 400 chunked framing, 413 oversize body, POST echo with
 // split input and Gurmukhi body, two queued clients,
 // stalled client cut by timeout then next client served,
-// metrics. Exit 42 only if exact. No external network.
+// metrics, HEAD headers-only, chunked streaming, exact
+// 32768-byte body boundary, cooperative pool concurrency
+// (stalled slot cannot block a ready client, stall reap,
+// pool shutdown), serve-loop graceful shutdown/restart.
+// Exit 42 only if exact. No external network.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਜਾਲ;
 ਵਰਤ ਐਚਟੀਟੀਪੀਸਰਵਰ;
@@ -41,6 +45,44 @@
     }
     ਵਾਪਸ ਸੱਚ;
 }
+
+// Read a whole response into staging text (aliases the
+// staging buffer: inspect before the next staging use).
+ਕੰਮ ਪੜ੍ਹੋਸਾਰਾ(fd: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਰੱਖ n = ਜਾਲ::ਲਓਜਾਲ(fd, 8192, 3000);
+        ਜੇ n < 0 { ਵਾਪਸ ""; }
+        ਜੇ n == 0 { done = 1; }
+        ਨਹੀਂਤਾਂ {
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < n {
+                ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(
+                    ਜਾਲ::ਬਾਈਟਜਾਲ(i)) < 0 {
+                    ਵਾਪਸ "";
+                }
+                i = i + 1;
+            }
+        }
+    }
+    ਵਾਪਸ ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+}
+ਕੰਮ ਹਿੱਸਾਜਾਂਚੋ(s: ਲਿਖਤ, offset: ਪੂਰਨ੩੨,
+        expected: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ offset < 0
+        || offset + ਲੰਬਾਈ(expected) > ਲੰਬਾਈ(s) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(expected) {
+        ਜੇ ਬਾਈਟ(s, offset + i) != ਬਾਈਟ(expected, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
 ਕੰਮ ਮੰਗਭੇਜੋ(port: ਪੂਰਨ੩੨, req: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਰੱਖ fd = ਜਾਲ::ਜੁੜੋਜਾਲ(port, 3000);
     ਜੇ fd < 0 { ਵਾਪਸ -1; }
@@ -48,6 +90,344 @@
         ਵਾਪਸ -1;
     }
     ਵਾਪਸ fd;
+}
+ਕੰਮ ਡੂੰਘੀਪਰਖ(server: ਪੂਰਨ੩੨, port: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // ---- Deepened phase: HEAD, streaming, body bound,
+    // pool concurrency, shutdown/restart. ----
+    // Streaming route with a 2500-byte patterned body
+    // (copied into the route pool at registration).
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਬਦਲ bi = 0;
+    ਜਦਤੱਕ bi < 2500 {
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(65 + bi % 26) < 0 {
+            ਵਾਪਸ 100;
+        }
+        bi = bi + 1;
+    }
+    ਜੇ !ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਧਾਰਾਰਸਤਾ(1, "/stream",
+        ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ()) { ਵਾਪਸ 101; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਧਾਰਾਰਸਤਾ(1, "/stream",
+        "x") { ਵਾਪਸ 102; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਰਸਤਾਗਿਣਤੀ() != 4 {
+        ਵਾਪਸ 103;
+    }
+    // HEAD on a GET route: GET headers, no body.
+    ਰੱਖ ch1 = ਮੰਗਭੇਜੋ(port,
+        "HEAD /health HTTP/1.1\r\nHost: a\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 200 {
+        ਵਾਪਸ 104;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(ch1,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n") {
+        ਵਾਪਸ 105;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(ch1);
+    // HEAD unknown route: 404 headers only.
+    ਰੱਖ ch2 = ਮੰਗਭੇਜੋ(port,
+        "HEAD /missing HTTP/1.1\r\nHost: a\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 404 {
+        ਵਾਪਸ 106;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(ch2,
+        "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: 21\r\nConnection: close\r\n\r\n") {
+        ਵਾਪਸ 107;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(ch2);
+    // HEAD on a POST-only route: 405 headers only.
+    ਰੱਖ ch3 = ਮੰਗਭੇਜੋ(port,
+        "HEAD /echo HTTP/1.1\r\nHost: a\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 405 {
+        ਵਾਪਸ 108;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(ch3,
+        "HTTP/1.1 405 Method Not Allowed\r\nContent-Type: application/json\r\nContent-Length: 30\r\nConnection: close\r\n\r\n") {
+        ਵਾਪਸ 109;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(ch3);
+    // HEAD on the streaming route: chunked headers only.
+    ਰੱਖ ch4 = ਮੰਗਭੇਜੋ(port,
+        "HEAD /stream HTTP/1.1\r\nHost: a\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 200 {
+        ਵਾਪਸ 110;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(ch4,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n") {
+        ਵਾਪਸ 111;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(ch4);
+    // GET /stream: chunked framing 1024+1024+452+0,
+    // payload pattern exact at chunk boundaries.
+    ਰੱਖ cs1 = ਮੰਗਭੇਜੋ(port,
+        "GET /stream HTTP/1.1\r\nHost: a\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 200 {
+        ਵਾਪਸ 112;
+    }
+    ਰੱਖ stream_head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n";
+    ਰੱਖ got_stream = ਪੜ੍ਹੋਸਾਰਾ(cs1);
+    ਰੱਖ hlen = ਲੰਬਾਈ(stream_head);
+    ਜੇ ਲੰਬਾਈ(got_stream)
+        != hlen + 5 + 1024 + 2 + 5 + 1024 + 2 + 5 + 452
+        + 2 + 5 {
+        ਵਾਪਸ 113;
+    }
+    ਜੇ !ਹਿੱਸਾਜਾਂਚੋ(got_stream, 0, stream_head) {
+        ਵਾਪਸ 114;
+    }
+    ਜੇ !ਹਿੱਸਾਜਾਂਚੋ(got_stream, hlen, "400\r\n")
+        || !ਹਿੱਸਾਜਾਂਚੋ(got_stream, hlen + 5 + 1024,
+            "\r\n400\r\n")
+        || !ਹਿੱਸਾਜਾਂਚੋ(got_stream,
+            hlen + 5 + 1024 + 2 + 5 + 1024, "\r\n1c4\r\n")
+        || !ਹਿੱਸਾਜਾਂਚੋ(got_stream, ਲੰਬਾਈ(got_stream) - 7,
+            "\r\n0\r\n\r\n") {
+        ਵਾਪਸ 115;
+    }
+    // Payload bytes: 65 + (index % 26) at 0, 1023, 1024,
+    // 2048 and 2499.
+    ਜੇ ਬਾਈਟ(got_stream, hlen + 5) != 65
+        || ਬਾਈਟ(got_stream, hlen + 5 + 1023)
+        != 65 + 1023 % 26
+        || ਬਾਈਟ(got_stream, hlen + 5 + 1024 + 7)
+        != 65 + 1024 % 26
+        || ਬਾਈਟ(got_stream,
+            hlen + 5 + 1024 + 7 + 1024 + 7)
+        != 65 + 2048 % 26
+        || ਬਾਈਟ(got_stream, ਲੰਬਾਈ(got_stream) - 8)
+        != 65 + 2499 % 26 {
+        ਵਾਪਸ 116;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(cs1);
+    // Exact body boundary: 32768-byte echo in 4 sends.
+    ਰੱਖ cb1 = ਜਾਲ::ਜੁੜੋਜਾਲ(port, 3000);
+    ਜੇ cb1 < 0 { ਵਾਪਸ 117; }
+    ਰੱਖ big_head = "POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 32768\r\n\r\n";
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(cb1, big_head, 3000)
+        != ਲੰਬਾਈ(big_head) { ਵਾਪਸ 118; }
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਬਦਲ bj = 0;
+    ਜਦਤੱਕ bj < 8192 {
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(97) < 0 { ਵਾਪਸ 119; }
+        bj = bj + 1;
+    }
+    ਰੱਖ big_chunk = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+    ਬਦਲ bk = 0;
+    ਜਦਤੱਕ bk < 4 {
+        ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(cb1, big_chunk, 3000) != 8192 {
+            ਵਾਪਸ 120;
+        }
+        bk = bk + 1;
+    }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 5000) != 200 {
+        ਵਾਪਸ 121;
+    }
+    ਰੱਖ echo_head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 32768\r\nConnection: close\r\n\r\n";
+    ਰੱਖ got_big = ਪੜ੍ਹੋਸਾਰਾ(cb1);
+    ਜੇ ਲੰਬਾਈ(got_big) != ਲੰਬਾਈ(echo_head) + 32768
+        || !ਹਿੱਸਾਜਾਂਚੋ(got_big, 0, echo_head)
+        || ਬਾਈਟ(got_big, ਲੰਬਾਈ(echo_head)) != 97
+        || ਬਾਈਟ(got_big, ਲੰਬਾਈ(echo_head) + 16384) != 97
+        || ਬਾਈਟ(got_big, ਲੰਬਾਈ(got_big) - 1) != 97 {
+        ਵਾਪਸ 122;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(cb1);
+    // One byte past the boundary is 413.
+    ਰੱਖ cb2 = ਮੰਗਭੇਜੋ(port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 32769\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 413 {
+        ਵਾਪਸ 123;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(cb2);
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(server) != 0 { ਵਾਪਸ 124; }
+    // ---- Cooperative pool concurrency ----
+    ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਸਾਫ਼();
+    ਰੱਖ pool_srv = ਜਾਲ::ਸੁਣੋਜਾਲ(0);
+    ਜੇ pool_srv < 0 { ਵਾਪਸ 125; }
+    ਰੱਖ pool_port = ਜਾਲ::ਪੋਰਟਜਾਲ(pool_srv);
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(-1, 10, 3) != -1
+        || ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(pool_srv, -1, 3)
+        != -1
+        || ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(pool_srv, 60001, 3)
+        != -1
+        || ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(pool_srv, 10, 0)
+        != -1 {
+        ਵਾਪਸ 126;
+    }
+    // Stalled client first, ready client second: the
+    // ready client completes while the stalled slot is
+    // still active, then the stalled client finishes.
+    ਰੱਖ pstall = ਮੰਗਭੇਜੋ(pool_port,
+        "GET /health HTTP/1.1\r\nHo");
+    ਰੱਖ pgood = ਮੰਗਭੇਜੋ(pool_port,
+        "GET /health HTTP/1.1\r\nHost: a\r\n\r\n");
+    ਜੇ pstall < 0 || pgood < 0 { ਵਾਪਸ 127; }
+    ਬਦਲ done_steps = 0;
+    ਬਦਲ steps = 0;
+    ਜਦਤੱਕ done_steps < 1 && steps < 20 {
+        ਰੱਖ c = ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(
+            pool_srv, 50, 100);
+        ਜੇ c < 0 { ਵਾਪਸ 128; }
+        done_steps = done_steps + c;
+        steps = steps + 1;
+    }
+    ਜੇ done_steps != 1 { ਵਾਪਸ 129; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਸਰਗਰਮ() != 1 {
+        ਵਾਪਸ 130;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(pgood,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}") {
+        ਵਾਪਸ 131;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(pgood);
+    ਰੱਖ prest = "st: a\r\n\r\n";
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(pstall, prest, 3000)
+        != ਲੰਬਾਈ(prest) { ਵਾਪਸ 132; }
+    done_steps = 0;
+    steps = 0;
+    ਜਦਤੱਕ done_steps < 1 && steps < 20 {
+        ਰੱਖ c2 = ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(
+            pool_srv, 50, 100);
+        ਜੇ c2 < 0 { ਵਾਪਸ 133; }
+        done_steps = done_steps + c2;
+        steps = steps + 1;
+    }
+    ਜੇ done_steps != 1
+        || ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਸਰਗਰਮ() != 0 {
+        ਵਾਪਸ 134;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(pstall,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}") {
+        ਵਾਪਸ 135;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(pstall);
+    // Pool echo with split body across steps.
+    ਰੱਖ pecho = ਮੰਗਭੇਜੋ(pool_port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n\r\nhel");
+    ਜੇ pecho < 0 { ਵਾਪਸ 136; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(pool_srv, 50, 100)
+        != 0 { ਵਾਪਸ 137; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਸਰਗਰਮ() != 1 {
+        ਵਾਪਸ 138;
+    }
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(pecho, "lo", 3000) != 2 {
+        ਵਾਪਸ 139;
+    }
+    done_steps = 0;
+    steps = 0;
+    ਜਦਤੱਕ done_steps < 1 && steps < 20 {
+        ਰੱਖ c3 = ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(
+            pool_srv, 50, 100);
+        done_steps = done_steps + c3;
+        steps = steps + 1;
+    }
+    ਜੇ done_steps != 1 { ਵਾਪਸ 140; }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(pecho,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello") {
+        ਵਾਪਸ 141;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(pecho);
+    // Stall reap: silent slot closed after max_stall
+    // empty steps, client sees EOF, no response.
+    ਰੱਖ preap = ਮੰਗਭੇਜੋ(pool_port, "GET /he");
+    ਜੇ preap < 0 { ਵਾਪਸ 142; }
+    steps = 0;
+    ਜਦਤੱਕ steps < 20 {
+        ਰੱਖ c4 = ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(
+            pool_srv, 10, 3);
+        ਜੇ c4 < 0 { ਵਾਪਸ 143; }
+        steps = steps + 1;
+        ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਸਰਗਰਮ() == 0
+            && steps > 1 {
+            steps = 20;
+        }
+    }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਸਰਗਰਮ() != 0 {
+        ਵਾਪਸ 144;
+    }
+    ਜੇ ਜਾਲ::ਲਓਜਾਲ(preap, 64, 2000) != 0 { ਵਾਪਸ 145; }
+    ਜਾਲ::ਬੰਦਜਾਲ(preap);
+    // Pool shutdown closes in-flight slots, no response.
+    ਰੱਖ pshut = ਮੰਗਭੇਜੋ(pool_port,
+        "GET /health HTTP/1.1\r\nHo");
+    ਜੇ pshut < 0 { ਵਾਪਸ 146; }
+    ਰੱਖ c5 = ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(
+        pool_srv, 10, 100);
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਸਰਗਰਮ() != 1 {
+        ਵਾਪਸ 147;
+    }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਬੰਦ() != 1 { ਵਾਪਸ 148; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਸਰਗਰਮ() != 0
+        || ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਬੰਦ() != 0 {
+        ਵਾਪਸ 149;
+    }
+    ਜੇ ਜਾਲ::ਲਓਜਾਲ(pshut, 64, 2000) != 0 { ਵਾਪਸ 150; }
+    ਜਾਲ::ਬੰਦਜਾਲ(pshut);
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(pool_srv) != 0 { ਵਾਪਸ 151; }
+    // ---- Serve loop: bounded, idle stop, stop flag,
+    // restart on a fresh listener. ----
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਚਲਾਓ(-1, 1, 50, 1) != -1 {
+        ਵਾਪਸ 152;
+    }
+    ਰੱਖ srv3 = ਜਾਲ::ਸੁਣੋਜਾਲ(0);
+    ਰੱਖ port3 = ਜਾਲ::ਪੋਰਟਜਾਲ(srv3);
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਚਲਾਓ(srv3, 0, 50, 1)
+        != -1 { ਵਾਪਸ 153; }
+    // Invalid input left the listener open.
+    ਰੱਖ q1 = ਮੰਗਭੇਜੋ(port3,
+        "GET /health HTTP/1.1\r\nHost: a\r\n\r\n");
+    ਰੱਖ q2 = ਮੰਗਭੇਜੋ(port3,
+        "GET /version HTTP/1.1\r\nHost: a\r\n\r\n");
+    ਜੇ q1 < 0 || q2 < 0 { ਵਾਪਸ 154; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਚਲਾਓ(srv3, 2, 3000, 5)
+        != 2 { ਵਾਪਸ 155; }
+    // Serve loop closed the listener.
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(srv3) != -1 { ਵਾਪਸ 156; }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(q1,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}") {
+        ਵਾਪਸ 157;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(q2,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 13\r\nConnection: close\r\n\r\n{\"version\":1}") {
+        ਵਾਪਸ 158;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(q1);
+    ਜਾਲ::ਬੰਦਜਾਲ(q2);
+    // Idle bound: no clients, returns 0, listener closed.
+    ਰੱਖ srv4 = ਜਾਲ::ਸੁਣੋਜਾਲ(0);
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਚਲਾਓ(srv4, 5, 50, 2)
+        != 0 { ਵਾਪਸ 159; }
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(srv4) != -1 { ਵਾਪਸ 160; }
+    // Stop flag: serve returns 0 without serving, then
+    // clear + fresh listener restarts cleanly.
+    ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਬੰਦਮੰਗੋ();
+    ਜੇ !ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਬੰਦਮੰਗੀ() { ਵਾਪਸ 161; }
+    ਰੱਖ srv5 = ਜਾਲ::ਸੁਣੋਜਾਲ(0);
+    ਰੱਖ port5 = ਜਾਲ::ਪੋਰਟਜਾਲ(srv5);
+    ਰੱਖ q3 = ਮੰਗਭੇਜੋ(port5,
+        "GET /health HTTP/1.1\r\nHost: a\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਚਲਾਓ(srv5, 5, 50, 5)
+        != 0 { ਵਾਪਸ 162; }
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(srv5) != -1 { ਵਾਪਸ 163; }
+    ਜਾਲ::ਬੰਦਜਾਲ(q3);
+    ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਬੰਦਸਾਫ਼();
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਬੰਦਮੰਗੀ() { ਵਾਪਸ 164; }
+    ਰੱਖ srv6 = ਜਾਲ::ਸੁਣੋਜਾਲ(0);
+    ਰੱਖ port6 = ਜਾਲ::ਪੋਰਟਜਾਲ(srv6);
+    ਰੱਖ q4 = ਮੰਗਭੇਜੋ(port6,
+        "GET /health HTTP/1.1\r\nHost: a\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਚਲਾਓ(srv6, 1, 3000, 5)
+        != 1 { ਵਾਪਸ 165; }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(q4,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}") {
+        ਵਾਪਸ 166;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(q4);
+    // Final metrics: 11 + 7 + pool 3 + serve 2 + restart
+    // 1 = 24 responses, 16 x 2xx, 8 x 4xx, 0 x 5xx.
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(0) != 24 { ਵਾਪਸ 167; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(1) != 16 { ਵਾਪਸ 168; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(2) != 8 { ਵਾਪਸ 169; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(3) != 0 { ਵਾਪਸ 170; }
+    ਵਾਪਸ 42;
 }
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਸਾਫ਼();
@@ -221,6 +601,8 @@
         ਵਾਪਸ 45;
     }
     ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(9) != -1 { ਵਾਪਸ 46; }
-    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(server) != 0 { ਵਾਪਸ 47; }
+
+    ਰੱਖ deep = ਡੂੰਘੀਪਰਖ(server, port);
+    ਜੇ deep != 42 { ਵਾਪਸ deep; }
     ਵਾਪਸ 42;
 }

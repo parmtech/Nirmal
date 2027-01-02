@@ -2,8 +2,9 @@
 // lib/net acceptance: TCP loopback roundtrip on an
 // ephemeral 127.0.0.1 port (listen/connect/accept,
 // send/recv both ways, EOF, close) plus invalid
-// fd/port/length/timeout negatives. Exit 42 only if
-// exact. No external network is touched.
+// fd/port/length/timeout negatives, IPv4 format/parse
+// round-trip and connect-by-text on loopback. Exit 42
+// only if exact. No external network is touched.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਜਾਲ;
 // TCP is a byte stream: one receive may return fewer
@@ -98,5 +99,83 @@
     ਜੇ ਜਾਲ::ਪਤਾਠੀਕਜਾਲ("a.b.c.d") { ਵਾਪਸ 60; }
     ਜੇ ਜਾਲ::ਪਤਾਅੰਕਜਾਲ("1.2.3.4", 4) != -1
         || ਜਾਲ::ਪਤਾਅੰਕਜਾਲ("1.2.3.4", -1) != -1 { ਵਾਪਸ 61; }
+        // IPv4 format: exact dotted text, invalid octet is
+    // empty text, and parse(format(x)) round-trips.
+    ਰੱਖ fmt = ਜਾਲ::ਪਤਾਲਿਖਤਜਾਲ(127, 0, 0, 1);
+    ਜੇ ਲੰਬਾਈ(fmt) != 9 || ਬਾਈਟ(fmt, 0) != 49
+        || ਬਾਈਟ(fmt, 3) != 46 || ਬਾਈਟ(fmt, 8) != 49 {
+        ਵਾਪਸ 62;
+    }
+    ਰੱਖ fmt2 = ਜਾਲ::ਪਤਾਲਿਖਤਜਾਲ(192, 168, 1, 20);
+    ਜੇ ਜਾਲ::ਪਤਾਅੰਕਜਾਲ(fmt2, 0) != 192
+        || ਜਾਲ::ਪਤਾਅੰਕਜਾਲ(fmt2, 1) != 168
+        || ਜਾਲ::ਪਤਾਅੰਕਜਾਲ(fmt2, 2) != 1
+        || ਜਾਲ::ਪਤਾਅੰਕਜਾਲ(fmt2, 3) != 20 {
+        ਵਾਪਸ 63;
+    }
+    ਜੇ ਲੰਬਾਈ(ਜਾਲ::ਪਤਾਲਿਖਤਜਾਲ(256, 0, 0, 1)) != 0
+        || ਲੰਬਾਈ(ਜਾਲ::ਪਤਾਲਿਖਤਜਾਲ(1, 2, 3, -1)) != 0 {
+        ਵਾਪਸ 64;
+    }
+    ਜੇ ਲੰਬਾਈ(ਜਾਲ::ਪਤਾਲਿਖਤਜਾਲ(0, 0, 0, 0)) != 7
+        || ਲੰਬਾਈ(ਜਾਲ::ਪਤਾਲਿਖਤਜਾਲ(255, 255, 255, 255))
+        != 15 {
+        ਵਾਪਸ 65;
+    }
+    // Connect by dotted text to a loopback listener;
+    // invalid text and hostnames open no socket (-1).
+    ਰੱਖ srv2 = ਜਾਲ::ਸੁਣੋਜਾਲ(0);
+    ਜੇ srv2 < 0 { ਵਾਪਸ 66; }
+    ਰੱਖ port2 = ਜਾਲ::ਪੋਰਟਜਾਲ(srv2);
+    ਜੇ ਜਾਲ::ਜੁੜੋਪਤਾਜਾਲ("127.0.0.999", port2, 500)
+        != -1 { ਵਾਪਸ 67; }
+    ਜੇ ਜਾਲ::ਜੁੜੋਪਤਾਜਾਲ("localhost", port2, 500)
+        != -1 { ਵਾਪਸ 68; }
+    ਜੇ ਜਾਲ::ਜੁੜੋਪਤਾਜਾਲ("127.0.0.1", 0, 500) != -1 {
+        ਵਾਪਸ 69;
+    }
+    // Note: fmt aliases the staging buffer and was
+    // replaced by later format calls, so connect with
+    // a literal (documented staging contract).
+    ਰੱਖ cli2 = ਜਾਲ::ਜੁੜੋਪਤਾਜਾਲ("127.0.0.1", port2,
+        2000);
+    ਜੇ cli2 < 0 { ਵਾਪਸ 70; }
+    ਰੱਖ con2 = ਜਾਲ::ਮੰਨੋਜਾਲ(srv2, 2000);
+    ਜੇ con2 < 0 { ਵਾਪਸ 71; }
+    // Split send, exact reassembly on the peer.
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(cli2, "ab", 2000) != 2 { ਵਾਪਸ 72; }
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(cli2, "cd", 2000) != 2 { ਵਾਪਸ 73; }
+    ਜੇ !ਲਓਸਾਰਾ(con2, "abcd") { ਵਾਪਸ 74; }
+    // Second queued connection is independent: bytes on
+    // one connection never appear on the other.
+    ਰੱਖ cli3 = ਜਾਲ::ਜੁੜੋਜਾਲ(port2, 2000);
+    ਰੱਖ cli4 = ਜਾਲ::ਜੁੜੋਜਾਲ(port2, 2000);
+    ਜੇ cli3 < 0 || cli4 < 0 { ਵਾਪਸ 75; }
+    ਰੱਖ con3 = ਜਾਲ::ਮੰਨੋਜਾਲ(srv2, 2000);
+    ਰੱਖ con4 = ਜਾਲ::ਮੰਨੋਜਾਲ(srv2, 2000);
+    ਜੇ con3 < 0 || con4 < 0 { ਵਾਪਸ 76; }
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(cli4, "second", 2000) != 6 {
+        ਵਾਪਸ 77;
+    }
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(cli3, "first!", 2000) != 6 {
+        ਵਾਪਸ 78;
+    }
+    ਜੇ !ਲਓਸਾਰਾ(con3, "first!") { ਵਾਪਸ 79; }
+    ਜੇ !ਲਓਸਾਰਾ(con4, "second") { ਵਾਪਸ 80; }
+    // Peer closure is EOF on exactly that connection;
+    // the sibling connection still works afterwards.
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(cli3) != 0 { ਵਾਪਸ 81; }
+    ਜੇ ਜਾਲ::ਲਓਜਾਲ(con3, 64, 2000) != 0 { ਵਾਪਸ 82; }
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(cli4, "again", 2000) != 5 {
+        ਵਾਪਸ 83;
+    }
+    ਜੇ !ਲਓਸਾਰਾ(con4, "again") { ਵਾਪਸ 84; }
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(cli2) != 0 || ਜਾਲ::ਬੰਦਜਾਲ(cli4) != 0
+        || ਜਾਲ::ਬੰਦਜਾਲ(con2) != 0
+        || ਜਾਲ::ਬੰਦਜਾਲ(con3) != 0
+        || ਜਾਲ::ਬੰਦਜਾਲ(con4) != 0
+        || ਜਾਲ::ਬੰਦਜਾਲ(srv2) != 0 {
+        ਵਾਪਸ 85;
+    }
     ਵਾਪਸ 42;
 }
