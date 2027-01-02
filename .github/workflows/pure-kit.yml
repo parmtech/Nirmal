@@ -1,8 +1,8 @@
-name: Nirmal pure-kit CI (seed bootstrap, 69/69, differential)
+name: Nirmal pure-kit CI (seed bootstrap, 70/70, differential)
 # Replacement gate for the Rust/C/Python compiler workflows. It has
 # NO fallback: if the pinned seed release is unpublished, a digest
 # mismatches, bootstrap generations differ, library tests are not
-# 69/69, or the seed-vs-rebuilt differential mismatches, this fails.
+# 70/70, or the seed-vs-rebuilt differential mismatches, this fails.
 # That red state is deliberate until the owner publishes the seed
 # (docs/SEED-RELEASE.md) and is what blocks premature deletion of
 # the old compiler system (PR #488 must not merge before this is
@@ -108,7 +108,7 @@ jobs:
           done
           # Exactly the four kit executables; nothing smuggled in.
           test "$(find seed -type f | wc -l)" -eq 4
-      - name: Bootstrap byte-identical + library 69/69 + differential
+      - name: Bootstrap byte-identical + library 70/70 + differential
         run: |
           set -euo pipefail
           # The pinned seed predates the driver ci command, so

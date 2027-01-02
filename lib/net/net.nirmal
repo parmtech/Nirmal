@@ -147,3 +147,46 @@
     }
     ਵਾਪਸ -1;
 }
+
+// ---- Slice N04: IPv4 dotted-text parsing ----
+// Strict: four decimal octets 0..255 separated by '.',
+// no leading zeros unless the octet is exactly "0", no
+// spaces, signs or trailing characters. This is address
+// parsing only; it opens no socket. IPv6 text/socket
+// support is absent: the hosted hooks take no IPv6
+// address, so it stays BLOCKED, not simulated.
+// Octet `which` (0..3) of a valid address, else -1.
+ਜਨਤਕ ਕੰਮ ਪਤਾਅੰਕਜਾਲ(s: ਲਿਖਤ, which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ which < 0 || which > 3 { ਵਾਪਸ -1; }
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n < 7 || n > 15 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਬਦਲ part = 0;
+    ਬਦਲ result = -1;
+    ਜਦਤੱਕ part < 4 {
+        ਬਦਲ digits = 0;
+        ਬਦਲ value = 0;
+        ਬਦਲ first = -1;
+        ਜਦਤੱਕ i < n && ਬਾਈਟ(s, i) >= 48
+            && ਬਾਈਟ(s, i) <= 57 {
+            ਜੇ digits == 0 { first = ਬਾਈਟ(s, i); }
+            value = value * 10 + (ਬਾਈਟ(s, i) - 48);
+            digits = digits + 1;
+            i = i + 1;
+            ਜੇ digits > 3 { ਵਾਪਸ -1; }
+        }
+        ਜੇ digits == 0 || value > 255 { ਵਾਪਸ -1; }
+        ਜੇ digits > 1 && first == 48 { ਵਾਪਸ -1; }
+        ਜੇ part == which { result = value; }
+        ਜੇ part < 3 {
+            ਜੇ i >= n || ਬਾਈਟ(s, i) != 46 { ਵਾਪਸ -1; }
+            i = i + 1;
+        }
+        part = part + 1;
+    }
+    ਜੇ i != n { ਵਾਪਸ -1; }
+    ਵਾਪਸ result;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਠੀਕਜਾਲ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਪਤਾਅੰਕਜਾਲ(s, 0) >= 0;
+}

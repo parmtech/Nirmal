@@ -146,3 +146,20 @@
 ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਮੁਕੰਮਲ() -> ਪੂਰਨ੩੨ {
     ਵਾਪਸ ਅਸਿੰਕਅੰਕ[2];
 }
+// Earliest pending deadline tick, or -1 when nothing is
+// pending. Lets an event loop compute its poll timeout
+// (deadline - now, clamped by the caller) instead of
+// busy-waiting or oversleeping past a timer (N03).
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਅਗਲੀਮਿਆਦ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ best = -1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਜੇ ਅਸਿੰਕਹਾਲਤ[i] == 1 {
+            ਜੇ best < 0 || ਅਸਿੰਕਮਿਆਦ[i] < best {
+                best = ਅਸਿੰਕਮਿਆਦ[i];
+            }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ best;
+}

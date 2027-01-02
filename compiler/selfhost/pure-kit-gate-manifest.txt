@@ -5,7 +5,7 @@
 # update this file, the validator constants and the driver gate
 # together; never silently. Sorted, one entry per line.
 version=1
-library_expected=69
+library_expected=70
 extra_expected=51
 corpus_expected=67
 tool_expected=4
@@ -61,6 +61,7 @@ library_test=lib/net/cert_verify_test.nirmal
 library_test=lib/net/dns_parse_test.nirmal
 library_test=lib/net/ethernet_arp_test.nirmal
 library_test=lib/net/http_parse_test.nirmal
+library_test=lib/net/http_server_test.nirmal
 library_test=lib/net/net_test.nirmal
 library_test=lib/net/tls13_test.nirmal
 library_test=lib/net/tls_handshake_test.nirmal

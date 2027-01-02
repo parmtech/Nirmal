@@ -2,7 +2,7 @@
 // Pure-kit gate definition, validated in Nirmal (NIR-TOOL-03).
 //
 // Gate definition for the driver ci command:
-// the gate *definition* (exact 69 library tests, 51 extra
+// the gate *definition* (exact 70 library tests, 51 extra
 // sample/mobile/kernel tests, 67 differential corpus files,
 // 4 kit tools, forbidden toolchain words, rebuild scripts and
 // the pinned seed manifest shape) lives in
@@ -11,7 +11,7 @@
 // against the tree (directory listing), owns process
 // orchestration (captured exec, controlled environment,
 // timeouts) and audits compiler/ for foreign code. No count
-// may drift silently: changing 69/51/67/4 requires changing
+// may drift silently: changing 70/51/67/4 requires changing
 // this file, the manifest and the driver gate together.
 //
 // Exit codes: 0 ok, 2 usage, 3 unreadable/empty input,
@@ -199,7 +199,7 @@
             headers = headers + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "library_expected=") {
             ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "library_expected="));
-            ਜੇ stage != 0 || headers != 1 || v != 69 { ਵਾਪਸ 4; }
+            ਜੇ stage != 0 || headers != 1 || v != 70 { ਵਾਪਸ 4; }
             headers = headers + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "extra_expected=") {
             ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "extra_expected="));
@@ -308,7 +308,7 @@
         }
     }
     ਜੇ headers != 5 { ਵਾਪਸ 4; }
-    ਜੇ library != 69 { ਵਾਪਸ 5; }
+    ਜੇ library != 70 { ਵਾਪਸ 5; }
     ਜੇ extra != 51 || corpus != 67 { ਵਾਪਸ 6; }
     ਜੇ tools != 4 || forbidden != 8 { ਵਾਪਸ 6; }
     ਜੇ commands != 4 || seedpath != 1 { ਵਾਪਸ 6; }
@@ -328,6 +328,6 @@
         ਲਿਖੋ("FAIL pure-kit gate manifest (see pure_kit_gate.nirmal codes)\n");
         ਵਾਪਸ result;
     }
-    ਲਿਖੋ("PASS pure-kit gate manifest: library 69/69, extra 51, corpus 67, tools 4, seed pinned, driver commands exact\n");
+    ਲਿਖੋ("PASS pure-kit gate manifest: library 70/70, extra 51, corpus 67, tools 4, seed pinned, driver commands exact\n");
     ਵਾਪਸ 0;
 }
