@@ -206,3 +206,48 @@
     ਜੇ max_w * h <= max_h * w { ਵਾਪਸ h * max_w / w; }
     ਵਾਪਸ max_h;
 }
+
+// Frame-difference (N16 continuation): snapshot the frame
+// into the rotation buffer (documented reuse: a later
+// ਘੁਮਾਓ overwrites the snapshot), then count pixels whose
+// summed per-channel difference exceeds threshold. Zero
+// means a frozen frame, reported as counted.
+ਜਨਤਕ ਕੰਮ ਸਨੈਪਸ਼ਾਟ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 768 {
+        ਘੁਮਿਆ[i] = ਫਰੇਮ[i];
+        i = i + 1;
+    }
+    ਵਾਪਸ 768;
+}
+ਜਨਤਕ ਕੰਮ ਰੰਗਅੰਤਰ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕਰੰਗ(a) || !ਠੀਕਰੰਗ(b) { ਵਾਪਸ -1; }
+    ਬਦਲ d = a / 65536 - b / 65536;
+    ਜੇ d < 0 { d = 0 - d; }
+    ਬਦਲ e = (a / 256) % 256 - (b / 256) % 256;
+    ਜੇ e < 0 { e = 0 - e; }
+    ਬਦਲ f = a % 256 - b % 256;
+    ਜੇ f < 0 { f = 0 - f; }
+    ਵਾਪਸ d + e + f;
+}
+ਜਨਤਕ ਕੰਮ ਬਦਲੇਪਿਕਸਲ(threshold: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ threshold < 0 || threshold > 765 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 768 {
+        ਜੇ ਰੰਗਅੰਤਰ(ਫਰੇਮ[i], ਘੁਮਿਆ[i]) > threshold { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Mean luminance 0..255, truncating (changing-light input
+// for adaptive exposure decisions by the caller).
+ਜਨਤਕ ਕੰਮ ਚਮਕਔਸਤ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ total = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 768 {
+        total = total + ਸਲੇਟੀ(ਫਰੇਮ[i]);
+        i = i + 1;
+    }
+    ਵਾਪਸ total / 768;
+}

@@ -31,6 +31,8 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੱਦਾਕੋਡ: [ਪੂਰਨ੩੨; 8];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੱਦਾਮਿਆਦ: [ਪੂਰਨ੩੨; 8];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੋਸ਼ਿਸ਼ਾਂ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਚੱਲਰਸਤਾ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਵਾਲੇ: [ਪੂਰਨ੩੨; 8];
 
 ਕੰਮ ਲੱਭੋ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ i = 0;
@@ -61,6 +63,8 @@
     ਸੱਦਾਕੋਡ[i] = 0;
     ਸੱਦਾਮਿਆਦ[i] = 0;
     ਕੋਸ਼ਿਸ਼ਾਂ[i] = 0;
+    ਚੱਲਰਸਤਾ[i] = 0;
+    ਹਵਾਲੇ[i] = 0;
 }
 
 ਜਨਤਕ ਕੰਮ ਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8; }
@@ -145,6 +149,7 @@
     ਰੱਖ i = ਲੱਭੋ(id);
     ਜੇ i < 0 || ਹਾਲਤਾਂ[i] == 4 { ਵਾਪਸ ਝੂਠ; }
     ਹਾਲਤਾਂ[i] = 4;
+    ਚੱਲਰਸਤਾ[i] = 0;
     ਸਹਿਮਤੀ[i] = 0;
     ਸੱਦਾਕੋਡ[i] = 0;
     ਵਾਪਸ ਸੱਚ;
@@ -181,4 +186,43 @@
         i = i + 1;
     }
     ਵਾਪਸ n;
+}
+
+// Route handover (N13 continuation): apply ਰਸਤਾਚੁਣੋ to the
+// live route. A change between two live routes (direct <->
+// authorized relay) counts as one handover; losing all
+// routes is an outage, not a handover, and regaining a route
+// after an outage is not counted either. An unauthorized
+// relay is still never selected, so handover to it cannot
+// happen. Returns the new live route (0 = no route).
+ਜਨਤਕ ਕੰਮ ਰਸਤਾਹਵਾਲਾ(id: ਪੂਰਨ੩੨, direct_ok: ਪੂਰਨ੩੨, relay_ok: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ 0; }
+    ਰੱਖ ਨਵਾਂ = ਰਸਤਾਚੁਣੋ(id, direct_ok, relay_ok);
+    ਜੇ ਚੱਲਰਸਤਾ[i] != 0 && ਨਵਾਂ != 0 && ਨਵਾਂ != ਚੱਲਰਸਤਾ[i] {
+        ਹਵਾਲੇ[i] = ਹਵਾਲੇ[i] + 1;
+    }
+    ਚੱਲਰਸਤਾ[i] = ਨਵਾਂ;
+    ਵਾਪਸ ਨਵਾਂ;
+}
+ਜਨਤਕ ਕੰਮ ਮੌਜੂਦਾਰਸਤਾ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਚੱਲਰਸਤਾ[i];
+}
+ਜਨਤਕ ਕੰਮ ਹਵਾਲੇਗਿਣਤੀ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਹਵਾਲੇ[i];
+}
+// Network metadata visible on each path, as a level the UI
+// must disclose before consent: 0 no route, 1 direct (the
+// other peer sees this device address), 3 authorized relay
+// (relay operator sees both addresses, timing and sizes;
+// content protection is N07, not claimed here). -1 invalid.
+ਜਨਤਕ ਕੰਮ ਮੈਟਾਡਾਟਾਪੱਧਰ(route: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ route == 0 { ਵਾਪਸ 0; }
+    ਜੇ route == 1 { ਵਾਪਸ 1; }
+    ਜੇ route == 2 { ਵਾਪਸ 3; }
+    ਵਾਪਸ -1;
 }

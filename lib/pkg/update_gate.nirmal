@@ -32,3 +32,28 @@
     ਜੇ current_code < 1 || new_code < 1 { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ new_code > current_code;
 }
+
+// Release-manifest shape (N21 continuation): monotonic
+// version code, 64-hex artifact hash length (digest itself
+// verified by the caller), channel 0 stable / 1 beta, and a
+// positive minimum OS level. A malformed manifest is
+// rejected before any signer question is asked.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਮੈਨੀਫੈਸਟਵੈਧ(version_code: ਪੂਰਨ੩੨, hash_len: ਪੂਰਨ੩੨, channel: ਪੂਰਨ੩੨, min_os: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ version_code < 1 || min_os < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ channel < 0 || channel > 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ hash_len == 64;
+}
+// Rollback decision: 0 = rollback may proceed, 1 = BLOCKED
+// no signer evidence, 2 = wrong signer, 3 = target below
+// the minimum safe code (unsafe rollback refused even with
+// a matching signer), 4 = migration is not data-preserving,
+// -1 = invalid codes (target must be below current).
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਵਾਪਸੀਫੈਸਲਾ(current_code: ਪੂਰਨ੩੨, target_code: ਪੂਰਨ੩੨, min_safe_code: ਪੂਰਨ੩੨, signer_evidence: ਤਰਕ, signer_match: ਤਰਕ, data_preserving: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ current_code < 1 || target_code < 1 || min_safe_code < 1 { ਵਾਪਸ -1; }
+    ਜੇ target_code >= current_code { ਵਾਪਸ -1; }
+    ਜੇ !signer_evidence { ਵਾਪਸ 1; }
+    ਜੇ !signer_match { ਵਾਪਸ 2; }
+    ਜੇ target_code < min_safe_code { ਵਾਪਸ 3; }
+    ਜੇ !data_preserving { ਵਾਪਸ 4; }
+    ਵਾਪਸ 0;
+}

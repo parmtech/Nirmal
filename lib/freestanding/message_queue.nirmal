@@ -34,6 +34,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਜੋੜ: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਸਮ: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੱਲਟੁਕੜੇ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਧਿਕਾਰਪ੍ਰਾਪਤਕਰਤਾ: [ਪੂਰਨ੩੨; 8];
 
 ਕੰਮ ਲੱਭੋ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ i = 0;
@@ -60,6 +61,11 @@
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 16 {
         ਸਲਾਟਸਾਫ਼(i);
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਅਧਿਕਾਰਪ੍ਰਾਪਤਕਰਤਾ[i] = 0;
         i = i + 1;
     }
 }
@@ -222,4 +228,98 @@
         ਚਾਹੀਦਾ = ਚਾਹੀਦਾ + 1;
     }
     ਵਾਪਸ ਸੱਚ;
+}
+
+// Per-recipient permission (N14 continuation): an envelope
+// may be queued for a recipient only after explicit grant.
+// Granting twice is idempotent; removing permission also
+// cancels everything still pending for that recipient and
+// returns how many were cancelled (-1 unknown recipient).
+ਜਨਤਕ ਕੰਮ ਅਧਿਕਾਰਹੈ(recipient: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ recipient > 0 && ਅਧਿਕਾਰਪ੍ਰਾਪਤਕਰਤਾ[i] == recipient { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਜਨਤਕ ਕੰਮ ਅਧਿਕਾਰਦਿਓ(recipient: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ recipient <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਅਧਿਕਾਰਹੈ(recipient) { ਵਾਪਸ ਸੱਚ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ ਅਧਿਕਾਰਪ੍ਰਾਪਤਕਰਤਾ[i] == 0 {
+            ਅਧਿਕਾਰਪ੍ਰਾਪਤਕਰਤਾ[i] = recipient;
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਜਨਤਕ ਕੰਮ ਅਧਿਕਾਰਹਟਾਓ(recipient: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਬਦਲ ਮਿਲਿਆ = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ recipient > 0 && ਅਧਿਕਾਰਪ੍ਰਾਪਤਕਰਤਾ[i] == recipient {
+            ਅਧਿਕਾਰਪ੍ਰਾਪਤਕਰਤਾ[i] = 0;
+            ਮਿਲਿਆ = 1;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਮਿਲਿਆ == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਪ੍ਰਾਪਤਕਰਤਾਹਟਾਓ(recipient);
+}
+// Permission-gated enqueue: -3 when the recipient has no
+// grant (unauthorized delivery is never queued), otherwise
+// exactly ਪਾਓ semantics.
+ਜਨਤਕ ਕੰਮ ਪਾਓਅਧਿਕਾਰਤ(id: ਪੂਰਨ੩੨, recipient: ਪੂਰਨ੩੨, seq: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨, ttl: ਪੂਰਨ੩੨, checksum: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਅਧਿਕਾਰਹੈ(recipient) { ਵਾਪਸ -3; }
+    ਵਾਪਸ ਪਾਓ(id, recipient, seq, now, ttl, checksum, kind, total);
+}
+// Versioned envelope shape: only version 1 is understood;
+// an unknown version is rejected, never guessed at.
+ਜਨਤਕ ਕੰਮ ਸੰਸਕਰਣਠੀਕ(version: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨, seq: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ version != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ kind == 0 { ਵਾਪਸ total == 0 && seq >= 0; }
+    ਜੇ kind == 1 { ਵਾਪਸ total > 0 && seq >= 0 && seq < total; }
+    ਵਾਪਸ ਝੂਠ;
+}
+// Resumable file progress: distinct acked chunk indexes for
+// this recipient/total, and the lowest missing index (total
+// when complete, -1 invalid). Resume sends from the missing
+// index; acked chunks are never resent.
+ਜਨਤਕ ਕੰਮ ਫਾਈਲਤਰੱਕੀ(recipient: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ recipient <= 0 || total <= 0 || total > 16 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ ਚਾਹੀਦਾ = 0;
+    ਜਦਤੱਕ ਚਾਹੀਦਾ < total {
+        ਬਦਲ i = 0;
+        ਬਦਲ ਮਿਲਿਆ = 0;
+        ਜਦਤੱਕ i < 16 {
+            ਜੇ ਪ੍ਰਾਪਤਕਰਤਾ[i] == recipient && ਕਿਸਮ[i] == 1 && ਕੁੱਲਟੁਕੜੇ[i] == total && ਕ੍ਰਮ[i] == ਚਾਹੀਦਾ && ਹਾਲਤਾਂ[i] == 3 {
+                ਮਿਲਿਆ = 1;
+            }
+            i = i + 1;
+        }
+        ਜੇ ਮਿਲਿਆ == 1 { n = n + 1; }
+        ਚਾਹੀਦਾ = ਚਾਹੀਦਾ + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ ਅਗਲਾਟੁਕੜਾ(recipient: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ recipient <= 0 || total <= 0 || total > 16 { ਵਾਪਸ -1; }
+    ਬਦਲ ਚਾਹੀਦਾ = 0;
+    ਜਦਤੱਕ ਚਾਹੀਦਾ < total {
+        ਬਦਲ i = 0;
+        ਬਦਲ ਮਿਲਿਆ = 0;
+        ਜਦਤੱਕ i < 16 {
+            ਜੇ ਪ੍ਰਾਪਤਕਰਤਾ[i] == recipient && ਕਿਸਮ[i] == 1 && ਕੁੱਲਟੁਕੜੇ[i] == total && ਕ੍ਰਮ[i] == ਚਾਹੀਦਾ && ਹਾਲਤਾਂ[i] == 3 {
+                ਮਿਲਿਆ = 1;
+            }
+            i = i + 1;
+        }
+        ਜੇ ਮਿਲਿਆ == 0 { ਵਾਪਸ ਚਾਹੀਦਾ; }
+        ਚਾਹੀਦਾ = ਚਾਹੀਦਾ + 1;
+    }
+    ਵਾਪਸ total;
 }

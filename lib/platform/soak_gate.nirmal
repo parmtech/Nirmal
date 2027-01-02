@@ -11,6 +11,9 @@
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਸੋਕਦਰਵਾਜ਼ਾ;
 
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਮੂਨੇ: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਮੂਨਾਗਿਣਤੀਸੈੱਲ: [ਪੂਰਨ੩੨; 1];
+
 // Required elapsed minutes per kind: 1 media soak 600,
 // 2 impairment 60, 3 relay lab 1440, else -1.
 ਜਨਤਕ ਕੰਮ ਸੋਕਲੋੜਮਿੰਟ(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
@@ -39,4 +42,63 @@
 ਜਨਤਕ ਕੰਮ ਸੋਕਅੰਤਰਠੀਕ(max_gap_seconds: ਪੂਰਨ੩੨, deadline_seconds: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ max_gap_seconds < 0 || deadline_seconds < 1 { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ max_gap_seconds <= deadline_seconds;
+}
+
+// Latency samples (N22 continuation): caller records real
+// measured milliseconds (at most 128 kept; further samples
+// are refused explicitly, never silently dropped into a
+// percentile). Percentile is nearest-rank over a sorted
+// copy, so recorded order is preserved.
+ਜਨਤਕ ਕੰਮ ਨਮੂਨਾਸਾਫ਼() {
+    ਨਮੂਨਾਗਿਣਤੀਸੈੱਲ[0] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਨਮੂਨਾਪਾਓ(ms: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ms < 0 || ms > 3600000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਨਮੂਨਾਗਿਣਤੀਸੈੱਲ[0] >= 128 { ਵਾਪਸ ਝੂਠ; }
+    ਨਮੂਨੇ[ਨਮੂਨਾਗਿਣਤੀਸੈੱਲ[0]] = ms;
+    ਨਮੂਨਾਗਿਣਤੀਸੈੱਲ[0] = ਨਮੂਨਾਗਿਣਤੀਸੈੱਲ[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਨਮੂਨਾਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਨਮੂਨਾਗਿਣਤੀਸੈੱਲ[0]; }
+ਜਨਤਕ ਕੰਮ ਵੱਧਨਮੂਨਾ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਨਮੂਨਾਗਿਣਤੀਸੈੱਲ[0] == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ best = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਨਮੂਨਾਗਿਣਤੀਸੈੱਲ[0] {
+        ਜੇ ਨਮੂਨੇ[i] > best { best = ਨਮੂਨੇ[i]; }
+        i = i + 1;
+    }
+    ਵਾਪਸ best;
+}
+// Nearest-rank percentile p in 1..100; -1 invalid or no
+// samples. Rank = ceil(p * n / 100), at least 1.
+ਜਨਤਕ ਕੰਮ ਪ੍ਰਤੀਸ਼ਤ(p: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਨਮੂਨਾਗਿਣਤੀਸੈੱਲ[0];
+    ਜੇ p < 1 || p > 100 || n == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ rank = (p * n + 99) / 100;
+    ਜੇ rank < 1 { rank = 1; }
+    // Count samples below each candidate: the rank-th
+    // smallest is the smallest value with at least rank
+    // samples <= it. O(n^2) on at most 128 samples.
+    ਬਦਲ best = -1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ le = 0;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < n {
+            ਜੇ ਨਮੂਨੇ[j] <= ਨਮੂਨੇ[i] { le = le + 1; }
+            j = j + 1;
+        }
+        ਜੇ le >= rank && (best < 0 || ਨਮੂਨੇ[i] < best) { best = ਨਮੂਨੇ[i]; }
+        i = i + 1;
+    }
+    ਵਾਪਸ best;
+}
+// Impairment schedule: controlled disruptions every ten
+// minutes of the 1-hour impairment run. Returns how many
+// disruptions a real elapsed run of this length must have
+// included; -1 invalid.
+ਜਨਤਕ ਕੰਮ ਵਿਘਨਯੋਜਨਾ(elapsed_minutes: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ elapsed_minutes < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ elapsed_minutes / 10;
 }
