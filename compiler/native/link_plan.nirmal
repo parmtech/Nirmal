@@ -13,6 +13,12 @@
 // (shared needs exports, executable needs an entry).
 // Callback count is recorded with its trampoline/shadow
 // requirement instead of being silently dropped.
+// Section layout: insertion-order placement honouring
+// each section alignment, W^X rejection (no section
+// both writable and executable), entry-section must
+// exist and be executable, total-size ceiling, and
+// checked relocation value computation (absolute,
+// PC-relative, base-relative) with field-width fit.
 // Structural validation only: this is not a link, not
 // emulator execution and not physical native execution;
 // unsupported/signing-gated targets fail explicitly via
@@ -27,16 +33,19 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ lp_sym: [ਪੂਰਨ੩੨; 64];
 // relocs: 0 arch 1 kind
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ lp_reloc: [ਪੂਰਨ੩੨; 64];
+// sections: 0 id 1 size 2 align 3 flags (1 R 2 W 4 X)
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lp_sec: [ਪੂਰਨ੩੨; 64];
 // state: 0 objects 1 symbols 2 relocs 3 shape
 // (0 executable 1 shared) 4 entry_symbol (0 none)
 // 5 fp_mode (0 soft 1 hard 2 x87) 6 debug
-// (0 none 1 DWARF 2 PDB) 7 callbacks
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ lp_state: [ਪੂਰਨ੩੨; 8];
+// (0 none 1 DWARF 2 PDB) 7 callbacks 8 sections
+// 9 entry_section (0 none)
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lp_state: [ਪੂਰਨ੩੨; 10];
 
 ਜਨਤਕ ਕੰਮ link_reset(shape: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ shape < 0 || shape > 1 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 8 { lp_state[i] = 0; i = i + 1; }
+    ਜਦਤੱਕ i < 10 { lp_state[i] = 0; i = i + 1; }
     lp_state[3] = shape;
     lp_state[5] = 1;
     ਵਾਪਸ ਸੱਚ;
@@ -155,6 +164,129 @@
     ਜੇ abi == 1 || abi == 3 { ਵਾਪਸ 1; }
     ਵਾਪਸ 3;
 }
+// Add one output section. Size 1..16 MiB, alignment a
+// power of two up to 4096, flags a non-empty subset of
+// R=1 W=2 X=4. Duplicate ids refused. W+X is accepted
+// here and rejected by layout validation, so the plan
+// can be inspected before it is judged.
+ਜਨਤਕ ਕੰਮ link_add_section(id: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨,
+        align: ਪੂਰਨ੩੨, flags: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id < 1 || size < 1 || size > 16777216
+        || align < 1 || align > 4096
+        || (align & (align - 1)) != 0
+        || flags < 1 || flags > 7
+        || lp_state[8] >= 16 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lp_state[8] {
+        ਜੇ lp_sec[i * 4] == id { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਰੱਖ at = lp_state[8];
+    lp_sec[at * 4] = id;
+    lp_sec[at * 4 + 1] = size;
+    lp_sec[at * 4 + 2] = align;
+    lp_sec[at * 4 + 3] = flags;
+    lp_state[8] = at + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ link_set_entry_section(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id < 1 { ਵਾਪਸ ਝੂਠ; }
+    lp_state[9] = id;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ lp_align_up(v: ਪੂਰਨ੩੨, align: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ((v + align - 1) / align) * align;
+}
+// Offset of a section in insertion-order layout, or -1
+// when the id is unknown. Padding before a section is
+// charged to the layout, never hidden.
+ਜਨਤਕ ਕੰਮ link_section_offset(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lp_state[8] {
+        at = lp_align_up(at, lp_sec[i * 4 + 2]);
+        ਜੇ lp_sec[i * 4] == id { ਵਾਪਸ at; }
+        at = at + lp_sec[i * 4 + 1];
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ link_layout_total() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lp_state[8] {
+        at = lp_align_up(at, lp_sec[i * 4 + 2]);
+        at = at + lp_sec[i * 4 + 1];
+        i = i + 1;
+    }
+    ਵਾਪਸ at;
+}
+// Validate the section layout. Codes: 0 ok, 1 a section
+// is both writable and executable (W^X), 2 total size
+// exceeds max_size, 3 entry section missing or not
+// executable, 4 no sections.
+ਜਨਤਕ ਕੰਮ link_validate_layout(max_size: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ lp_state[8] < 1 { ਵਾਪਸ 4; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lp_state[8] {
+        ਰੱਖ flags = lp_sec[i * 4 + 3];
+        ਜੇ (flags & 2) != 0 && (flags & 4) != 0 {
+            ਵਾਪਸ 1;
+        }
+        i = i + 1;
+    }
+    ਜੇ max_size < 1 || link_layout_total() > max_size {
+        ਵਾਪਸ 2;
+    }
+    ਜੇ lp_state[9] >= 1 {
+        ਬਦਲ found = ਝੂਠ;
+        i = 0;
+        ਜਦਤੱਕ i < lp_state[8] {
+            ਜੇ lp_sec[i * 4] == lp_state[9]
+                && (lp_sec[i * 4 + 3] & 4) != 0 {
+                found = ਸੱਚ;
+            }
+            i = i + 1;
+        }
+        ਜੇ !found { ਵਾਪਸ 3; }
+    }
+    ਵਾਪਸ 0;
+}
+// Relocation value, computed in 64-bit so 32-bit fields
+// cannot wrap silently. Class 0 absolute S+A, class 1
+// PC-relative S+A-P, class 2 base-relative S+A-P with
+// P the image base. Unknown class returns 0 and never
+// fits (see link_reloc_fits).
+ਜਨਤਕ ਕੰਮ link_reloc_value(class: ਪੂਰਨ੩੨,
+        sym: ਪੂਰਨ੬੪, addend: ਪੂਰਨ੬੪,
+        place: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ class == 0 { ਵਾਪਸ sym + addend; }
+    ਜੇ class == 1 || class == 2 {
+        ਵਾਪਸ sym + addend - place;
+    }
+    ਵਾਪਸ 0;
+}
+// Does the relocation value fit the field? Absolute and
+// base-relative are unsigned fields, PC-relative is
+// signed. Widths 8/16/32 always checked; 64 fits any
+// computed value. Unknown class/width never fits.
+ਜਨਤਕ ਕੰਮ link_reloc_fits(class: ਪੂਰਨ੩੨,
+        sym: ਪੂਰਨ੬੪, addend: ਪੂਰਨ੬੪, place: ਪੂਰਨ੬੪,
+        width: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ class < 0 || class > 2 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ v = link_reloc_value(class, sym, addend, place);
+    ਜੇ width == 64 { ਵਾਪਸ ਸੱਚ; }
+    ਬਦਲ limit: ਪੂਰਨ੬੪ = 0;
+    ਜੇ width == 8 { limit = 256; }
+    ਜੇ width == 16 { limit = 65536; }
+    ਜੇ width == 32 { limit = 4294967296; }
+    ਜੇ limit == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ class == 1 {
+        ਵਾਪਸ v >= 0 - limit / 2 && v < limit / 2;
+    }
+    ਵਾਪਸ v >= 0 && v < limit;
+}
 // Validate the whole plan for one target id. Codes:
 // 0 ok, 1 target rejected (unknown/not implemented/
 // signing gate, see target_validate), 2 no objects,
@@ -162,7 +294,8 @@
 // import, 5 shape rule (shared without exports or
 // executable without defined entry), 6 reloc arch/kind
 // invalid for target, 7 FP mode invalid for ABI,
-// 8 debug format invalid for container.
+// 8 debug format invalid for container, 9 section
+// layout invalid (see link_validate_layout).
 ਜਨਤਕ ਕੰਮ link_validate(target: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(target, -1, -1) != 0 {
         ਵਾਪਸ 1;
@@ -222,5 +355,9 @@
     // DWARF for ELF/Mach-O, PDB for PE; none always ok.
     ਜੇ lp_state[6] == 1 && container == 1 { ਵਾਪਸ 8; }
     ਜੇ lp_state[6] == 2 && container != 1 { ਵਾਪਸ 8; }
+    ਜੇ lp_state[8] >= 1
+        && link_validate_layout(268435456) != 0 {
+        ਵਾਪਸ 9;
+    }
     ਵਾਪਸ 0;
 }

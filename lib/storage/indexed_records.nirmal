@@ -17,6 +17,13 @@
 // CRC32 (IEEE 802.3) is corruption detection only, not
 // a MAC and not encryption. Bounds: 24 records, key
 // 1..16 B, tag 1..8 B, i32 value, snapshot 1024 B.
+// Quotas: caller-set record/byte ceilings enforced on
+// put and on snapshot import (a quota refusal changes
+// nothing, like a disk-full refusal). Schema migration:
+// a version-0 snapshot (no tag field) is verified whole
+// and migrated on import to schema 1 with tag "legacy";
+// an interrupted or damaged migration leaves the prior
+// set intact, never a half-migrated one.
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਸੂਚਕਰਿਕਾਰਡ;
 
@@ -36,7 +43,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_stage: [ਪੂਰਨ੩੨; 64];
 // state: 0 count 1 generation 2 reader_count
 // 3 reader_generation 4 snap_len 5 import_len
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_state: [ਪੂਰਨ੩੨; 6];
+// 6 quota_records 7 quota_bytes 8 schema_version
+// 9 last_migration_from (-1 none yet)
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ix_state: [ਪੂਰਨ੩੨; 10];
 
 ਕੰਮ ix_crc32(at: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
     ਬਦਲ crc: ਕੁਦਰਤੀ੬੪ = 4294967295;
@@ -141,6 +150,52 @@
     ix_state[3] = 0;
     ix_state[4] = 0;
     ix_state[5] = 0;
+    ix_state[6] = 24;
+    ix_state[7] = 1024;
+    ix_state[8] = 1;
+    ix_state[9] = -1;
+}
+// Record byte cost mirrors the snapshot record size:
+// 6 header bytes + key + tag.
+ਕੰਮ ix_used_bytes() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ total = 0;
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 24 {
+        ਜੇ ix_used[slot] == 1 {
+            total = total + 6 + ix_klen[slot]
+                + ix_tlen[slot];
+        }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ total;
+}
+ਜਨਤਕ ਕੰਮ idx_used_bytes() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ix_used_bytes();
+}
+ਜਨਤਕ ਕੰਮ idx_quota_records() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ix_state[6];
+}
+ਜਨਤਕ ਕੰਮ idx_quota_bytes() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ix_state[7];
+}
+ਜਨਤਕ ਕੰਮ idx_schema_version() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ix_state[8];
+}
+ਜਨਤਕ ਕੰਮ idx_last_migration_from() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ix_state[9];
+}
+// Set quotas. Refused whole when out of bounds or below
+// current usage, so live records are never stranded
+// over quota by a settings change.
+ਜਨਤਕ ਕੰਮ idx_set_quota(records: ਪੂਰਨ੩੨,
+        bytes: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ records < 1 || records > 24 || bytes < 8
+        || bytes > 1024 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ records < ix_state[0]
+        || bytes < ix_used_bytes() { ਵਾਪਸ ਝੂਠ; }
+    ix_state[6] = records;
+    ix_state[7] = bytes;
+    ਵਾਪਸ ਸੱਚ;
 }
 // Insert or update one record. A new key at capacity
 // fails whole; updating an existing key always fits.
@@ -152,12 +207,25 @@
     ਜੇ tn < 1 || tn > 8 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ slot = ix_find(n);
     ਜੇ slot < 0 {
+        // Quota (disk-full class): a new key that would
+        // exceed either ceiling fails whole, prior set
+        // intact; updating an existing key is charged
+        // only its byte delta.
+        ਜੇ ix_state[0] >= ix_state[6]
+            || ix_used_bytes() + 6 + n + tn
+                > ix_state[7] { ਵਾਪਸ ਝੂਠ; }
         ਜੇ ix_state[0] >= 24 { ਵਾਪਸ ਝੂਠ; }
         slot = 0;
         ਜਦਤੱਕ slot < 24 && ix_used[slot] == 1 {
             slot = slot + 1;
         }
         ix_state[0] = ix_state[0] + 1;
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ delta = (n + tn)
+            - (ix_klen[slot] + ix_tlen[slot]);
+        ਜੇ ix_used_bytes() + delta > ix_state[7] {
+            ਵਾਪਸ ਝੂਠ;
+        }
     }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < n {
@@ -366,16 +434,11 @@
     ix_state[5] = ix_state[5] + 1;
     ਵਾਪਸ ਸੱਚ;
 }
-// Verify the whole staged snapshot, then replace the
-// live set in one step. Any defect: return ਝੂਠ with the
-// prior set untouched. Codes via idx_import_verify:
-// 0 ok, 1 magic/version, 2 bounds/count, 3 CRC,
-// 4 keys not strictly sorted/unique.
-ਜਨਤਕ ਕੰਮ idx_import_verify() -> ਪੂਰਨ੩੨ {
-    ਰੱਖ n = ix_state[5];
-    ਜੇ n < 8 { ਵਾਪਸ 2; }
-    ਜੇ ix_snap[0] != 73 || ix_snap[1] != 88
-        || ix_snap[2] != 1 { ਵਾਪਸ 1; }
+// Version-0 snapshot (pre-tag schema): "IX" 0 count,
+// per record klen value(i32 LE) key, CRC32 trailer.
+// Verified whole exactly like v1; commit migrates each
+// record to schema 1 with the tag "legacy".
+ਕੰਮ ix_verify_v0(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ count = ix_snap[3];
     ਜੇ count > 24 { ਵਾਪਸ 2; }
     ਬਦਲ crc: ਕੁਦਰਤੀ੬੪ = 0;
@@ -389,6 +452,112 @@
     ਬਦਲ at = 4;
     ਬਦਲ r = 0;
     ਬਦਲ prev_len = 0;
+    ਬਦਲ bytes = 0;
+    ਜਦਤੱਕ r < count {
+        ਜੇ at + 5 > n - 4 { ਵਾਪਸ 2; }
+        ਰੱਖ klen = ix_snap[at];
+        ਜੇ klen < 1 || klen > 16 { ਵਾਪਸ 2; }
+        ਜੇ at + 5 + klen > n - 4 { ਵਾਪਸ 2; }
+        ਜੇ r > 0 {
+            ਬਦਲ i = 0;
+            ਬਦਲ cmp = 0;
+            ਜਦਤੱਕ i < klen && i < prev_len && cmp == 0 {
+                ਰੱਖ cur = ix_snap[at + 5 + i];
+                ਰੱਖ prev = ix_stage[i];
+                ਜੇ prev < cur { cmp = -1; }
+                ਜੇ prev > cur { cmp = 1; }
+                i = i + 1;
+            }
+            ਜੇ cmp == 0 {
+                ਜੇ prev_len < klen { cmp = -1; }
+                ਜੇ prev_len > klen { cmp = 1; }
+            }
+            ਜੇ cmp >= 0 { ਵਾਪਸ 4; }
+        }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < klen {
+            ix_stage[i] = ix_snap[at + 5 + i];
+            i = i + 1;
+        }
+        prev_len = klen;
+        bytes = bytes + 6 + klen + 6;
+        at = at + 5 + klen;
+        r = r + 1;
+    }
+    ਜੇ at != n - 4 { ਵਾਪਸ 2; }
+    ਜੇ count > ix_state[6] || bytes > ix_state[7] {
+        ਵਾਪਸ 5;
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ ix_commit_v0() {
+    ਰੱਖ count = ix_snap[3];
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 24 {
+        ix_used[slot] = 0;
+        slot = slot + 1;
+    }
+    // "legacy" tag bytes
+    ਰੱਖ tag0 = 108; ਰੱਖ tag1 = 101; ਰੱਖ tag2 = 103;
+    ਰੱਖ tag3 = 97; ਰੱਖ tag4 = 99; ਰੱਖ tag5 = 121;
+    ਬਦਲ at = 4;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < count {
+        ਰੱਖ klen = ix_snap[at];
+        ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+        ਬਦਲ b = 3;
+        ਜਦਤੱਕ b >= 0 {
+            v = (v << 8) | ਜਾਂਚਬਦਲੀ(ix_snap[at + 1 + b]);
+            b = b - 1;
+        }
+        ix_val[r] = ਜਾਂਚਬਦਲੀ(v);
+        ix_klen[r] = klen;
+        ix_tlen[r] = 6;
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < klen {
+            ix_key[r * 16 + i] = ix_snap[at + 5 + i];
+            i = i + 1;
+        }
+        ix_tag[r * 8] = tag0;
+        ix_tag[r * 8 + 1] = tag1;
+        ix_tag[r * 8 + 2] = tag2;
+        ix_tag[r * 8 + 3] = tag3;
+        ix_tag[r * 8 + 4] = tag4;
+        ix_tag[r * 8 + 5] = tag5;
+        ix_used[r] = 1;
+        at = at + 5 + klen;
+        r = r + 1;
+    }
+    ix_state[0] = count;
+    ix_state[1] = ix_state[1] + 1;
+    ix_state[9] = 0;
+    ix_reindex();
+}
+// Verify the whole staged snapshot, then replace the
+// live set in one step. Any defect: return ਝੂਠ with the
+// prior set untouched. Codes via idx_import_verify:
+// 0 ok, 1 magic/version, 2 bounds/count, 3 CRC,
+// 4 keys not strictly sorted/unique, 5 over quota.
+ਜਨਤਕ ਕੰਮ idx_import_verify() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ix_state[5];
+    ਜੇ n < 8 { ਵਾਪਸ 2; }
+    ਜੇ ix_snap[0] != 73 || ix_snap[1] != 88
+        || ix_snap[2] > 1 { ਵਾਪਸ 1; }
+    ਜੇ ix_snap[2] == 0 { ਵਾਪਸ ix_verify_v0(n); }
+    ਰੱਖ count = ix_snap[3];
+    ਜੇ count > 24 { ਵਾਪਸ 2; }
+    ਬਦਲ crc: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ b = 3;
+    ਜਦਤੱਕ b >= 0 {
+        crc = (crc << 8)
+            | ਜਾਂਚਬਦਲੀ(ix_snap[n - 4 + b]);
+        b = b - 1;
+    }
+    ਜੇ crc != ix_crc32(0, n - 4) { ਵਾਪਸ 3; }
+    ਬਦਲ at = 4;
+    ਬਦਲ r = 0;
+    ਬਦਲ prev_len = 0;
+    ਬਦਲ bytes = 0;
     ਜਦਤੱਕ r < count {
         ਜੇ at + 6 > n - 4 { ਵਾਪਸ 2; }
         ਰੱਖ klen = ix_snap[at];
@@ -420,14 +589,22 @@
             i = i + 1;
         }
         prev_len = klen;
+        bytes = bytes + 6 + klen + tlen;
         at = at + 6 + klen + tlen;
         r = r + 1;
     }
     ਜੇ at != n - 4 { ਵਾਪਸ 2; }
+    ਜੇ count > ix_state[6] || bytes > ix_state[7] {
+        ਵਾਪਸ 5;
+    }
     ਵਾਪਸ 0;
 }
 ਜਨਤਕ ਕੰਮ idx_import_commit() -> ਤਰਕ {
     ਜੇ idx_import_verify() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ix_snap[2] == 0 {
+        ix_commit_v0();
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਰੱਖ count = ix_snap[3];
     ਬਦਲ slot = 0;
     ਜਦਤੱਕ slot < 24 {
@@ -464,6 +641,7 @@
     }
     ix_state[0] = count;
     ix_state[1] = ix_state[1] + 1;
+    ix_state[9] = 1;
     ix_reindex();
     ਵਾਪਸ ਸੱਚ;
 }

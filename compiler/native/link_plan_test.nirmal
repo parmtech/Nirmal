@@ -3,7 +3,9 @@
 // Linux x86-64, Windows x64, macOS ARM64 descriptors;
 // object mismatch, unresolved import, duplicate export,
 // shape rules, reloc/FP/debug rules, callback rules,
-// signing-gated target explicit rejection.
+// signing-gated target explicit rejection, section
+// layout with alignment/W^X/entry-section/size rules,
+// checked relocation values with field-width fit.
 // Structural only. Exit 42 only if exact.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਲਿੰਕਯੋਜਨਾ;
@@ -82,5 +84,105 @@
     // Empty plan rejected.
     ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_reset(1) { ਵਾਪਸ 56; }
     ਜੇ ਲਿੰਕਯੋਜਨਾ::link_validate(0) != 2 { ਵਾਪਸ 57; }
+    // Section layout: text(100,align16,RX) at 0,
+    // rodata(50,align8,R) at 104, data(10,align32,RW)
+    // at 160, total 170. Padding is charged, not hidden.
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_reset(0) { ਵਾਪਸ 58; }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_add_object(1, 0, 0) { ਵਾਪਸ 59; }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_add_export(100) { ਵਾਪਸ 60; }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_set_entry(100) { ਵਾਪਸ 61; }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_validate_layout(1000) != 4 {
+        ਵਾਪਸ 62;
+    }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_add_section(1, 100, 16, 5) {
+        ਵਾਪਸ 63;
+    }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_add_section(2, 50, 8, 1) {
+        ਵਾਪਸ 64;
+    }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_add_section(3, 10, 32, 3) {
+        ਵਾਪਸ 65;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_add_section(3, 10, 32, 3) {
+        ਵਾਪਸ 66;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_add_section(4, 10, 24, 1) {
+        ਵਾਪਸ 67;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_section_offset(1) != 0 {
+        ਵਾਪਸ 68;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_section_offset(2) != 104 {
+        ਵਾਪਸ 69;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_section_offset(3) != 160 {
+        ਵਾਪਸ 70;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_section_offset(99) != -1 {
+        ਵਾਪਸ 71;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_layout_total() != 170 {
+        ਵਾਪਸ 72;
+    }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_set_entry_section(1) {
+        ਵਾਪਸ 73;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_validate_layout(170) != 0 {
+        ਵਾਪਸ 74;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_validate_layout(169) != 2 {
+        ਵਾਪਸ 75;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_validate(0) != 0 { ਵਾਪਸ 76; }
+    // Entry in a non-executable section: layout code 3
+    // and whole-plan code 9.
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_set_entry_section(3) {
+        ਵਾਪਸ 77;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_validate_layout(1000) != 3 {
+        ਵਾਪਸ 78;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_validate(0) != 9 { ਵਾਪਸ 79; }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_set_entry_section(1) {
+        ਵਾਪਸ 80;
+    }
+    // Writable+executable section violates W^X.
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_add_section(4, 16, 16, 7) {
+        ਵਾਪਸ 81;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_validate_layout(1000) != 1 {
+        ਵਾਪਸ 82;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_validate(0) != 9 { ਵਾਪਸ 83; }
+    // Relocation values: absolute, PC-relative and
+    // base-relative, with signed/unsigned width fit.
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_reloc_value(0, 4096, 16, 0)
+        != 4112 { ਵਾਪਸ 84; }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_reloc_value(1, 4096, -4, 8192)
+        != -4100 { ਵਾਪਸ 85; }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_reloc_value(2, 8192, 0, 4096)
+        != 4096 { ਵਾਪਸ 86; }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_reloc_fits(0, 4096, 16, 0, 32) {
+        ਵਾਪਸ 87;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_reloc_fits(0, 4096, 16, 0, 8) {
+        ਵਾਪਸ 88;
+    }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_reloc_fits(1, 4096, -4, 8192,
+            32) { ਵਾਪਸ 89; }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_reloc_fits(1, 4096, -4, 8192,
+            8) { ਵਾਪਸ 90; }
+    // Negative base-relative and unknown class/width
+    // never fit; a 64-bit field fits the computed value.
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_reloc_fits(2, 1024, 0, 4096,
+            32) { ਵਾਪਸ 91; }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_reloc_fits(9, 1024, 0, 0, 32) {
+        ਵਾਪਸ 92;
+    }
+    ਜੇ ਲਿੰਕਯੋਜਨਾ::link_reloc_fits(0, 1024, 0, 0, 24) {
+        ਵਾਪਸ 93;
+    }
+    ਜੇ !ਲਿੰਕਯੋਜਨਾ::link_reloc_fits(1, 4096, -4, 8192,
+            64) { ਵਾਪਸ 94; }
     ਵਾਪਸ 42;
 }
