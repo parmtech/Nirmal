@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: Apache-2.0
+// N08 continuation: cross-target link-plan validation,
+// in Nirmal only. Complements target.nirmal (descriptor
+// table + explicit rejection) and abi_layout.nirmal
+// (aggregate layout, pass-by-ref, reloc/export kinds)
+// with the whole-plan checks neither claims: every
+// object in the plan must match the target descriptor
+// (arch + container), exports are unique, every import
+// is resolved by an export or a declared external
+// library, relocation kinds belong to the target arch,
+// floating-point mode fits the ABI, debug format fits
+// the container, and shared/executable shape rules hold
+// (shared needs exports, executable needs an entry).
+// Callback count is recorded with its trampoline/shadow
+// requirement instead of being silently dropped.
+// Structural validation only: this is not a link, not
+// emulator execution and not physical native execution;
+// unsupported/signing-gated targets fail explicitly via
+// target_validate. Bounds: 16 objects, 32 symbols,
+// 32 relocations. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਲਿੰਕਯੋਜਨਾ;
+ਵਰਤ ਨਿਸ਼ਾਨਾ;
+
+// objects: 0 id 1 arch 2 container
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lp_obj: [ਪੂਰਨ੩੨; 48];
+// symbols: 0 id 1 kind (1 export 2 import 3 external)
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lp_sym: [ਪੂਰਨ੩੨; 64];
+// relocs: 0 arch 1 kind
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lp_reloc: [ਪੂਰਨ੩੨; 64];
+// state: 0 objects 1 symbols 2 relocs 3 shape
+// (0 executable 1 shared) 4 entry_symbol (0 none)
+// 5 fp_mode (0 soft 1 hard 2 x87) 6 debug
+// (0 none 1 DWARF 2 PDB) 7 callbacks
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lp_state: [ਪੂਰਨ੩੨; 8];
+
+ਜਨਤਕ ਕੰਮ link_reset(shape: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ shape < 0 || shape > 1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 { lp_state[i] = 0; i = i + 1; }
+    lp_state[3] = shape;
+    lp_state[5] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ link_add_object(id: ਪੂਰਨ੩੨, arch: ਪੂਰਨ੩੨,
+        container: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id < 1 || arch < 0 || arch > 2 || container < 0
+        || container > 2 || lp_state[0] >= 16 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lp_state[0] {
+        ਜੇ lp_obj[i * 3] == id { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਰੱਖ at = lp_state[0];
+    lp_obj[at * 3] = id;
+    lp_obj[at * 3 + 1] = arch;
+    lp_obj[at * 3 + 2] = container;
+    lp_state[0] = at + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ lp_add_symbol(id: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id < 1 || lp_state[1] >= 32 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lp_state[1] {
+        // Duplicate export/external definition rejected;
+        // an import may repeat (many callers, one symbol).
+        ਜੇ lp_sym[i * 2] == id && kind != 2
+            && lp_sym[i * 2 + 1] != 2 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਰੱਖ at = lp_state[1];
+    lp_sym[at * 2] = id;
+    lp_sym[at * 2 + 1] = kind;
+    lp_state[1] = at + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ link_add_export(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ lp_add_symbol(id, 1);
+}
+ਜਨਤਕ ਕੰਮ link_add_import(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ lp_add_symbol(id, 2);
+}
+ਜਨਤਕ ਕੰਮ link_add_external(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ lp_add_symbol(id, 3);
+}
+ਜਨਤਕ ਕੰਮ link_set_entry(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id < 1 { ਵਾਪਸ ਝੂਠ; }
+    lp_state[4] = id;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ link_set_fp(mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ mode < 0 || mode > 2 { ਵਾਪਸ ਝੂਠ; }
+    lp_state[5] = mode;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ link_set_debug(format: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ format < 0 || format > 2 { ਵਾਪਸ ਝੂਠ; }
+    lp_state[6] = format;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ link_set_callbacks(n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ n < 0 || n > 256 { ਵਾਪਸ ਝੂਠ; }
+    lp_state[7] = n;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Relocation kinds are arch-scoped numbers (public spec
+// ranges): x86-64 1..42, AArch64 257..320, RISC-V
+// 1..60 with arch tag separating the overlap.
+ਜਨਤਕ ਕੰਮ link_add_reloc(arch: ਪੂਰਨ੩੨,
+        kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ arch < 0 || arch > 2 || kind < 1
+        || lp_state[2] >= 32 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ at = lp_state[2];
+    lp_reloc[at * 2] = arch;
+    lp_reloc[at * 2 + 1] = kind;
+    lp_state[2] = at + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ lp_has_symbol(id: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lp_state[1] {
+        ਜੇ lp_sym[i * 2] == id
+            && lp_sym[i * 2 + 1] == kind {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ lp_count_kind(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ found = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lp_state[1] {
+        ਜੇ lp_sym[i * 2 + 1] == kind {
+            found = found + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ found;
+}
+// Callback requirement for the target: 0 none,
+// 1 trampoline (AAPCS64/Darwin), 2 trampoline +
+// 32 B shadow space (Win64), 3 plain function pointer
+// (SysV/RISC-V). -1 unknown target.
+ਜਨਤਕ ਕੰਮ link_callback_rule(target: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_arch(target) < 0 { ਵਾਪਸ -1; }
+    ਜੇ lp_state[7] == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ abi = ਨਿਸ਼ਾਨਾ::target_abi(target);
+    ਜੇ abi == 2 { ਵਾਪਸ 2; }
+    ਜੇ abi == 1 || abi == 3 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 3;
+}
+// Validate the whole plan for one target id. Codes:
+// 0 ok, 1 target rejected (unknown/not implemented/
+// signing gate, see target_validate), 2 no objects,
+// 3 object arch/container mismatch, 4 unresolved
+// import, 5 shape rule (shared without exports or
+// executable without defined entry), 6 reloc arch/kind
+// invalid for target, 7 FP mode invalid for ABI,
+// 8 debug format invalid for container.
+ਜਨਤਕ ਕੰਮ link_validate(target: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(target, -1, -1) != 0 {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ lp_state[0] < 1 { ਵਾਪਸ 2; }
+    ਰੱਖ arch = ਨਿਸ਼ਾਨਾ::target_arch(target);
+    ਰੱਖ container = ਨਿਸ਼ਾਨਾ::target_container(target);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lp_state[0] {
+        ਜੇ lp_obj[i * 3 + 1] != arch
+            || lp_obj[i * 3 + 2] != container {
+            ਵਾਪਸ 3;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < lp_state[1] {
+        ਜੇ lp_sym[i * 2 + 1] == 2 {
+            ਰੱਖ id = lp_sym[i * 2];
+            ਜੇ !lp_has_symbol(id, 1)
+                && !lp_has_symbol(id, 3) {
+                ਵਾਪਸ 4;
+            }
+        }
+        i = i + 1;
+    }
+    ਜੇ lp_state[3] == 1 && lp_count_kind(1) < 1 {
+        ਵਾਪਸ 5;
+    }
+    ਜੇ lp_state[3] == 0 {
+        ਜੇ lp_state[4] < 1
+            || !lp_has_symbol(lp_state[4], 1) {
+            ਵਾਪਸ 5;
+        }
+    }
+    i = 0;
+    ਜਦਤੱਕ i < lp_state[2] {
+        ਜੇ lp_reloc[i * 2] != arch { ਵਾਪਸ 6; }
+        ਰੱਖ kind = lp_reloc[i * 2 + 1];
+        ਜੇ arch == 0 && kind > 42 { ਵਾਪਸ 6; }
+        ਜੇ arch == 1 && (kind < 257 || kind > 320) {
+            ਵਾਪਸ 6;
+        }
+        ਜੇ arch == 2 && kind > 60 { ਵਾਪਸ 6; }
+        i = i + 1;
+    }
+    ਰੱਖ abi = ਨਿਸ਼ਾਨਾ::target_abi(target);
+    // x87 only on SysV x86-64; soft-float rejected on
+    // hard-float ABIs (AAPCS64, Darwin, LP64D).
+    ਜੇ lp_state[5] == 2 && abi != 0 && abi != 5 {
+        ਵਾਪਸ 7;
+    }
+    ਜੇ lp_state[5] == 0
+        && (abi == 1 || abi == 3 || abi == 4) {
+        ਵਾਪਸ 7;
+    }
+    // DWARF for ELF/Mach-O, PDB for PE; none always ok.
+    ਜੇ lp_state[6] == 1 && container == 1 { ਵਾਪਸ 8; }
+    ਜੇ lp_state[6] == 2 && container != 1 { ਵਾਪਸ 8; }
+    ਵਾਪਸ 0;
+}

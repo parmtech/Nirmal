@@ -5,7 +5,7 @@
 # update this file, the validator constants and the driver gate
 # together; never silently. Sorted, one entry per line.
 version=1
-library_expected=82
+library_expected=84
 extra_expected=52
 corpus_expected=67
 tool_expected=4
@@ -69,6 +69,7 @@ library_test=lib/net/ethernet_arp_test.nirmal
 library_test=lib/net/http_parse_test.nirmal
 library_test=lib/net/http_server_test.nirmal
 library_test=lib/net/net_test.nirmal
+library_test=lib/net/protected_envelope_test.nirmal
 library_test=lib/net/replay_guard_test.nirmal
 library_test=lib/net/tls13_test.nirmal
 library_test=lib/net/tls_handshake_test.nirmal
@@ -86,6 +87,7 @@ library_test=lib/quantum/quantum_test.nirmal
 library_test=lib/std/std_test.nirmal
 library_test=lib/storage/backup_gate_test.nirmal
 library_test=lib/storage/gpt_test.nirmal
+library_test=lib/storage/indexed_records_test.nirmal
 library_test=lib/storage/kv_test.nirmal
 library_test=lib/storage/mbr_test.nirmal
 library_test=lib/storage/page_test.nirmal
