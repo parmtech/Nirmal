@@ -79,13 +79,16 @@
 }
 // Walk headers from i; mode 0 = validate+count, mode 1 =
 // find name (case-insensitive) value span start, mode 2 =
-// content-length. Return depends on mode; -1 invalid/absent,
+// content-length, mode 3 = count headers with this name
+// (duplicate Transfer-Encoding / Expect smuggling guard).
+// Return depends on mode; -1 invalid/absent,
 // -2 duplicate-mismatch (mode 2). Value length via ਐਚਮੁੱਲਲੰਬਾਈ
 // recomputed from the returned start.
 ਕੰਮ ਐਚਸਿਰਘੁੰਮੋ(s: ਲਿਖਤ, ਸ਼ੁਰੂ: ਪੂਰਨ੩੨, mode: ਪੂਰਨ੩੨, ਨਾਂ: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਬਦਲ i = ਸ਼ੁਰੂ;
     ਬਦਲ ਗਿਣਤੀ = 0;
     ਬਦਲ ਮਿਲਿਆ = -1;
+    ਬਦਲ ਮੇਲ = 0;
     ਬਦਲ ਡੰਬਾਈ = -1;
     ਬਦਲ ਹੋਇਆ = 0;
     ਜਦਤੱਕ ਹੋਇਆ == 0 {
@@ -106,7 +109,8 @@
             ਜਦਤੱਕ ਮੁੱਲਅੰਤ > ਮੁੱਲਸ਼ੁਰੂ && (ਬਾਈਟ(s, ਮੁੱਲਅੰਤ - 1) == 32 || ਬਾਈਟ(s, ਮੁੱਲਅੰਤ - 1) == 9) { ਮੁੱਲਅੰਤ = ਮੁੱਲਅੰਤ - 1; }
             ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
             ਜੇ ਗਿਣਤੀ > 128 { ਵਾਪਸ -1; }
-            ਜੇ mode == 1 && ਮਿਲਿਆ < 0 && ਨਾਂਅੰਤ - i == ਲੰਬਾਈ(ਨਾਂ) {
+            ਜੇ (mode == 1 || mode == 3)
+                && ਨਾਂਅੰਤ - i == ਲੰਬਾਈ(ਨਾਂ) {
                 ਬਦਲ k = 0;
                 ਬਦਲ ਠੀਕ = 1;
                 ਜਦਤੱਕ k < ਲੰਬਾਈ(ਨਾਂ) {
@@ -117,7 +121,10 @@
                     ਜੇ a != b { ਠੀਕ = 0; }
                     k = k + 1;
                 }
-                ਜੇ ਠੀਕ == 1 { ਮਿਲਿਆ = ਮੁੱਲਸ਼ੁਰੂ; }
+                ਜੇ ਠੀਕ == 1 && mode == 1 && ਮਿਲਿਆ < 0 {
+                    ਮਿਲਿਆ = ਮੁੱਲਸ਼ੁਰੂ;
+                }
+                ਜੇ ਠੀਕ == 1 && mode == 3 { ਮੇਲ = ਮੇਲ + 1; }
             }
             ਜੇ mode == 2 && ਨਾਂਅੰਤ - i == 14 {
                 ਬਦਲ k = 0;
@@ -150,6 +157,7 @@
     }
     ਜੇ mode == 0 { ਵਾਪਸ ਗਿਣਤੀ; }
     ਜੇ mode == 1 { ਵਾਪਸ ਮਿਲਿਆ; }
+    ਜੇ mode == 3 { ਵਾਪਸ ਮੇਲ; }
     ਵਾਪਸ ਡੰਬਾਈ;
 }
 
@@ -190,6 +198,16 @@
     ਬਦਲ ਮੁੱਲਅੰਤ = ਅੰਤ;
     ਜਦਤੱਕ ਮੁੱਲਅੰਤ > ਸ਼ੁਰੂ && (ਬਾਈਟ(s, ਮੁੱਲਅੰਤ - 1) == 32 || ਬਾਈਟ(s, ਮੁੱਲਅੰਤ - 1) == 9) { ਮੁੱਲਅੰਤ = ਮੁੱਲਅੰਤ - 1; }
     ਵਾਪਸ ਮੁੱਲਅੰਤ - ਸ਼ੁਰੂ;
+}
+// How many headers carry this name (case-insensitive),
+// or -1 when the head is malformed. Lets callers refuse
+// duplicate framing headers instead of reading only the
+// first one.
+ਜਨਤਕ ਕੰਮ ਐਚਟੀਟੀਪੀਸਿਰਗਿਣਤੀ(s: ਲਿਖਤ, ਨਾਂ: ਲਿਖਤ)
+        -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ਸ਼ੁਰੂ = ਐਚਮੰਗਲਾਈਨ(s);
+    ਜੇ ਸ਼ੁਰੂ < 0 || ਲੰਬਾਈ(ਨਾਂ) == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਐਚਸਿਰਘੁੰਮੋ(s, ਸ਼ੁਰੂ, 3, ਨਾਂ);
 }
 ਜਨਤਕ ਕੰਮ ਐਚਟੀਟੀਪੀਸਮੱਗਰੀਡੰਬਾਈ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਰੱਖ ਸ਼ੁਰੂ = ਐਚਮੰਗਲਾਈਨ(s);

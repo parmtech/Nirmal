@@ -2,7 +2,10 @@
 // lib/net HTTP server acceptance (N05): real loopback
 // sockets, ephemeral port. GET /health exact 200 bytes,
 // second route, query string, 404, 405, 400 garbage,
-// 400 chunked framing, 413 oversize body, POST echo with
+// chunked request decoding (extensions, trailers,
+// smuggling refusals, malformed/oversize chunks), 417
+// Expect, interim 100-continue, 413 oversize body,
+// POST echo with
 // split input and Gurmukhi body, two queued clients,
 // stalled client cut by timeout then next client served,
 // metrics, HEAD headers-only, chunked streaming, exact
@@ -422,11 +425,201 @@
     }
     ਜਾਲ::ਬੰਦਜਾਲ(q4);
     // Final metrics: 11 + 7 + pool 3 + serve 2 + restart
-    // 1 = 24 responses, 16 x 2xx, 8 x 4xx, 0 x 5xx.
+    // 1 = 24 responses, 17 x 2xx, 7 x 4xx, 0 x 5xx.
     ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(0) != 24 { ਵਾਪਸ 167; }
-    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(1) != 16 { ਵਾਪਸ 168; }
-    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(2) != 8 { ਵਾਪਸ 169; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(1) != 17 { ਵਾਪਸ 168; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(2) != 7 { ਵਾਪਸ 169; }
     ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(3) != 0 { ਵਾਪਸ 170; }
+    ਵਾਪਸ 42;
+}
+// Chunked request bodies + Expect (N05 deepening).
+// Routes /health, /version, /echo, /stream already exist.
+ਕੰਮ ਟੁਕੜਾਪਰਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ server = ਜਾਲ::ਸੁਣੋਜਾਲ(0);
+    ਜੇ server < 0 { ਵਾਪਸ 200; }
+    ਰੱਖ port = ਜਾਲ::ਪੋਰਟਜਾਲ(server);
+    // Chunked echo: two chunks, one extension, a trailer.
+    ਰੱਖ k1 = ਮੰਗਭੇਜੋ(port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6; ext=1\r\n world\r\n0\r\nX-Trailer: t\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 200 {
+        ਵਾਪਸ 201;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(k1,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 11\r\nConnection: close\r\n\r\nhello world") {
+        ਵਾਪਸ 202;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(k1);
+    // Case-insensitive TE value, uppercase hex size.
+    ਰੱਖ k2 = ਮੰਗਭੇਜੋ(port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\ntransfer-encoding: Chunked\r\n\r\nA\r\n0123456789\r\n0\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 200 {
+        ਵਾਪਸ 203;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(k2,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 10\r\nConnection: close\r\n\r\n0123456789") {
+        ਵਾਪਸ 204;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(k2);
+    // Smuggling shapes are 400: TE+CL, duplicate TE,
+    // non-chunked TE.
+    ਰੱਖ k3 = ਮੰਗਭੇਜੋ(port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 400 {
+        ਵਾਪਸ 205;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(k3);
+    ਰੱਖ k4 = ਮੰਗਭੇਜੋ(port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 400 {
+        ਵਾਪਸ 206;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(k4);
+    ਰੱਖ k5 = ਮੰਗਭੇਜੋ(port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 400 {
+        ਵਾਪਸ 207;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(k5);
+    // Malformed chunk framing is 400: bad size line, and
+    // chunk data not followed by CRLF.
+    ਰੱਖ k6 = ਮੰਗਭੇਜੋ(port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nZ\r\nabc\r\n0\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 400 {
+        ਵਾਪਸ 208;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(k6);
+    ਰੱਖ k7 = ਮੰਗਭੇਜੋ(port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabcXX0\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 400 {
+        ਵਾਪਸ 209;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(k7);
+    // One chunk declaring 32769 decoded bytes is 413
+    // before the body is read.
+    ਰੱਖ k8 = ਮੰਗਭੇਜੋ(port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n8001\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 413 {
+        ਵਾਪਸ 210;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(k8);
+    // Unknown Expect is 417, exact body.
+    ਰੱਖ k9 = ਮੰਗਭੇਜੋ(port,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nExpect: banana\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 417 {
+        ਵਾਪਸ 211;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(k9,
+        "HTTP/1.1 417 Expectation Failed\r\nContent-Type: application/json\r\nContent-Length: 30\r\nConnection: close\r\n\r\n{\"error\":\"expectation_failed\"}") {
+        ਵਾਪਸ 212;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(k9);
+    // Chunked body on a static route is consumed and the
+    // static body still answers.
+    ਰੱਖ k10 = ਮੰਗਭੇਜੋ(port,
+        "GET /health HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n");
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 200 {
+        ਵਾਪਸ 213;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(k10,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}") {
+        ਵਾਪਸ 214;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(k10);
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(server) != 0 { ਵਾਪਸ 215; }
+    // ---- Pool: chunked split across steps, interim 100,
+    // pool chunked oversize. ----
+    ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਸਾਫ਼();
+    ਰੱਖ pool = ਜਾਲ::ਸੁਣੋਜਾਲ(0);
+    ਜੇ pool < 0 { ਵਾਪਸ 216; }
+    ਰੱਖ pport = ਜਾਲ::ਪੋਰਟਜਾਲ(pool);
+    ਰੱਖ pc1 = ਮੰਗਭੇਜੋ(pport,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel");
+    ਜੇ pc1 < 0 { ਵਾਪਸ 217; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(pool, 50, 100)
+        != 0 { ਵਾਪਸ 218; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਸਰਗਰਮ() != 1 {
+        ਵਾਪਸ 219;
+    }
+    ਰੱਖ prest = "lo\r\n0\r\n\r\n";
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(pc1, prest, 3000) != ਲੰਬਾਈ(prest) {
+        ਵਾਪਸ 220;
+    }
+    ਬਦਲ done_steps = 0;
+    ਬਦਲ steps = 0;
+    ਜਦਤੱਕ done_steps < 1 && steps < 20 {
+        ਰੱਖ c = ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(
+            pool, 50, 100);
+        ਜੇ c < 0 { ਵਾਪਸ 221; }
+        done_steps = done_steps + c;
+        steps = steps + 1;
+    }
+    ਜੇ done_steps != 1 { ਵਾਪਸ 222; }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(pc1,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello") {
+        ਵਾਪਸ 223;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(pc1);
+    // Expect: 100-continue in the pool: head first, the
+    // interim 100 arrives before the body is sent, then
+    // the final response is exact.
+    ਰੱਖ pc2 = ਮੰਗਭੇਜੋ(pport,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n");
+    ਜੇ pc2 < 0 { ਵਾਪਸ 224; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(pool, 50, 100)
+        != 0 { ਵਾਪਸ 225; }
+    ਰੱਖ interim = "HTTP/1.1 100 Continue\r\n\r\n";
+    ਬਦਲ got = 0;
+    ਜਦਤੱਕ got < ਲੰਬਾਈ(interim) {
+        ਰੱਖ n = ਜਾਲ::ਲਓਜਾਲ(pc2, 64, 3000);
+        ਜੇ n <= 0 { ਵਾਪਸ 226; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < n {
+            ਜੇ ਜਾਲ::ਬਾਈਟਜਾਲ(i)
+                != ਬਾਈਟ(interim, got + i) {
+                ਵਾਪਸ 227;
+            }
+            i = i + 1;
+        }
+        got = got + n;
+    }
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(pc2, "hello", 3000) != 5 {
+        ਵਾਪਸ 228;
+    }
+    done_steps = 0;
+    steps = 0;
+    ਜਦਤੱਕ done_steps < 1 && steps < 20 {
+        ਰੱਖ c2 = ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(
+            pool, 50, 100);
+        ਜੇ c2 < 0 { ਵਾਪਸ 229; }
+        done_steps = done_steps + c2;
+        steps = steps + 1;
+    }
+    ਜੇ done_steps != 1 { ਵਾਪਸ 230; }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(pc2,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello") {
+        ਵਾਪਸ 231;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(pc2);
+    // Pool chunked decoded bound: 4097 declared is 413.
+    ਰੱਖ pc3 = ਮੰਗਭੇਜੋ(pport,
+        "POST /echo HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1001\r\n");
+    ਜੇ pc3 < 0 { ਵਾਪਸ 232; }
+    done_steps = 0;
+    steps = 0;
+    ਜਦਤੱਕ done_steps < 1 && steps < 20 {
+        ਰੱਖ c3 = ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਥਾਂਕਦਮ(
+            pool, 50, 100);
+        ਜੇ c3 < 0 { ਵਾਪਸ 233; }
+        done_steps = done_steps + c3;
+        steps = steps + 1;
+    }
+    ਜੇ done_steps != 1 { ਵਾਪਸ 234; }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(pc3,
+        "HTTP/1.1 413 Payload Too Large\r\nContent-Type: application/json\r\nContent-Length: 21\r\nConnection: close\r\n\r\n{\"error\":\"too_large\"}") {
+        ਵਾਪਸ 235;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(pc3);
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(pool) != 0 { ਵਾਪਸ 236; }
     ਵਾਪਸ 42;
 }
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
@@ -504,7 +697,8 @@
         ਵਾਪਸ 20;
     }
     ਜਾਲ::ਬੰਦਜਾਲ(c4);
-    // Malformed request 400; chunked framing 400.
+    // Malformed request 400; empty chunked body echoes
+    // as an exact empty 200.
     ਰੱਖ c5 = ਮੰਗਭੇਜੋ(port, "GARBAGE\r\n\r\n");
     ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 400 {
         ਵਾਪਸ 21;
@@ -516,8 +710,12 @@
     ਜਾਲ::ਬੰਦਜਾਲ(c5);
     ਰੱਖ c6 = ਮੰਗਭੇਜੋ(port,
         "POST /echo HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
-    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 400 {
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਇੱਕ(server, 3000) != 200 {
         ਵਾਪਸ 23;
+    }
+    ਜੇ !ਜਵਾਬਜਾਂਚੋ(c6,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") {
+        ਵਾਪਸ 47;
     }
     ਜਾਲ::ਬੰਦਜਾਲ(c6);
     // Oversize declared body 413 before body is read.
@@ -590,11 +788,11 @@
         ਵਾਪਸ 39;
     }
     ਜਾਲ::ਬੰਦਜਾਲ(c9);
-    // Metrics: 11 responses (6x200, 404, 405, 2x400, 413),
+    // Metrics: 11 responses (7x200, 404, 405, 400, 413),
     // stalled/empty connections are not responses.
     ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(0) != 11 { ਵਾਪਸ 40; }
-    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(1) != 6 { ਵਾਪਸ 41; }
-    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(2) != 5 { ਵਾਪਸ 43; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(1) != 7 { ਵਾਪਸ 41; }
+    ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(2) != 4 { ਵਾਪਸ 43; }
     ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(3) != 0 { ਵਾਪਸ 44; }
     ਜੇ ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(4) <= 0
         || ਐਚਟੀਟੀਪੀਸਰਵਰ::ਐਚਸਰਵਰਮਾਪ(5) <= 0 {
@@ -604,5 +802,7 @@
 
     ਰੱਖ deep = ਡੂੰਘੀਪਰਖ(server, port);
     ਜੇ deep != 42 { ਵਾਪਸ deep; }
+    ਰੱਖ chunked = ਟੁਕੜਾਪਰਖ();
+    ਜੇ chunked != 42 { ਵਾਪਸ chunked; }
     ਵਾਪਸ 42;
 }
