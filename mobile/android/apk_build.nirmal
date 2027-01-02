@@ -256,9 +256,28 @@
             || icon_data[4] != 13 || icon_data[5] != 10
             || icon_data[6] != 26 || icon_data[7] != 10 { ਵਾਪਸ ਝੂਠ; }
     // First chunk must be IHDR (length 13, type at 12..15).
-    ਜੇ icon_data[11] != 13 || icon_data[12] != 73
-            || icon_data[13] != 72 || icon_data[14] != 68
-            || icon_data[15] != 82 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ icon_data[8] != 0 || icon_data[9] != 0
+            || icon_data[10] != 0 || icon_data[11] != 13
+            || icon_data[12] != 73 || icon_data[13] != 72
+            || icon_data[14] != 68 || icon_data[15] != 82 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    // IHDR fields (PNG spec): bit depth 1/2/4/8/16, colour
+    // type 0/2/3/4/6 with only the legal depth pairings,
+    // compression 0, filter 0, interlace 0 or 1. A header
+    // no decoder could accept is rejected at build time
+    // instead of shipping a broken launcher icon.
+    ਰੱਖ depth = icon_data[24];
+    ਰੱਖ colour = icon_data[25];
+    ਜੇ depth != 1 && depth != 2 && depth != 4
+            && depth != 8 && depth != 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ colour == 2 || colour == 4 || colour == 6 {
+        ਜੇ depth != 8 && depth != 16 { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ colour == 3 {
+        ਜੇ depth == 16 { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ colour != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ icon_data[26] != 0 || icon_data[27] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ icon_data[28] != 0 && icon_data[28] != 1 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ w = icon_data[16] * 16777216 + icon_data[17] * 65536
         + icon_data[18] * 256 + icon_data[19];
     ਰੱਖ h = icon_data[20] * 16777216 + icon_data[21] * 65536

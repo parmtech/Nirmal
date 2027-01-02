@@ -23,20 +23,25 @@
 }
 // Returns 0 ok, else first error: -1 version -2 sdk order/range
 // -3 permission bits -4 assets -5 icon -6 entry -7 size budget.
-// Budget mirrors apk_build caps: lib<=65536, apk<=262144 with
-// 16384 alignment slack + 8192 manifest allowance reserved.
+// Budget mirrors apk_build caps exactly, so a descriptor
+// that validates here can never be refused by the builder
+// for count/size reasons: at most 4 assets of 16384 bytes
+// each, lib<=65536, icon<=32768, apk<=262144 with 16384
+// alignment slack + 8192 manifest allowance reserved.
+// version_code follows the Android ceiling 2100000000.
 ਜਨਤਕ ਕੰਮ validate(version_code: ਪੂਰਨ੩੨, min_sdk: ਪੂਰਨ੩੨, target_sdk: ਪੂਰਨ੩੨, permissions: ਪੂਰਨ੩੨, asset_count: ਪੂਰਨ੩੨, asset_bytes: ਪੂਰਨ੩੨, icon_px: ਪੂਰਨ੩੨, entry_kind: ਪੂਰਨ੩੨, lib_bytes: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     spec[9] = 0;
-    ਜੇ version_code <= 0 { ਵਾਪਸ -1; }
+    ਜੇ version_code <= 0 || version_code > 2100000000 { ਵਾਪਸ -1; }
     ਜੇ min_sdk < 21 || target_sdk > 35 || min_sdk > target_sdk { ਵਾਪਸ -2; }
     ਜੇ permissions < 0 || permissions > 127 { ਵਾਪਸ -3; }
-    ਜੇ asset_count < 0 || asset_count > 64 || asset_bytes < 0 { ਵਾਪਸ -4; }
+    ਜੇ asset_count < 0 || asset_count > 4 || asset_bytes < 0 { ਵਾਪਸ -4; }
     ਜੇ asset_count == 0 && asset_bytes != 0 { ਵਾਪਸ -4; }
     ਜੇ asset_count > 0 && asset_bytes == 0 { ਵਾਪਸ -4; }
     ਜੇ icon_px != 48 && icon_px != 72 && icon_px != 96 && icon_px != 144 && icon_px != 192 && icon_px != 512 { ਵਾਪਸ -5; }
     ਜੇ entry_kind != 1 { ਵਾਪਸ -6; }
     ਜੇ lib_bytes <= 0 || lib_bytes > 65536 { ਵਾਪਸ -7; }
-    ਜੇ lib_bytes + asset_bytes + 16384 + 8192 > 262144 { ਵਾਪਸ -7; }
+    ਜੇ asset_bytes > asset_count * 16384 { ਵਾਪਸ -7; }
+    ਜੇ lib_bytes + asset_bytes + 32768 + 16384 + 8192 > 262144 { ਵਾਪਸ -7; }
     spec[0] = version_code; spec[1] = min_sdk; spec[2] = target_sdk;
     spec[3] = permissions; spec[4] = asset_count; spec[5] = asset_bytes;
     spec[6] = icon_px; spec[7] = entry_kind; spec[8] = lib_bytes;
