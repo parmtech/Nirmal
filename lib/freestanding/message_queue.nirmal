@@ -323,3 +323,49 @@
     }
     ਵਾਪਸ total;
 }
+
+// Retry backoff policy (N14 w3), documented: after attempt
+// n (1-based) wait 5 * 2^(n-1) seconds, capped at 160, so a
+// stalled peer is retried promptly at first and never
+// hammered. 0 attempts means no wait yet; -1 invalid.
+ਜਨਤਕ ਕੰਮ ਦੁਹਰਾਓਉਡੀਕ(attempts: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ attempts < 0 { ਵਾਪਸ -1; }
+    ਜੇ attempts == 0 { ਵਾਪਸ 0; }
+    ਜੇ attempts >= 6 { ਵਾਪਸ 160; }
+    ਬਦਲ wait = 5;
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < attempts {
+        wait = wait * 2;
+        i = i + 1;
+    }
+    ਵਾਪਸ wait;
+}
+// Cumulative acknowledgement (N14 w3): ack every
+// sent-unacked message (kind 0) for this recipient with
+// seq <= upto_seq, return how many newly acked. Queued
+// envelopes are never acked here (no false receipt), file
+// chunks keep per-chunk acks, and re-acking counts 0.
+ਜਨਤਕ ਕੰਮ ਕ੍ਰਮਰਸੀਦ(recipient: ਪੂਰਨ੩੨, upto_seq: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ recipient <= 0 || upto_seq < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ ਪ੍ਰਾਪਤਕਰਤਾ[i] == recipient && ਕਿਸਮ[i] == 0 && ਹਾਲਤਾਂ[i] == 2 && ਕ੍ਰਮ[i] <= upto_seq {
+            ਹਾਲਤਾਂ[i] = 3;
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Total pending (queued + sent-unacked) across all
+// recipients, for offline-queue depth display/backpressure.
+ਜਨਤਕ ਕੰਮ ਬਾਕੀਸਭ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ ਹਾਲਤਾਂ[i] >= 1 && ਹਾਲਤਾਂ[i] <= 2 { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}

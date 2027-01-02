@@ -251,3 +251,60 @@
     }
     ਵਾਪਸ total / 768;
 }
+
+// Horizontal mirror (N16 w3): front-camera preview flip,
+// in place via the rotation buffer (documented reuse: any
+// snapshot there is overwritten, as with ਘੁਮਾਓ). Pixel
+// (x, y) swaps with (31-x, y). Returns pixel count.
+ਜਨਤਕ ਕੰਮ ਸ਼ੀਸ਼ਾ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ y = 0;
+    ਜਦਤੱਕ y < 24 {
+        ਬਦਲ x = 0;
+        ਜਦਤੱਕ x < 32 {
+            ਘੁਮਿਆ[y * 32 + (31 - x)] = ਫਰੇਮ[y * 32 + x];
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 768 {
+        ਫਰੇਮ[i] = ਘੁਮਿਆ[i];
+        i = i + 1;
+    }
+    ਵਾਪਸ 768;
+}
+// Brightness adjust (N16 w3): add delta (-255..255) to
+// every channel, clamping to 0..255, and return how many
+// channels clipped. Changing-light compensation beside
+// ਚਮਕਔਸਤ; clipped count is reported, never hidden.
+ਜਨਤਕ ਕੰਮ ਚਮਕਬਦਲੋ(delta: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ delta < -255 || delta > 255 { ਵਾਪਸ -1; }
+    ਬਦਲ clipped = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 768 {
+        ਰੱਖ c = ਫਰੇਮ[i];
+        ਬਦਲ r = c / 65536 + delta;
+        ਬਦਲ g = (c / 256) % 256 + delta;
+        ਬਦਲ b = c % 256 + delta;
+        ਜੇ r > 255 { r = 255; clipped = clipped + 1; }
+        ਜੇ r < 0 { r = 0; clipped = clipped + 1; }
+        ਜੇ g > 255 { g = 255; clipped = clipped + 1; }
+        ਜੇ g < 0 { g = 0; clipped = clipped + 1; }
+        ਜੇ b > 255 { b = 255; clipped = clipped + 1; }
+        ਜੇ b < 0 { b = 0; clipped = clipped + 1; }
+        ਫਰੇਮ[i] = r * 65536 + g * 256 + b;
+        i = i + 1;
+    }
+    ਵਾਪਸ clipped;
+}
+// Keyframe decision (N16 w3): 1 when the share of pixels
+// changed vs the snapshot (per-channel threshold) exceeds
+// percent of the frame, else 0; -1 invalid. A scene cut
+// forces a keyframe instead of a useless diff frame.
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਫਰੇਮਚਾਹੀਦਾ(threshold: ਪੂਰਨ੩੨, percent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ percent < 0 || percent > 100 { ਵਾਪਸ -1; }
+    ਰੱਖ changed = ਬਦਲੇਪਿਕਸਲ(threshold);
+    ਜੇ changed < 0 { ਵਾਪਸ -1; }
+    ਜੇ changed * 100 > percent * 768 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
