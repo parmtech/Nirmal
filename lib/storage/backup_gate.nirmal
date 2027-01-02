@@ -97,3 +97,138 @@
     ਜੇ receipt_id == last_receipt_id { ਵਾਪਸ 1; }
     ਵਾਪਸ 2;
 }
+
+// Snapshot registry + accounting ledger (N20 continuation,
+// w4). Registry keeps at most 16 snapshot manifests in
+// strictly increasing version order; a stale/replayed or
+// malformed manifest is refused and changes nothing, so the
+// newest valid snapshot is always the restore candidate and
+// a failed registration never destroys prior state. Byte
+// totals are capped below i32 overflow by refusing a
+// snapshot that would push the total past 2,000,000,000.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਨੈਪਸੰਸਕਰਣ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਨੈਪਬਾਈਟ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਨੈਪਦਿਨ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਨੈਪਗਿਣਤੀਸੈੱਲ: [ਪੂਰਨ੩੨; 1];
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਰਜਿਸਟਰੀਸਾਫ਼() { ਸਨੈਪਗਿਣਤੀਸੈੱਲ[0] = 0; }
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਰਜਿਸਟਰੀਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸਨੈਪਗਿਣਤੀਸੈੱਲ[0]; }
+// 0 registered, 1 stale/replayed version, 2 registry full,
+// 3 byte-total cap would overflow, -1 malformed manifest/day.
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਦਰਜ(version: ਪੂਰਨ੩੨, entries: ਪੂਰਨ੩੨, bytes: ਪੂਰਨ੩੨, checksum_len: ਪੂਰਨ੩੨, created_day: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਬੈਕਅੱਪਮੈਨੀਫੈਸਟਵੈਧ(version, entries, bytes, checksum_len) { ਵਾਪਸ -1; }
+    ਜੇ created_day < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ n = ਸਨੈਪਗਿਣਤੀਸੈੱਲ[0];
+    ਜੇ n >= 16 { ਵਾਪਸ 2; }
+    ਜੇ n > 0 && version <= ਸਨੈਪਸੰਸਕਰਣ[n - 1] { ਵਾਪਸ 1; }
+    ਜੇ ਬੈਕਅੱਪਕੁੱਲਬਾਈਟ() > 2000000000 - bytes { ਵਾਪਸ 3; }
+    ਸਨੈਪਸੰਸਕਰਣ[n] = version;
+    ਸਨੈਪਬਾਈਟ[n] = bytes;
+    ਸਨੈਪਦਿਨ[n] = created_day;
+    ਸਨੈਪਗਿਣਤੀਸੈੱਲ[0] = n + 1;
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਕੁੱਲਬਾਈਟ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ total = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਸਨੈਪਗਿਣਤੀਸੈੱਲ[0] {
+        total = total + ਸਨੈਪਬਾਈਟ[i];
+        i = i + 1;
+    }
+    ਵਾਪਸ total;
+}
+// Newest registered version (restore candidate), 0 if none.
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਨਵੀਨਤਮ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸਨੈਪਗਿਣਤੀਸੈੱਲ[0] == 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਸਨੈਪਸੰਸਕਰਣ[ਸਨੈਪਗਿਣਤੀਸੈੱਲ[0] - 1];
+}
+// How many registered snapshots are expired at now_day under
+// retain_days (deletion itself is the caller's atomic step;
+// the newest snapshot is never counted expired, so a restore
+// candidate always survives pruning). -1 invalid policy.
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਮਿਆਦਖਤਮਗਿਣਤੀ(now_day: ਪੂਰਨ੩੨, retain_days: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ now_day < 0 || retain_days < 1 { ਵਾਪਸ -1; }
+    ਬਦਲ expired = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + 1 < ਸਨੈਪਗਿਣਤੀਸੈੱਲ[0] {
+        ਜੇ ਬੈਕਅੱਪਮਿਆਦ(ਸਨੈਪਦਿਨ[i], now_day, retain_days) == 1 { expired = expired + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ expired;
+}
+
+// Exact-accounting ledger (integer micro-units): one account,
+// reserve -> settle -> refund with monotonic receipt ids.
+// Duplicate receipt = idempotent retry (no state change);
+// stale receipt refused. Invariant at all times:
+// available + reserved + settled_net == opening balance,
+// where settled_net = settled - refunded.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਤਾ: [ਪੂਰਨ੩੨; 6];
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਖਾਤਾਸ਼ੁਰੂ(opening: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ opening < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਖਾਤਾ[0] = opening;
+    ਖਾਤਾ[1] = opening;
+    ਖਾਤਾ[2] = 0;
+    ਖਾਤਾ[3] = 0;
+    ਖਾਤਾ[4] = 0;
+    ਖਾਤਾ[5] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਉਪਲਬਧ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖਾਤਾ[1]; }
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਰਾਖਵਾਂਕੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖਾਤਾ[2]; }
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਨਿਪਟਿਆਸ਼ੁੱਧ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖਾਤਾ[3] - ਖਾਤਾ[4]; }
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਸੰਤੁਲਨਠੀਕ() -> ਤਰਕ {
+    ਵਾਪਸ ਖਾਤਾ[1] + ਖਾਤਾ[2] + ਹਿਸਾਬਨਿਪਟਿਆਸ਼ੁੱਧ() == ਖਾਤਾ[0];
+}
+// 0 reserved, 1 duplicate receipt (retry, nothing moved),
+// 2 stale receipt, 3 insufficient available, -1 invalid.
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਖਾਤਾਰਾਖਵਾਂ(receipt_id: ਪੂਰਨ੩੨, amount: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ amount < 1 { ਵਾਪਸ -1; }
+    ਬਦਲ check = ਹਿਸਾਬਰਸੀਦਜਾਂਚ(receipt_id, ਖਾਤਾ[5]);
+    ਜੇ check < 0 { ਵਾਪਸ -1; }
+    ਜੇ check == 1 { ਵਾਪਸ 1; }
+    ਜੇ check == 2 { ਵਾਪਸ 2; }
+    ਜੇ amount > ਖਾਤਾ[1] { ਵਾਪਸ 3; }
+    ਖਾਤਾ[1] = ਖਾਤਾ[1] - amount;
+    ਖਾਤਾ[2] = ਖਾਤਾ[2] + amount;
+    ਖਾਤਾ[5] = receipt_id;
+    ਵਾਪਸ 0;
+}
+// Settle from reservation; unsettled remainder returns to
+// available in the same step. 0 settled, 1 duplicate,
+// 2 stale, 3 over-reservation, -1 invalid.
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਖਾਤਾਨਿਪਟਾਰਾ(receipt_id: ਪੂਰਨ੩੨, amount: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ amount < 1 { ਵਾਪਸ -1; }
+    ਬਦਲ check = ਹਿਸਾਬਰਸੀਦਜਾਂਚ(receipt_id, ਖਾਤਾ[5]);
+    ਜੇ check < 0 { ਵਾਪਸ -1; }
+    ਜੇ check == 1 { ਵਾਪਸ 1; }
+    ਜੇ check == 2 { ਵਾਪਸ 2; }
+    ਜੇ amount > ਖਾਤਾ[2] { ਵਾਪਸ 3; }
+    ਖਾਤਾ[1] = ਖਾਤਾ[1] + (ਖਾਤਾ[2] - amount);
+    ਖਾਤਾ[2] = 0;
+    ਖਾਤਾ[3] = ਖਾਤਾ[3] + amount;
+    ਖਾਤਾ[5] = receipt_id;
+    ਵਾਪਸ 0;
+}
+// Refund settled money back to available; duplicate receipt
+// pays nothing twice. 0 refunded, 1 duplicate, 2 stale,
+// 3 above settled-net, -1 invalid.
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਖਾਤਾਵਾਪਸੀ(receipt_id: ਪੂਰਨ੩੨, amount: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ amount < 1 { ਵਾਪਸ -1; }
+    ਬਦਲ check = ਹਿਸਾਬਰਸੀਦਜਾਂਚ(receipt_id, ਖਾਤਾ[5]);
+    ਜੇ check < 0 { ਵਾਪਸ -1; }
+    ਜੇ check == 1 { ਵਾਪਸ 1; }
+    ਜੇ check == 2 { ਵਾਪਸ 2; }
+    ਜੇ amount > ਹਿਸਾਬਨਿਪਟਿਆਸ਼ੁੱਧ() { ਵਾਪਸ 3; }
+    ਖਾਤਾ[4] = ਖਾਤਾ[4] + amount;
+    ਖਾਤਾ[1] = ਖਾਤਾ[1] + amount;
+    ਖਾਤਾ[5] = receipt_id;
+    ਵਾਪਸ 0;
+}
+// Cancel a reservation (no settlement): all reserved money
+// returns to available. 0 cancelled, 1 nothing reserved.
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਰਾਖਵਾਂਰੱਦ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਖਾਤਾ[2] == 0 { ਵਾਪਸ 1; }
+    ਖਾਤਾ[1] = ਖਾਤਾ[1] + ਖਾਤਾ[2];
+    ਖਾਤਾ[2] = 0;
+    ਵਾਪਸ 0;
+}

@@ -57,3 +57,91 @@
     ਜੇ !data_preserving { ਵਾਪਸ 4; }
     ਵਾਪਸ 0;
 }
+
+// Staged rollout + interrupted-migration resume (N21
+// continuation, w4). Rollout percent only ever increases
+// for a given release code (a decrease is a halt, recorded
+// explicitly, never a silent shrink); a halted rollout
+// admits nobody until resumed at >= the halted percent.
+// Device bucket is a deterministic pure function of the
+// caller-supplied device id, so the same device is always
+// in the same bucket across restarts. No signer/key material
+// is touched here; signer gates above still apply first.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੋਲਆਊਟ: [ਪੂਰਨ੩੨; 4];
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਸ਼ੁਰੂ(version_code: ਪੂਰਨ੩੨, percent: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ version_code < 1 || percent < 0 || percent > 100 { ਵਾਪਸ ਝੂਠ; }
+    ਰੋਲਆਊਟ[0] = version_code;
+    ਰੋਲਆਊਟ[1] = percent;
+    ਰੋਲਆਊਟ[2] = 0;
+    ਰੋਲਆਊਟ[3] = percent;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਪ੍ਰਤੀਸ਼ਤ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਰੋਲਆਊਟ[1]; }
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਰੁਕਿਆ() -> ਤਰਕ { ਵਾਪਸ ਰੋਲਆਊਟ[2] == 1; }
+// 0 advanced, 1 refused decrease (use halt instead),
+// 2 refused resume below halted percent, -1 invalid/none.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਵਧਾਓ(percent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਰੋਲਆਊਟ[0] < 1 || percent < 0 || percent > 100 { ਵਾਪਸ -1; }
+    ਜੇ ਰੋਲਆਊਟ[2] == 1 && percent < ਰੋਲਆਊਟ[3] { ਵਾਪਸ 2; }
+    ਜੇ ਰੋਲਆਊਟ[2] == 0 && percent < ਰੋਲਆਊਟ[1] { ਵਾਪਸ 1; }
+    ਰੋਲਆਊਟ[1] = percent;
+    ਰੋਲਆਊਟ[2] = 0;
+    ਰੋਲਆਊਟ[3] = percent;
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਰੋਕੋ() -> ਤਰਕ {
+    ਜੇ ਰੋਲਆਊਟ[0] < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਰੋਲਆਊਟ[3] = ਰੋਲਆਊਟ[1];
+    ਰੋਲਆਊਟ[2] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Bucket 0..99, deterministic; -1 invalid device id.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਬਾਲਟੀ(device_id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ device_id < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ((device_id % 100) * 37 + 11) % 100;
+}
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਯੋਗ(device_id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਰੋਲਆਊਟ[0] < 1 || ਰੋਲਆਊਟ[2] == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ bucket = ਅੱਪਡੇਟਬਾਲਟੀ(device_id);
+    ਜੇ bucket < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ bucket < ਰੋਲਆਊਟ[1];
+}
+
+// Migration plan: total steps, completed steps, and whether
+// every step is data-preserving. An interrupted migration
+// resumes at the first incomplete step; it never restarts
+// from zero over already-migrated data and never skips.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਈਗ੍ਰੇਸ਼ਨ: [ਪੂਰਨ੩੨; 3];
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਮਾਈਗ੍ਰੇਸ਼ਨਸ਼ੁਰੂ(total_steps: ਪੂਰਨ੩੨, data_preserving: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ total_steps < 1 || total_steps > 1000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !data_preserving { ਵਾਪਸ ਝੂਠ; }
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[0] = total_steps;
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[1] = 0;
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[2] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Complete exactly the next step. 0 step done (more remain),
+// 1 migration complete, 2 already complete, -1 no plan.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਮਾਈਗ੍ਰੇਸ਼ਨਕਦਮ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਮਾਈਗ੍ਰੇਸ਼ਨ[0] < 1 { ਵਾਪਸ -1; }
+    ਜੇ ਮਾਈਗ੍ਰੇਸ਼ਨ[1] >= ਮਾਈਗ੍ਰੇਸ਼ਨ[0] { ਵਾਪਸ 2; }
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[1] = ਮਾਈਗ੍ਰੇਸ਼ਨ[1] + 1;
+    ਜੇ ਮਾਈਗ੍ਰੇਸ਼ਨ[1] >= ਮਾਈਗ੍ਰੇਸ਼ਨ[0] { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// First incomplete step index (resume point), -1 no plan,
+// total_steps when complete.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਮਾਈਗ੍ਰੇਸ਼ਨਜਾਰੀ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਮਾਈਗ੍ਰੇਸ਼ਨ[0] < 1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਮਾਈਗ੍ਰੇਸ਼ਨ[1];
+}
+// Restore progress after interruption: completed must be a
+// prefix of the plan (0..total), never beyond it.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਮਾਈਗ੍ਰੇਸ਼ਨਬਹਾਲ(total_steps: ਪੂਰਨ੩੨, completed: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ total_steps < 1 || total_steps > 1000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ completed < 0 || completed > total_steps { ਵਾਪਸ ਝੂਠ; }
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[0] = total_steps;
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[1] = completed;
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[2] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}

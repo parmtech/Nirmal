@@ -102,3 +102,71 @@
     ਜੇ elapsed_minutes < 0 { ਵਾਪਸ -1; }
     ਵਾਪਸ elapsed_minutes / 10;
 }
+
+// Soak session ledger (N22 continuation, w4): the caller
+// records each REAL session/reconnect/gap/resource reading
+// as it happens; the ledger derives the verdict from those
+// records alone. Simulated elapsed time still never counts,
+// an impairment run must show the scheduled disruptions,
+// and a gap beyond deadline fails however long the run was.
+// Thermal/battery figures are caller-recorded peaks only;
+// without approved hardware there is nothing honest to
+// record and the run stays BLOCKED outside this module.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੋਕਖਾਤਾ: [ਪੂਰਨ੩੨; 8];
+ਜਨਤਕ ਕੰਮ ਸੋਕਖਾਤਾਸਾਫ਼() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਸੋਕਖਾਤਾ[i] = 0;
+        i = i + 1;
+    }
+}
+// Record one attempted session. Duplicate deliveries are
+// counted separately and fail the verdict.
+ਜਨਤਕ ਕੰਮ ਸੋਕਸੈਸ਼ਨਦਰਜ(succeeded: ਤਰਕ, duplicate: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ ਸੋਕਖਾਤਾ[0] >= 200000 { ਵਾਪਸ ਝੂਠ; }
+    ਸੋਕਖਾਤਾ[0] = ਸੋਕਖਾਤਾ[0] + 1;
+    ਜੇ succeeded { ਸੋਕਖਾਤਾ[1] = ਸੋਕਖਾਤਾ[1] + 1; }
+    ਜੇ duplicate { ਸੋਕਖਾਤਾ[2] = ਸੋਕਖਾਤਾ[2] + 1; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸੋਕਮੁੜਜੋੜਦਰਜ() { ਸੋਕਖਾਤਾ[3] = ਸੋਕਖਾਤਾ[3] + 1; }
+ਜਨਤਕ ਕੰਮ ਸੋਕਵਿਘਨਦਰਜ() { ਸੋਕਖਾਤਾ[4] = ਸੋਕਖਾਤਾ[4] + 1; }
+// Gap/resource readings: negative values refused, peaks kept.
+ਜਨਤਕ ਕੰਮ ਸੋਕਅੰਤਰਦਰਜ(gap_seconds: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ gap_seconds < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ gap_seconds > ਸੋਕਖਾਤਾ[5] { ਸੋਕਖਾਤਾ[5] = gap_seconds; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸੋਕਸਾਧਨਦਰਜ(memory_mb: ਪੂਰਨ੩੨, battery_percent_used: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ memory_mb < 0 || battery_percent_used < 0 || battery_percent_used > 100 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ memory_mb > ਸੋਕਖਾਤਾ[6] { ਸੋਕਖਾਤਾ[6] = memory_mb; }
+    ਜੇ battery_percent_used > ਸੋਕਖਾਤਾ[7] { ਸੋਕਖਾਤਾ[7] = battery_percent_used; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸੋਕਕੋਸ਼ਿਸ਼ਾਂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੋਕਖਾਤਾ[0]; }
+ਜਨਤਕ ਕੰਮ ਸੋਕਸਫਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੋਕਖਾਤਾ[1]; }
+ਜਨਤਕ ਕੰਮ ਸੋਕਨਕਲਾਂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੋਕਖਾਤਾ[2]; }
+ਜਨਤਕ ਕੰਮ ਸੋਕਮੁੜਜੋੜ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੋਕਖਾਤਾ[3]; }
+ਜਨਤਕ ਕੰਮ ਸੋਕਵਿਘਨ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੋਕਖਾਤਾ[4]; }
+ਜਨਤਕ ਕੰਮ ਸੋਕਵੱਧਅੰਤਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੋਕਖਾਤਾ[5]; }
+ਜਨਤਕ ਕੰਮ ਸੋਕਵੱਧਮੈਮਰੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੋਕਖਾਤਾ[6]; }
+ਜਨਤਕ ਕੰਮ ਸੋਕਬੈਟਰੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੋਕਖਾਤਾ[7]; }
+// Full ledger verdict. 0 candidate, 1 BLOCKED simulated,
+// 2 elapsed short, 3 sessions/duplicates failed,
+// 4 max gap beyond deadline, 5 impairment disruptions
+// below schedule, -1 invalid kind/elapsed/deadline/no
+// sessions recorded.
+ਜਨਤਕ ਕੰਮ ਸੋਕਖਾਤਾਫੈਸਲਾ(kind: ਪੂਰਨ੩੨, elapsed_minutes: ਪੂਰਨ੩੨, simulated: ਤਰਕ, gap_deadline_seconds: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ base = ਸੋਕਫੈਸਲਾ(kind, elapsed_minutes, ਸੋਕਖਾਤਾ[0], ਸੋਕਖਾਤਾ[1], ਸੋਕਖਾਤਾ[2], simulated);
+    ਜੇ base != 0 { ਵਾਪਸ base; }
+    ਜੇ gap_deadline_seconds < 1 { ਵਾਪਸ -1; }
+    ਜੇ ਸੋਕਖਾਤਾ[5] > gap_deadline_seconds { ਵਾਪਸ 4; }
+    ਜੇ kind == 2 && ਸੋਕਖਾਤਾ[4] < ਵਿਘਨਯੋਜਨਾ(elapsed_minutes) { ਵਾਪਸ 5; }
+    ਵਾਪਸ 0;
+}
+// Success rate in basis points (10000 = every session);
+// -1 when nothing attempted. Exact integer arithmetic.
+ਜਨਤਕ ਕੰਮ ਸੋਕਸਫਲਦਰ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸੋਕਖਾਤਾ[0] < 1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸੋਕਖਾਤਾ[1] * 10000 / ਸੋਕਖਾਤਾ[0];
+}
