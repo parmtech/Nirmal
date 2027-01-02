@@ -1,0 +1,1224 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/net HTTP server slice (N05 / NIR-LIB-10 prerequisite
+// path): reusable HTTP/1.1 request handling over lib/net
+// sockets, reusing the lib/net/http_parse request-head
+// parser. One connection at a time (sequential accept);
+// each connection is bounded: head <= 8192 bytes, body
+// <= 32768 bytes via Content-Length or chunked
+// Transfer-Encoding (decoded in place, trailers checked
+// and dropped, chunk extensions accepted), per-receive
+// timeout, Connection: close, no pipelining, no TLS
+// here (N07 separate). Transfer-Encoding together with
+// Content-Length, duplicate Transfer-Encoding, or a
+// non-chunked Transfer-Encoding is 400 (smuggling
+// guard); Expect: 100-continue gets an interim 100 when
+// the body is still outstanding, any other Expect 417.
+// Routes: at most 16, method code 1..6 as in http_parse
+// (1 GET 2 POST 3 PUT 4 DELETE 5 HEAD 6 PATCH), exact
+// path match with query string ignored, static JSON body
+// or request-body echo. Unknown path 404, known path with
+// wrong method 405, malformed head 400, oversize 413.
+// A stalled peer is cut by the receive timeout and the
+// next connection is served; one slow client cannot
+// corrupt another because request state is reset per
+// connection. Spellings PROPOSED.
+// Deepened (N05 continue): cooperative 4-slot connection
+// pool (interleaved steps, so one stalled client cannot
+// block others; single-core, no threads claimed),
+// chunked streaming responses, HEAD on GET routes
+// (headers only, incl. error responses), and a bounded
+// serve loop with stop-flag graceful shutdown + restart.
+// Chunked request bodies are decoded in both paths
+// (pool bound: decoded body <= 4096).
+ਮੋਡੀਊਲ ਐਚਟੀਟੀਪੀਸਰਵਰ;
+ਵਰਤ ਜਾਲ;
+ਵਰਤ ਐਚਟੀਟੀਪੀ;
+ਵਰਤ ਬਾਈਨਰੀ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰਵਰਪੂਲ: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰਵਰਵਿਧੀ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰਵਰਕਿਸਮ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰਵਰਰਸਤਾਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰਵਰਰਸਤਾਲੰਬਾਈ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰਵਰਸਰੀਰਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰਵਰਸਰੀਰਲੰਬਾਈ: [ਪੂਰਨ੩੨; 16];
+// ਹਾਲਤ: 0 pool used, 1 route count, 2 stop requested
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰਵਰਹਾਲਤ: [ਪੂਰਨ੩੨; 3];
+// Cooperative connection slots: 4 x 8192-byte buffers.
+// Pool bounds are tighter than the sequential path:
+// head <= 4096, body <= 4096, total <= 8192 per slot.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਥਾਂਸਰਗਰਮ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਥਾਂਸਾਕਟ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਥਾਂਕੁੱਲ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਥਾਂਸਿਰ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਥਾਂਸਮੱਗਰੀ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਥਾਂਅਟਕ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਥਾਂਉਡੀਕ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਥਾਂਬਫਰ: [ਪੂਰਨ੩੨; 32768];
+// ਮਾਪ: 0 total 1 2xx 2 4xx 3 5xx 4 bytes in 5 bytes out
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰਵਰਮਾਪਸਟੋਰ: [ਪੂਰਨ੩੨; 6];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰਵਰਮੰਗ: [ਪੂਰਨ੩੨; 40960];
+
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਸਾਫ਼() {
+    ਸਰਵਰਹਾਲਤ[0] = 0;
+    ਸਰਵਰਹਾਲਤ[1] = 0;
+    ਸਰਵਰਹਾਲਤ[2] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 6 {
+        ਸਰਵਰਮਾਪਸਟੋਰ[i] = 0;
+        i = i + 1;
+    }
+}
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਰਸਤਾਗਿਣਤੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਸਰਵਰਹਾਲਤ[1];
+}
+// Privacy-safe counters only: counts and byte totals,
+// never paths, headers or bodies.
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਮਾਪ(which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ which < 0 || which > 5 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸਰਵਰਮਾਪਸਟੋਰ[which];
+}
+// Graceful-shutdown flag: the serve loop checks it
+// between connections and then closes the listener.
+// It does not interrupt a connection in flight; that
+// connection is bounded by its own timeouts. Clear it
+// before restarting a server in the same process.
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਬੰਦਮੰਗੋ() {
+    ਸਰਵਰਹਾਲਤ[2] = 1;
+}
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਬੰਦਸਾਫ਼() {
+    ਸਰਵਰਹਾਲਤ[2] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਬੰਦਮੰਗੀ() -> ਤਰਕ {
+    ਵਾਪਸ ਸਰਵਰਹਾਲਤ[2] != 0;
+}
+ਕੰਮ ਸਰਵਰਰਸਤਾਠੀਕ(method: ਪੂਰਨ੩੨, path: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ method < 1 || method > 6 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n = ਲੰਬਾਈ(path);
+    ਜੇ n < 1 || n > 512 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਬਾਈਟ(path, 0) != 47 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = ਬਾਈਟ(path, i);
+        ਜੇ b <= 32 || b == 127 || b == 63 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    // Duplicate method+path is refused, never replaced.
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ਸਰਵਰਹਾਲਤ[1] {
+        ਜੇ ਸਰਵਰਵਿਧੀ[r] == method
+            && ਸਰਵਰਰਸਤਾਲੰਬਾਈ[r] == n {
+            ਬਦਲ k = 0;
+            ਬਦਲ same = 1;
+            ਜਦਤੱਕ k < n {
+                ਜੇ ਸਰਵਰਪੂਲ[ਸਰਵਰਰਸਤਾਸ਼ੁਰੂ[r] + k]
+                    != ਬਾਈਟ(path, k) { same = 0; }
+                k = k + 1;
+            }
+            ਜੇ same == 1 { ਵਾਪਸ ਝੂਠ; }
+        }
+        r = r + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਸਰਵਰਪੂਲਪਾਓ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ ਸਰਵਰਹਾਲਤ[0] > 16384 - n { ਵਾਪਸ -1; }
+    ਰੱਖ start = ਸਰਵਰਹਾਲਤ[0];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਸਰਵਰਪੂਲ[start + i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    ਸਰਵਰਹਾਲਤ[0] = start + n;
+    ਵਾਪਸ start;
+}
+// Register a static-body route. Body is sent as
+// application/json exactly as given.
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਰਸਤਾ(method: ਪੂਰਨ੩੨, path: ਲਿਖਤ,
+        body: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਸਰਵਰਹਾਲਤ[1] >= 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲੰਬਾਈ(body) > 8192 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਸਰਵਰਰਸਤਾਠੀਕ(method, path) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ pstart = ਸਰਵਰਪੂਲਪਾਓ(path);
+    ਜੇ pstart < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ bstart = ਸਰਵਰਪੂਲਪਾਓ(body);
+    ਜੇ bstart < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ r = ਸਰਵਰਹਾਲਤ[1];
+    ਸਰਵਰਵਿਧੀ[r] = method;
+    ਸਰਵਰਕਿਸਮ[r] = 0;
+    ਸਰਵਰਰਸਤਾਸ਼ੁਰੂ[r] = pstart;
+    ਸਰਵਰਰਸਤਾਲੰਬਾਈ[r] = ਲੰਬਾਈ(path);
+    ਸਰਵਰਸਰੀਰਸ਼ੁਰੂ[r] = bstart;
+    ਸਰਵਰਸਰੀਰਲੰਬਾਈ[r] = ਲੰਬਾਈ(body);
+    ਸਰਵਰਹਾਲਤ[1] = r + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Register an echo route: the request body is returned
+// byte-exact as application/octet-stream.
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਗੂੰਜਰਸਤਾ(method: ਪੂਰਨ੩੨,
+        path: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਸਰਵਰਹਾਲਤ[1] >= 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਸਰਵਰਰਸਤਾਠੀਕ(method, path) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ pstart = ਸਰਵਰਪੂਲਪਾਓ(path);
+    ਜੇ pstart < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ r = ਸਰਵਰਹਾਲਤ[1];
+    ਸਰਵਰਵਿਧੀ[r] = method;
+    ਸਰਵਰਕਿਸਮ[r] = 1;
+    ਸਰਵਰਰਸਤਾਸ਼ੁਰੂ[r] = pstart;
+    ਸਰਵਰਰਸਤਾਲੰਬਾਈ[r] = ਲੰਬਾਈ(path);
+    ਸਰਵਰਸਰੀਰਸ਼ੁਰੂ[r] = 0;
+    ਸਰਵਰਸਰੀਰਲੰਬਾਈ[r] = 0;
+    ਸਰਵਰਹਾਲਤ[1] = r + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Register a streaming route: the static body is sent
+// with Transfer-Encoding: chunked in chunks of at most
+// 1024 bytes, each chunk written separately, so a slow
+// reader sees partial output before the body completes.
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਧਾਰਾਰਸਤਾ(method: ਪੂਰਨ੩੨, path: ਲਿਖਤ,
+        body: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਸਰਵਰਹਾਲਤ[1] >= 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲੰਬਾਈ(body) > 8192 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਸਰਵਰਰਸਤਾਠੀਕ(method, path) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ pstart = ਸਰਵਰਪੂਲਪਾਓ(path);
+    ਜੇ pstart < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ bstart = ਸਰਵਰਪੂਲਪਾਓ(body);
+    ਜੇ bstart < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ r = ਸਰਵਰਹਾਲਤ[1];
+    ਸਰਵਰਵਿਧੀ[r] = method;
+    ਸਰਵਰਕਿਸਮ[r] = 2;
+    ਸਰਵਰਰਸਤਾਸ਼ੁਰੂ[r] = pstart;
+    ਸਰਵਰਰਸਤਾਲੰਬਾਈ[r] = ਲੰਬਾਈ(path);
+    ਸਰਵਰਸਰੀਰਸ਼ੁਰੂ[r] = bstart;
+    ਸਰਵਰਸਰੀਰਲੰਬਾਈ[r] = ਲੰਬਾਈ(body);
+    ਸਰਵਰਹਾਲਤ[1] = r + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਸਰਵਰਸ਼ਬਦ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(ਬਾਈਟ(s, i)) < 0 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਸਰਵਰਸੰਖਿਆ(n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ n < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ n == 0 { ਵਾਪਸ ਸਰਵਰਸ਼ਬਦ("0"); }
+    ਬਦਲ digits = 0;
+    ਬਦਲ t = n;
+    ਜਦਤੱਕ t > 0 {
+        digits = digits + 1;
+        t = t / 10;
+    }
+    ਬਦਲ div = 1;
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < digits {
+        div = div * 10;
+        i = i + 1;
+    }
+    ਜਦਤੱਕ div > 0 {
+        ਰੱਖ d = n / div;
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(48 + d % 10) < 0 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        div = div / 10;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Send one complete response and close. body_source:
+// 0 literal text, 1 route pool body, 2 request body,
+// 3 headers only with request-body length (HEAD echo),
+// 4 headers only with route-body length (HEAD static),
+// 5 headers only with literal length (HEAD error).
+// packed_source = source * 16 + route;
+// packed_body = body_start * 32769 + body_len
+// (native backend supports at most 8 parameters).
+ਕੰਮ ਸਰਵਰਜਵਾਬ(fd: ਪੂਰਨ੩੨, code: ਪੂਰਨ੩੨,
+        reason: ਲਿਖਤ, ctype: ਲਿਖਤ, body_text: ਲਿਖਤ,
+        packed_source: ਪੂਰਨ੩੨, packed_body: ਪੂਰਨ੩੨,
+        timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ body_source = packed_source / 16;
+    ਰੱਖ route = packed_source % 16;
+    ਰੱਖ req_body_start = packed_body / 32769;
+    ਰੱਖ req_body_len = packed_body % 32769;
+    ਬਦਲ body_len = 0;
+    ਜੇ body_source == 0 { body_len = ਲੰਬਾਈ(body_text); }
+    ਜੇ body_source == 1 {
+        body_len = ਸਰਵਰਸਰੀਰਲੰਬਾਈ[route];
+    }
+    ਜੇ body_source == 2 || body_source == 3 {
+        body_len = req_body_len;
+    }
+    ਜੇ body_source == 4 {
+        body_len = ਸਰਵਰਸਰੀਰਲੰਬਾਈ[route];
+    }
+    ਜੇ body_source == 5 { body_len = ਲੰਬਾਈ(body_text); }
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਰੱਖ ok1 = ਸਰਵਰਸ਼ਬਦ("HTTP/1.1 ");
+    ਰੱਖ ok2 = ਸਰਵਰਸੰਖਿਆ(code);
+    ਰੱਖ ok3 = ਸਰਵਰਸ਼ਬਦ(" ");
+    ਰੱਖ ok4 = ਸਰਵਰਸ਼ਬਦ(reason);
+    ਰੱਖ ok5 = ਸਰਵਰਸ਼ਬਦ("\r\nContent-Type: ");
+    ਰੱਖ ok6 = ਸਰਵਰਸ਼ਬਦ(ctype);
+    ਰੱਖ ok7 = ਸਰਵਰਸ਼ਬਦ("\r\nContent-Length: ");
+    ਰੱਖ ok8 = ਸਰਵਰਸੰਖਿਆ(body_len);
+    ਰੱਖ ok9 = ਸਰਵਰਸ਼ਬਦ("\r\nConnection: close\r\n\r\n");
+    ਜੇ !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6
+        || !ok7 || !ok8 || !ok9 {
+        ਜਾਲ::ਬੰਦਜਾਲ(fd);
+        ਵਾਪਸ -2;
+    }
+    ਬਦਲ i = 0;
+    ਜੇ body_source == 0 {
+        ਜੇ !ਸਰਵਰਸ਼ਬਦ(body_text) {
+            ਜਾਲ::ਬੰਦਜਾਲ(fd);
+            ਵਾਪਸ -2;
+        }
+    }
+    ਜੇ body_source == 1 {
+        ਜਦਤੱਕ i < body_len {
+            ਰੱਖ b = ਸਰਵਰਪੂਲ[ਸਰਵਰਸਰੀਰਸ਼ੁਰੂ[route] + i];
+            ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b) < 0 {
+                ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                ਵਾਪਸ -2;
+            }
+            i = i + 1;
+        }
+    }
+    ਜੇ body_source == 2 {
+        ਜਦਤੱਕ i < body_len {
+            ਰੱਖ b = ਸਰਵਰਮੰਗ[req_body_start + i];
+            ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b) < 0 {
+                ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                ਵਾਪਸ -2;
+            }
+            i = i + 1;
+        }
+    }
+    ਰੱਖ out = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+    ਰੱਖ sent = ਜਾਲ::ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(fd, out, 8192,
+        timeout_ms);
+    ਜਾਲ::ਬੰਦਜਾਲ(fd);
+    ਜੇ sent != ਲੰਬਾਈ(out) { ਵਾਪਸ -2; }
+    ਸਰਵਰਮਾਪਸਟੋਰ[0] = ਸਰਵਰਮਾਪਸਟੋਰ[0] + 1;
+    ਜੇ code >= 200 && code < 300 {
+        ਸਰਵਰਮਾਪਸਟੋਰ[1] = ਸਰਵਰਮਾਪਸਟੋਰ[1] + 1;
+    }
+    ਜੇ code >= 400 && code < 500 {
+        ਸਰਵਰਮਾਪਸਟੋਰ[2] = ਸਰਵਰਮਾਪਸਟੋਰ[2] + 1;
+    }
+    ਜੇ code >= 500 {
+        ਸਰਵਰਮਾਪਸਟੋਰ[3] = ਸਰਵਰਮਾਪਸਟੋਰ[3] + 1;
+    }
+    ਸਰਵਰਮਾਪਸਟੋਰ[5] = ਸਰਵਰਮਾਪਸਟੋਰ[5] + sent;
+    ਵਾਪਸ code;
+}
+
+ਕੰਮ ਸਰਵਰਹੈਕਸ(n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ n < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ n == 0 {
+        ਵਾਪਸ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(48) >= 0;
+    }
+    ਬਦਲ digits = 0;
+    ਬਦਲ t = n;
+    ਜਦਤੱਕ t > 0 {
+        digits = digits + 1;
+        t = t / 16;
+    }
+    ਬਦਲ div = 1;
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < digits {
+        div = div * 16;
+        i = i + 1;
+    }
+    ਜਦਤੱਕ div > 0 {
+        ਰੱਖ d = (n / div) % 16;
+        ਬਦਲ c = 48 + d;
+        ਜੇ d > 9 { c = 87 + d; }
+        ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(c) < 0 { ਵਾਪਸ ਝੂਠ; }
+        div = div / 16;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Chunked streaming response for a kind-2 route, then
+// close. packed = route * 2 + head_only. HEAD sends the
+// same headers and no chunks. Returns 200, or -2 when a
+// write fails mid-stream (prefix may already be sent).
+ਕੰਮ ਸਰਵਰਧਾਰਾਜਵਾਬ(fd: ਪੂਰਨ੩੨, packed: ਪੂਰਨ੩੨,
+        timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ route = packed / 2;
+    ਰੱਖ head_only = packed % 2;
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਰੱਖ ok = ਸਰਵਰਸ਼ਬਦ("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
+    ਜੇ !ok {
+        ਜਾਲ::ਬੰਦਜਾਲ(fd);
+        ਵਾਪਸ -2;
+    }
+    ਰੱਖ head = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+    ਬਦਲ sent = ਜਾਲ::ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(fd, head, 8192,
+        timeout_ms);
+    ਜੇ sent != ਲੰਬਾਈ(head) {
+        ਜਾਲ::ਬੰਦਜਾਲ(fd);
+        ਵਾਪਸ -2;
+    }
+    ਬਦਲ pos = 0;
+    ਜੇ head_only == 0 {
+        ਜਦਤੱਕ pos < ਸਰਵਰਸਰੀਰਲੰਬਾਈ[route] {
+            ਬਦਲ len = 1024;
+            ਜੇ len > ਸਰਵਰਸਰੀਰਲੰਬਾਈ[route] - pos {
+                len = ਸਰਵਰਸਰੀਰਲੰਬਾਈ[route] - pos;
+            }
+            ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+            ਜੇ !ਸਰਵਰਹੈਕਸ(len)
+                || !ਸਰਵਰਸ਼ਬਦ("\r\n") {
+                ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                ਵਾਪਸ -2;
+            }
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < len {
+                ਰੱਖ b = ਸਰਵਰਪੂਲ[ਸਰਵਰਸਰੀਰਸ਼ੁਰੂ[route]
+                    + pos + i];
+                ਜੇ ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(b) < 0 {
+                    ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                    ਵਾਪਸ -2;
+                }
+                i = i + 1;
+            }
+            ਜੇ !ਸਰਵਰਸ਼ਬਦ("\r\n") {
+                ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                ਵਾਪਸ -2;
+            }
+            ਰੱਖ chunk = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+            ਰੱਖ n = ਜਾਲ::ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(fd, chunk,
+                8192, timeout_ms);
+            ਜੇ n != ਲੰਬਾਈ(chunk) {
+                ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                ਵਾਪਸ -2;
+            }
+            sent = sent + n;
+            pos = pos + len;
+        }
+        ਰੱਖ tail = "0\r\n\r\n";
+        ਰੱਖ n2 = ਜਾਲ::ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(fd, tail, 8192,
+            timeout_ms);
+        ਜੇ n2 != ਲੰਬਾਈ(tail) {
+            ਜਾਲ::ਬੰਦਜਾਲ(fd);
+            ਵਾਪਸ -2;
+        }
+        sent = sent + n2;
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(fd);
+    ਸਰਵਰਮਾਪਸਟੋਰ[0] = ਸਰਵਰਮਾਪਸਟੋਰ[0] + 1;
+    ਸਰਵਰਮਾਪਸਟੋਰ[1] = ਸਰਵਰਮਾਪਸਟੋਰ[1] + 1;
+    ਸਰਵਰਮਾਪਸਟੋਰ[5] = ਸਰਵਰਮਾਪਸਟੋਰ[5] + sent;
+    ਵਾਪਸ 200;
+}
+// Case-insensitive equality of head[start..start+len]
+// with a lowercase word.
+ਕੰਮ ਸਰਵਰਮੁੱਲਬਰਾਬਰ(head: ਲਿਖਤ, start: ਪੂਰਨ੩੨,
+        len: ਪੂਰਨ੩੨, word: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ len != ਲੰਬਾਈ(word) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ a = ਬਾਈਟ(head, start + i);
+        ਜੇ a >= 65 && a <= 90 { a = a + 32; }
+        ਜੇ a != ਬਾਈਟ(word, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Stage the head in ਸਰਵਰਮੰਗ[0..head_end] as text.
+ਕੰਮ ਸਰਵਰਸਿਰਪਾਠ(head_end: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < head_end {
+        ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(ਸਰਵਰਮੰਗ[k]);
+        k = k + 1;
+    }
+    ਵਾਪਸ ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+}
+// True when the staged head carries exactly one
+// Expect: 100-continue header.
+ਕੰਮ ਸਰਵਰਉਡੀਕ(head_end: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ head = ਸਰਵਰਸਿਰਪਾਠ(head_end);
+    ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਗਿਣਤੀ(head, "Expect")
+        != 1 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ਸਰਵਰਮੁੱਲਬਰਾਬਰ(head,
+        ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਮੁੱਲਸ਼ੁਰੂ(head, "Expect"),
+        ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਮੁੱਲਲੰਬਾਈ(head, "Expect"),
+        "100-continue");
+}
+// Validate the request head staged in ਸਰਵਰਮੰਗ[0..head_end]
+// with the strict parser. Returns Content-Length (>= 0,
+// absent = 0), -1 malformed (400), -2 declared body over
+// 32768 (413), -3 chunked Transfer-Encoding (body framed
+// by chunks, decoded by ਸਰਵਰਟੁਕੜੇ), or -4 an Expect this
+// server does not honour (417). Chunked together with
+// Content-Length, duplicate Transfer-Encoding, and any
+// other Transfer-Encoding value are -1, never guessed.
+ਕੰਮ ਸਰਵਰਸਿਰਜਾਂਚ(head_end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ head = ਸਰਵਰਸਿਰਪਾਠ(head_end);
+    ਜੇ !ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਠੀਕ(head) { ਵਾਪਸ -1; }
+    ਰੱਖ te = ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਗਿਣਤੀ(head,
+        "Transfer-Encoding");
+    ਜੇ te < 0 || te > 1 { ਵਾਪਸ -1; }
+    ਰੱਖ expect = ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਗਿਣਤੀ(head,
+        "Expect");
+    ਜੇ expect < 0 { ਵਾਪਸ -1; }
+    ਜੇ expect > 1 { ਵਾਪਸ -4; }
+    ਜੇ expect == 1 && !ਸਰਵਰਮੁੱਲਬਰਾਬਰ(head,
+        ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਮੁੱਲਸ਼ੁਰੂ(head, "Expect"),
+        ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਮੁੱਲਲੰਬਾਈ(head, "Expect"),
+        "100-continue") {
+        ਵਾਪਸ -4;
+    }
+    ਰੱਖ cl = ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਮੱਗਰੀਡੰਬਾਈ(head);
+    ਜੇ te == 1 {
+        // Any Content-Length beside chunked framing is
+        // a smuggling shape: refuse, do not pick one.
+        ਜੇ cl != -1 { ਵਾਪਸ -1; }
+        ਜੇ !ਸਰਵਰਮੁੱਲਬਰਾਬਰ(head,
+            ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਮੁੱਲਸ਼ੁਰੂ(head,
+                "Transfer-Encoding"),
+            ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਮੁੱਲਲੰਬਾਈ(head,
+                "Transfer-Encoding"),
+            "chunked") {
+            ਵਾਪਸ -1;
+        }
+        ਵਾਪਸ -3;
+    }
+    ਜੇ cl == -2 { ਵਾਪਸ -1; }
+    ਜੇ cl < 0 { ਵਾਪਸ 0; }
+    ਜੇ cl > 32768 { ਵਾਪਸ -2; }
+    ਵਾਪਸ cl;
+}
+ਕੰਮ ਸਰਵਰਹੈਕਸਮੁੱਲ(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਜੇ b >= 65 && b <= 70 { ਵਾਪਸ b - 55; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ ਸਰਵਰਟੋਕਨ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b >= 65 && b <= 90 || b >= 97 && b <= 122
+        || b >= 48 && b <= 57 {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ b == 33 || b == 35 || b == 36 || b == 37
+        || b == 38 || b == 39 || b == 42 || b == 43
+        || b == 45 || b == 46 || b == 94 || b == 95
+        || b == 96 || b == 124 || b == 126 {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+// Index of the CR ending the staged line at pos, -1 when
+// more bytes could still complete it, -2 malformed
+// (bare LF/CR, control byte, line over max_len).
+ਕੰਮ ਸਰਵਰਲਾਈਨਅੰਤ(pos: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨,
+        max_len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ j = pos;
+    ਬਦਲ scanning = 1;
+    ਜਦਤੱਕ scanning == 1 {
+        ਜੇ j >= total {
+            ਜੇ j - pos > max_len { ਵਾਪਸ -2; }
+            ਵਾਪਸ -1;
+        }
+        ਰੱਖ b = ਸਰਵਰਮੰਗ[j];
+        ਜੇ b == 13 {
+            ਜੇ j + 1 >= total { ਵਾਪਸ -1; }
+            ਜੇ ਸਰਵਰਮੰਗ[j + 1] != 10 { ਵਾਪਸ -2; }
+            ਵਾਪਸ j;
+        }
+        ਜੇ b == 10 || b < 32 && b != 9 || b == 127 {
+            ਵਾਪਸ -2;
+        }
+        j = j + 1;
+        ਜੇ j - pos > max_len { ਵਾਪਸ -2; }
+    }
+    ਵਾਪਸ -2;
+}
+// Scan (decode=0) or decode in place (decode=1) a
+// chunked body staged in ਸਰਵਰਮੰਗ[head_end..total].
+// Returns the decoded body length when the terminal
+// chunk and trailers are complete, -1 when more bytes
+// could complete it, -2 malformed framing, -3 decoded
+// body over limit. Decoding writes at head_end+out,
+// always behind the read position, so it cannot clobber
+// unread framing. Callers scan first and decode only a
+// complete body, so a partial body is never half-decoded.
+ਕੰਮ ਸਰਵਰਟੁਕੜੇ(head_end: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨,
+        limit: ਪੂਰਨ੩੨, decode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ pos = head_end;
+    ਬਦਲ out = 0;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਰੱਖ line_end = ਸਰਵਰਲਾਈਨਅੰਤ(pos, total, 128);
+        ਜੇ line_end < 0 { ਵਾਪਸ line_end; }
+        ਬਦਲ p = pos;
+        ਬਦਲ digits = 0;
+        ਬਦਲ size = 0;
+        ਜਦਤੱਕ p < line_end
+            && ਸਰਵਰਹੈਕਸਮੁੱਲ(ਸਰਵਰਮੰਗ[p]) >= 0 {
+            ਜੇ size <= limit {
+                size = size * 16
+                    + ਸਰਵਰਹੈਕਸਮੁੱਲ(ਸਰਵਰਮੰਗ[p]);
+            }
+            digits = digits + 1;
+            p = p + 1;
+        }
+        ਜੇ digits == 0 { ਵਾਪਸ -2; }
+        // Optional chunk extensions: ; token [= token].
+        ਬਦਲ ext_done = 0;
+        ਜਦਤੱਕ ext_done == 0 {
+            ਜਦਤੱਕ p < line_end && (ਸਰਵਰਮੰਗ[p] == 32
+                || ਸਰਵਰਮੰਗ[p] == 9) {
+                p = p + 1;
+            }
+            ਜੇ p >= line_end {
+                ext_done = 1;
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ ਸਰਵਰਮੰਗ[p] != 59 { ਵਾਪਸ -2; }
+                p = p + 1;
+                ਜਦਤੱਕ p < line_end
+                    && (ਸਰਵਰਮੰਗ[p] == 32
+                    || ਸਰਵਰਮੰਗ[p] == 9) {
+                    p = p + 1;
+                }
+                ਰੱਖ tstart = p;
+                ਜਦਤੱਕ p < line_end
+                    && ਸਰਵਰਟੋਕਨ(ਸਰਵਰਮੰਗ[p]) {
+                    p = p + 1;
+                }
+                ਜੇ p == tstart { ਵਾਪਸ -2; }
+                ਜਦਤੱਕ p < line_end
+                    && (ਸਰਵਰਮੰਗ[p] == 32
+                    || ਸਰਵਰਮੰਗ[p] == 9) {
+                    p = p + 1;
+                }
+                ਜੇ p < line_end && ਸਰਵਰਮੰਗ[p] == 61 {
+                    p = p + 1;
+                    ਜਦਤੱਕ p < line_end
+                        && (ਸਰਵਰਮੰਗ[p] == 32
+                        || ਸਰਵਰਮੰਗ[p] == 9) {
+                        p = p + 1;
+                    }
+                    ਰੱਖ vstart = p;
+                    ਜਦਤੱਕ p < line_end
+                        && ਸਰਵਰਟੋਕਨ(ਸਰਵਰਮੰਗ[p]) {
+                        p = p + 1;
+                    }
+                    ਜੇ p == vstart { ਵਾਪਸ -2; }
+                }
+            }
+        }
+        ਜੇ size > limit - out { ਵਾਪਸ -3; }
+        pos = line_end + 2;
+        ਜੇ size == 0 {
+            // Trailers: at most 32 token: value lines,
+            // then the empty line ends the body.
+            ਬਦਲ trailers = 0;
+            ਬਦਲ tdone = 0;
+            ਜਦਤੱਕ tdone == 0 {
+                ਰੱਖ tend = ਸਰਵਰਲਾਈਨਅੰਤ(pos, total,
+                    1024);
+                ਜੇ tend < 0 { ਵਾਪਸ tend; }
+                ਜੇ tend == pos { ਵਾਪਸ out; }
+                ਬਦਲ q = pos;
+                ਜਦਤੱਕ q < tend
+                    && ਸਰਵਰਟੋਕਨ(ਸਰਵਰਮੰਗ[q]) {
+                    q = q + 1;
+                }
+                ਜੇ q == pos || q >= tend
+                    || ਸਰਵਰਮੰਗ[q] != 58 {
+                    ਵਾਪਸ -2;
+                }
+                trailers = trailers + 1;
+                ਜੇ trailers > 32 { ਵਾਪਸ -2; }
+                pos = tend + 2;
+            }
+        }
+        ਜੇ total < pos + size + 2 {
+            ਜੇ total > pos + size
+                && ਸਰਵਰਮੰਗ[pos + size] != 13 {
+                ਵਾਪਸ -2;
+            }
+            ਵਾਪਸ -1;
+        }
+        ਜੇ ਸਰਵਰਮੰਗ[pos + size] != 13
+            || ਸਰਵਰਮੰਗ[pos + size + 1] != 10 {
+            ਵਾਪਸ -2;
+        }
+        ਜੇ decode == 1 {
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < size {
+                ਸਰਵਰਮੰਗ[head_end + out + i]
+                    = ਸਰਵਰਮੰਗ[pos + i];
+                i = i + 1;
+            }
+        }
+        out = out + size;
+        pos = pos + size + 2;
+    }
+    ਵਾਪਸ out;
+}
+// Dispatch a complete request staged in ਸਰਵਰਮੰਗ and
+// send the response (closing fd). HEAD (method 5) on a
+// GET route returns GET headers with no body; HEAD
+// error responses are likewise headers only.
+ਕੰਮ ਸਰਵਰਭੇਜੋ(fd: ਪੂਰਨ੩੨, head_end: ਪੂਰਨ੩੨,
+        content_length: ਪੂਰਨ੩੨,
+        timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਾਈਨਰੀ::ਖਾਲੀਬਾਈਨਰੀ();
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < head_end {
+        ਬਾਈਨਰੀ::ਜੋੜੋਬਾਈਨਰੀ(ਸਰਵਰਮੰਗ[k]);
+        k = k + 1;
+    }
+    ਰੱਖ head = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
+    ਰੱਖ method = ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਵਿਧੀ(head);
+    ਰੱਖ tstart = ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਨਿਸ਼ਾਨਾਸ਼ੁਰੂ(head);
+    ਬਦਲ tlen = ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਨਿਸ਼ਾਨਾਲੰਬਾਈ(head);
+    ਬਦਲ q = 0;
+    ਜਦਤੱਕ q < tlen {
+        ਜੇ ਬਾਈਟ(head, tstart + q) == 63 { tlen = q; }
+        q = q + 1;
+    }
+    ਬਦਲ err_source = 0;
+    ਜੇ method == 5 { err_source = 5; }
+    ਬਦਲ known_path = 0;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < ਸਰਵਰਹਾਲਤ[1] {
+        ਜੇ ਸਰਵਰਰਸਤਾਲੰਬਾਈ[r] == tlen {
+            ਬਦਲ i = 0;
+            ਬਦਲ same = 1;
+            ਜਦਤੱਕ i < tlen {
+                ਜੇ ਸਰਵਰਪੂਲ[ਸਰਵਰਰਸਤਾਸ਼ੁਰੂ[r] + i]
+                    != ਬਾਈਟ(head, tstart + i) {
+                    same = 0;
+                }
+                i = i + 1;
+            }
+            ਜੇ same == 1 {
+                known_path = 1;
+                ਜੇ ਸਰਵਰਵਿਧੀ[r] == method
+                    || method == 5
+                    && ਸਰਵਰਵਿਧੀ[r] == 1 {
+                    ਜੇ ਸਰਵਰਕਿਸਮ[r] == 2 {
+                        ਬਦਲ head_only = 0;
+                        ਜੇ method == 5 { head_only = 1; }
+                        ਵਾਪਸ ਸਰਵਰਧਾਰਾਜਵਾਬ(fd,
+                            r * 2 + head_only, timeout_ms);
+                    }
+                    ਜੇ ਸਰਵਰਕਿਸਮ[r] == 1 {
+                        ਬਦਲ src = 2;
+                        ਜੇ method == 5 { src = 3; }
+                        ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 200, "OK", "application/octet-stream", "", src * 16 + r, head_end * 32769 + content_length, timeout_ms);
+                    }
+                    ਬਦਲ src2 = 1;
+                    ਜੇ method == 5 { src2 = 4; }
+                    ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 200, "OK", "application/json", "", src2 * 16 + r, head_end * 32769 + content_length, timeout_ms);
+                }
+            }
+        }
+        r = r + 1;
+    }
+    ਜੇ known_path == 1 {
+        ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 405, "Method Not Allowed", "application/json", "{\"error\":\"method_not_allowed\"}", err_source * 16 + 0, 0 * 32769 + 0, timeout_ms);
+    }
+    ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 404, "Not Found", "application/json", "{\"error\":\"not_found\"}", err_source * 16 + 0, 0 * 32769 + 0, timeout_ms);
+}
+// Index just past the CRLFCRLF head terminator, or -1.
+ਕੰਮ ਸਰਵਰਸਿਰਅੰਤ(total: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + 3 < total {
+        ਜੇ ਸਰਵਰਮੰਗ[i] == 13 && ਸਰਵਰਮੰਗ[i + 1] == 10
+            && ਸਰਵਰਮੰਗ[i + 2] == 13
+            && ਸਰਵਰਮੰਗ[i + 3] == 10 {
+            ਵਾਪਸ i + 4;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Serve exactly one connection on listener. Returns the
+// HTTP status sent, -1 when no client arrived within
+// timeout_ms, -2 on I/O failure or empty/stalled input
+// (connection closed, nothing sent). timeout_ms bounds
+// accept and each receive/send step.
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਇੱਕ(listener: ਪੂਰਨ੩੨,
+        timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ listener < 0 || timeout_ms < 0
+        || timeout_ms > 3600000 { ਵਾਪਸ -2; }
+    ਰੱਖ fd = ਜਾਲ::ਮੰਨੋਜਾਲ(listener, timeout_ms);
+    ਜੇ fd < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ total = 0;
+    ਬਦਲ head_end = -1;
+    ਬਦਲ content_length = -1;
+    ਬਦਲ chunked = 0;
+    ਬਦਲ decoded = -1;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਜੇ chunked == 1 && head_end >= 0 {
+            ਰੱਖ scan = ਸਰਵਰਟੁਕੜੇ(head_end, total,
+                32768, 0);
+            ਜੇ scan >= 0 {
+                decoded = scan;
+                done = 1;
+            }
+            ਜੇ scan == -2 {
+                ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 400, "Bad Request", "application/json", "{\"error\":\"bad_request\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+            }
+            ਜੇ scan == -3 {
+                ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 413, "Payload Too Large", "application/json", "{\"error\":\"too_large\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+            }
+        }
+        ਜੇ done == 0 && head_end >= 0 && chunked == 0
+            && content_length >= 0
+            && total >= head_end + content_length {
+            done = 1;
+        }
+        ਜੇ done == 0 {
+            ਬਦਲ want = 8192;
+            ਜੇ want > 40960 - total {
+                want = 40960 - total;
+            }
+            ਜੇ want <= 0 {
+                ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 413, "Payload Too Large", "application/json", "{\"error\":\"too_large\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+            }
+            ਰੱਖ n = ਜਾਲ::ਲਓਜਾਲ(fd, want, timeout_ms);
+            ਜੇ n < 0 {
+                // Stalled or failed peer: close, send
+                // nothing, stay usable for the next client.
+                ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                ਵਾਪਸ -2;
+            }
+            ਜੇ n == 0 {
+                ਜੇ total == 0 {
+                    ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                    ਵਾਪਸ -2;
+                }
+                done = 1;
+            } ਨਹੀਂਤਾਂ {
+                ਬਦਲ i = 0;
+                ਜਦਤੱਕ i < n {
+                    ਸਰਵਰਮੰਗ[total + i] = ਜਾਲ::ਬਾਈਟਜਾਲ(i);
+                    i = i + 1;
+                }
+                total = total + n;
+                ਸਰਵਰਮਾਪਸਟੋਰ[4] = ਸਰਵਰਮਾਪਸਟੋਰ[4] + n;
+                ਜੇ head_end < 0 {
+                    head_end = ਸਰਵਰਸਿਰਅੰਤ(total);
+                    ਜੇ head_end < 0 && total > 8192 {
+                        ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 413, "Payload Too Large", "application/json", "{\"error\":\"too_large\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+                    }
+                    ਜੇ head_end > 8192 {
+                        ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 413, "Payload Too Large", "application/json", "{\"error\":\"too_large\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+                    }
+                    ਜੇ head_end >= 0 {
+                        ਰੱਖ cl = ਸਰਵਰਸਿਰਜਾਂਚ(head_end);
+                        ਜੇ cl == -1 {
+                            ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 400, "Bad Request", "application/json", "{\"error\":\"bad_request\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+                        }
+                        ਜੇ cl == -2 {
+                            ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 413, "Payload Too Large", "application/json", "{\"error\":\"too_large\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+                        }
+                        ਜੇ cl == -4 {
+                            ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 417, "Expectation Failed", "application/json", "{\"error\":\"expectation_failed\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+                        }
+                        ਜੇ cl == -3 {
+                            chunked = 1;
+                            content_length = 0;
+                        } ਨਹੀਂਤਾਂ {
+                            content_length = cl;
+                        }
+                        // Interim 100 only while the body
+                        // is still outstanding.
+                        ਬਦਲ outstanding = 0;
+                        ਜੇ chunked == 1 {
+                            ਜੇ ਸਰਵਰਟੁਕੜੇ(head_end, total,
+                                32768, 0) == -1 {
+                                outstanding = 1;
+                            }
+                        }
+                        ਜੇ chunked == 0
+                            && total < head_end
+                            + content_length {
+                            outstanding = 1;
+                        }
+                        ਜੇ outstanding == 1
+                            && ਸਰਵਰਉਡੀਕ(head_end) {
+                            ਰੱਖ interim = "HTTP/1.1 100 Continue\r\n\r\n";
+                            ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(fd, interim,
+                                timeout_ms)
+                                != ਲੰਬਾਈ(interim) {
+                                ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                                ਵਾਪਸ -2;
+                            }
+                            ਸਰਵਰਮਾਪਸਟੋਰ[5]
+                                = ਸਰਵਰਮਾਪਸਟੋਰ[5]
+                                + ਲੰਬਾਈ(interim);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ਜੇ head_end < 0 {
+        ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 400, "Bad Request", "application/json", "{\"error\":\"bad_request\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+    }
+    ਜੇ chunked == 1 {
+        ਜੇ decoded < 0 {
+            // Peer closed before the terminal chunk.
+            ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 400, "Bad Request", "application/json", "{\"error\":\"bad_request\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+        }
+        ਜੇ ਸਰਵਰਟੁਕੜੇ(head_end, total, 32768, 1)
+            != decoded {
+            ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 400, "Bad Request", "application/json", "{\"error\":\"bad_request\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+        }
+        ਵਾਪਸ ਸਰਵਰਭੇਜੋ(fd, head_end, decoded,
+            timeout_ms);
+    }
+    ਜੇ total < head_end + content_length {
+        ਵਾਪਸ ਸਰਵਰਜਵਾਬ(fd, 400, "Bad Request", "application/json", "{\"error\":\"bad_request\"}", 0 * 16 + 0, 0 * 32769 + 0, timeout_ms);
+    }
+    ਵਾਪਸ ਸਰਵਰਭੇਜੋ(fd, head_end, content_length,
+        timeout_ms);
+}
+
+// ---- Cooperative connection pool (concurrency) ----
+// One step: accept into free slots (poll), then give
+// each active slot one bounded receive of wait_ms and
+// dispatch any request that completed. A stalled slot
+// delays a step by at most wait_ms and never blocks a
+// ready client behind it in later steps; request state
+// is per-slot, so clients cannot corrupt each other.
+// A slot with max_stall consecutive empty steps is
+// closed silently (reaped). Returns responses completed
+// this step, or -1 on invalid input. This is interleaved
+// single-core concurrency, not threads: the module state
+// is plain storage under the --single-core promise.
+ਕੰਮ ਥਾਂਮੁਕਤ(slot: ਪੂਰਨ੩੨) {
+    ਥਾਂਸਰਗਰਮ[slot] = 0;
+    ਥਾਂਸਾਕਟ[slot] = -1;
+    ਥਾਂਕੁੱਲ[slot] = 0;
+    ਥਾਂਸਿਰ[slot] = -1;
+    ਥਾਂਸਮੱਗਰੀ[slot] = -1;
+    ਥਾਂਅਟਕ[slot] = 0;
+    ਥਾਂਉਡੀਕ[slot] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਥਾਂਸਰਗਰਮ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਜੇ ਥਾਂਸਰਗਰਮ[i] != 0 { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Close every active slot connection; returns how many
+// were closed. This is pool shutdown/cancellation: no
+// response is sent for in-flight requests.
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਥਾਂਬੰਦ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਜੇ ਥਾਂਸਰਗਰਮ[i] != 0 {
+            ਜਾਲ::ਬੰਦਜਾਲ(ਥਾਂਸਾਕਟ[i]);
+            ਥਾਂਮੁਕਤ(i);
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਥਾਂਸਾਫ਼() {
+    ਰੱਖ n = ਐਚਸਰਵਰਥਾਂਬੰਦ();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਥਾਂਮੁਕਤ(i);
+        i = i + 1;
+    }
+}
+ਕੰਮ ਥਾਂਨਕਲ(slot: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਥਾਂਕੁੱਲ[slot] {
+        ਸਰਵਰਮੰਗ[i] = ਥਾਂਬਫਰ[slot * 8192 + i];
+        i = i + 1;
+    }
+}
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਥਾਂਕਦਮ(listener: ਪੂਰਨ੩੨,
+        wait_ms: ਪੂਰਨ੩੨, max_stall: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ listener < 0 || wait_ms < 0 || wait_ms > 60000
+        || max_stall < 1 || max_stall > 100000 {
+        ਵਾਪਸ -1;
+    }
+    // Accept phase: fill free slots without blocking.
+    ਬਦਲ accepting = 1;
+    ਜਦਤੱਕ accepting == 1 {
+        ਬਦਲ slot = -1;
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < 4 {
+            ਜੇ ਥਾਂਸਰਗਰਮ[i] == 0 && slot < 0 { slot = i; }
+            i = i + 1;
+        }
+        ਜੇ slot < 0 {
+            accepting = 0;
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ fd = ਜਾਲ::ਮੰਨੋਜਾਲ(listener, 0);
+            ਜੇ fd < 0 {
+                accepting = 0;
+            } ਨਹੀਂਤਾਂ {
+                ਥਾਂਸਰਗਰਮ[slot] = 1;
+                ਥਾਂਸਾਕਟ[slot] = fd;
+                ਥਾਂਕੁੱਲ[slot] = 0;
+                ਥਾਂਸਿਰ[slot] = -1;
+                ਥਾਂਸਮੱਗਰੀ[slot] = -1;
+                ਥਾਂਅਟਕ[slot] = 0;
+                ਥਾਂਉਡੀਕ[slot] = 0;
+            }
+        }
+    }
+    ਬਦਲ completed = 0;
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 4 {
+        ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0 {
+            ਰੱਖ fd = ਥਾਂਸਾਕਟ[slot];
+            ਬਦਲ want = 2048;
+            ਜੇ want > 8192 - ਥਾਂਕੁੱਲ[slot] {
+                want = 8192 - ਥਾਂਕੁੱਲ[slot];
+            }
+            ਜੇ want <= 0 {
+                ਰੱਖ r0 = ਸਰਵਰਜਵਾਬ(fd, 413, "Payload Too Large", "application/json", "{\"error\":\"too_large\"}", 0, 0, wait_ms);
+                ਥਾਂਮੁਕਤ(slot);
+                completed = completed + 1;
+            } ਨਹੀਂਤਾਂ {
+                ਰੱਖ n = ਜਾਲ::ਲਓਜਾਲ(fd, want, wait_ms);
+                ਜੇ n < 0 {
+                    ਥਾਂਅਟਕ[slot] = ਥਾਂਅਟਕ[slot] + 1;
+                    ਜੇ ਥਾਂਅਟਕ[slot] >= max_stall {
+                        ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                        ਥਾਂਮੁਕਤ(slot);
+                    }
+                }
+                ਜੇ n == 0 {
+                    ਜੇ ਥਾਂਕੁੱਲ[slot] == 0 {
+                        ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                        ਥਾਂਮੁਕਤ(slot);
+                    } ਨਹੀਂਤਾਂ {
+                        ਥਾਂਨਕਲ(slot);
+                        ਬਦਲ eof_len = ਥਾਂਸਮੱਗਰੀ[slot];
+                        ਜੇ ਥਾਂਸਿਰ[slot] >= 0
+                            && ਥਾਂਸਮੱਗਰੀ[slot] == -2 {
+                            eof_len = ਸਰਵਰਟੁਕੜੇ(
+                                ਥਾਂਸਿਰ[slot],
+                                ਥਾਂਕੁੱਲ[slot], 4096, 0);
+                            ਜੇ eof_len >= 0 {
+                                ਰੱਖ dec = ਸਰਵਰਟੁਕੜੇ(
+                                    ਥਾਂਸਿਰ[slot],
+                                    ਥਾਂਕੁੱਲ[slot], 4096,
+                                    1);
+                                ਜੇ dec != eof_len {
+                                    eof_len = -1;
+                                }
+                            }
+                        }
+                        ਜੇ ਥਾਂਸਿਰ[slot] < 0 || eof_len < 0
+                            || ਥਾਂਸਮੱਗਰੀ[slot] >= 0
+                            && ਥਾਂਕੁੱਲ[slot]
+                            < ਥਾਂਸਿਰ[slot] + eof_len {
+                            ਰੱਖ r1 = ਸਰਵਰਜਵਾਬ(fd, 400, "Bad Request", "application/json", "{\"error\":\"bad_request\"}", 0, 0, wait_ms);
+                        } ਨਹੀਂਤਾਂ {
+                            ਰੱਖ r2 = ਸਰਵਰਭੇਜੋ(fd,
+                                ਥਾਂਸਿਰ[slot], eof_len,
+                                wait_ms);
+                        }
+                        ਥਾਂਮੁਕਤ(slot);
+                        completed = completed + 1;
+                    }
+                }
+                ਜੇ n > 0 {
+                    ਥਾਂਅਟਕ[slot] = 0;
+                    ਬਦਲ i = 0;
+                    ਜਦਤੱਕ i < n {
+                        ਥਾਂਬਫਰ[slot * 8192
+                            + ਥਾਂਕੁੱਲ[slot] + i]
+                            = ਜਾਲ::ਬਾਈਟਜਾਲ(i);
+                        i = i + 1;
+                    }
+                    ਥਾਂਕੁੱਲ[slot] = ਥਾਂਕੁੱਲ[slot] + n;
+                    ਸਰਵਰਮਾਪਸਟੋਰ[4]
+                        = ਸਰਵਰਮਾਪਸਟੋਰ[4] + n;
+                    ਜੇ ਥਾਂਸਿਰ[slot] < 0 {
+                        ਥਾਂਨਕਲ(slot);
+                        ਰੱਖ he = ਸਰਵਰਸਿਰਅੰਤ(
+                            ਥਾਂਕੁੱਲ[slot]);
+                        ਜੇ he < 0 && ਥਾਂਕੁੱਲ[slot] > 4096
+                            || he > 4096 {
+                            ਰੱਖ r3 = ਸਰਵਰਜਵਾਬ(fd, 413, "Payload Too Large", "application/json", "{\"error\":\"too_large\"}", 0, 0, wait_ms);
+                            ਥਾਂਮੁਕਤ(slot);
+                            completed = completed + 1;
+                        }
+                        ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                            && he >= 0 {
+                            ਥਾਂਸਿਰ[slot] = he;
+                            ਰੱਖ cl = ਸਰਵਰਸਿਰਜਾਂਚ(he);
+                            ਜੇ cl == -1 {
+                                ਰੱਖ r4 = ਸਰਵਰਜਵਾਬ(fd, 400, "Bad Request", "application/json", "{\"error\":\"bad_request\"}", 0, 0, wait_ms);
+                                ਥਾਂਮੁਕਤ(slot);
+                                completed = completed + 1;
+                            }
+                            ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                                && cl >= 0 && cl > 4096 {
+                                ਰੱਖ r5 = ਸਰਵਰਜਵਾਬ(fd, 413, "Payload Too Large", "application/json", "{\"error\":\"too_large\"}", 0, 0, wait_ms);
+                                ਥਾਂਮੁਕਤ(slot);
+                                completed = completed + 1;
+                            }
+                            ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                                && cl >= 0 && cl <= 4096 {
+                                ਥਾਂਸਮੱਗਰੀ[slot] = cl;
+                            }
+                            ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                                && cl == -2 {
+                                ਰੱਖ r6 = ਸਰਵਰਜਵਾਬ(fd, 413, "Payload Too Large", "application/json", "{\"error\":\"too_large\"}", 0, 0, wait_ms);
+                                ਥਾਂਮੁਕਤ(slot);
+                                completed = completed + 1;
+                            }
+                            ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                                && cl == -4 {
+                                ਰੱਖ r8 = ਸਰਵਰਜਵਾਬ(fd, 417, "Expectation Failed", "application/json", "{\"error\":\"expectation_failed\"}", 0, 0, wait_ms);
+                                ਥਾਂਮੁਕਤ(slot);
+                                completed = completed + 1;
+                            }
+                            ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                                && cl == -3 {
+                                // Chunked slot marker.
+                                ਥਾਂਸਮੱਗਰੀ[slot] = -2;
+                            }
+                            // Interim 100 once, while the
+                            // body is still outstanding.
+                            ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                                && ਥਾਂਉਡੀਕ[slot] == 0
+                                && ਸਰਵਰਉਡੀਕ(he) {
+                                ਬਦਲ outstanding = 0;
+                                ਜੇ ਥਾਂਸਮੱਗਰੀ[slot] == -2
+                                    && ਸਰਵਰਟੁਕੜੇ(he,
+                                        ਥਾਂਕੁੱਲ[slot],
+                                        4096, 0) == -1 {
+                                    outstanding = 1;
+                                }
+                                ਜੇ ਥਾਂਸਮੱਗਰੀ[slot] >= 0
+                                    && ਥਾਂਕੁੱਲ[slot]
+                                    < he
+                                    + ਥਾਂਸਮੱਗਰੀ[slot] {
+                                    outstanding = 1;
+                                }
+                                ਜੇ outstanding == 1 {
+                                    ਥਾਂਉਡੀਕ[slot] = 1;
+                                    ਬਦਲ et = wait_ms;
+                                    ਜੇ et < 100 {
+                                        et = 100;
+                                    }
+                                    ਰੱਖ interim = "HTTP/1.1 100 Continue\r\n\r\n";
+                                    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(fd,
+                                        interim, et)
+                                        != ਲੰਬਾਈ(interim) {
+                                        ਜਾਲ::ਬੰਦਜਾਲ(fd);
+                                        ਥਾਂਮੁਕਤ(slot);
+                                        completed
+                                            = completed + 1;
+                                    } ਨਹੀਂਤਾਂ {
+                                        ਸਰਵਰਮਾਪਸਟੋਰ[5]
+                                            = ਸਰਵਰਮਾਪਸਟੋਰ[5]
+                                            + ਲੰਬਾਈ(interim);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                        && ਥਾਂਸਿਰ[slot] >= 0
+                        && ਥਾਂਸਮੱਗਰੀ[slot] >= 0
+                        && ਥਾਂਕੁੱਲ[slot] >= ਥਾਂਸਿਰ[slot]
+                        + ਥਾਂਸਮੱਗਰੀ[slot] {
+                        ਥਾਂਨਕਲ(slot);
+                        ਰੱਖ r7 = ਸਰਵਰਭੇਜੋ(fd,
+                            ਥਾਂਸਿਰ[slot], ਥਾਂਸਮੱਗਰੀ[slot],
+                            wait_ms);
+                        ਥਾਂਮੁਕਤ(slot);
+                        completed = completed + 1;
+                    }
+                    ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                        && ਥਾਂਸਿਰ[slot] >= 0
+                        && ਥਾਂਸਮੱਗਰੀ[slot] == -2 {
+                        ਥਾਂਨਕਲ(slot);
+                        ਰੱਖ scan = ਸਰਵਰਟੁਕੜੇ(
+                            ਥਾਂਸਿਰ[slot], ਥਾਂਕੁੱਲ[slot],
+                            4096, 0);
+                        ਜੇ scan >= 0 {
+                            ਰੱਖ dec2 = ਸਰਵਰਟੁਕੜੇ(
+                                ਥਾਂਸਿਰ[slot],
+                                ਥਾਂਕੁੱਲ[slot], 4096, 1);
+                            ਰੱਖ r9 = ਸਰਵਰਭੇਜੋ(fd,
+                                ਥਾਂਸਿਰ[slot], scan,
+                                wait_ms);
+                            ਥਾਂਮੁਕਤ(slot);
+                            completed = completed + 1;
+                        }
+                        ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                            && scan == -2 {
+                            ਰੱਖ r10 = ਸਰਵਰਜਵਾਬ(fd, 400, "Bad Request", "application/json", "{\"error\":\"bad_request\"}", 0, 0, wait_ms);
+                            ਥਾਂਮੁਕਤ(slot);
+                            completed = completed + 1;
+                        }
+                        ਜੇ ਥਾਂਸਰਗਰਮ[slot] != 0
+                            && scan == -3 {
+                            ਰੱਖ r11 = ਸਰਵਰਜਵਾਬ(fd, 413, "Payload Too Large", "application/json", "{\"error\":\"too_large\"}", 0, 0, wait_ms);
+                            ਥਾਂਮੁਕਤ(slot);
+                            completed = completed + 1;
+                        }
+                    }
+                }
+            }
+        }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ completed;
+}
+// Bounded serve loop with graceful shutdown: serve up
+// to max_requests responses, stop after max_idle
+// consecutive idle/failed accepts, or when the stop
+// flag is set (checked between connections). Always
+// closes the listener before returning the number of
+// responses served, or -1 on invalid input (listener
+// left open in that case). Restart = clear the stop
+// flag and serve a fresh listener.
+ਜਨਤਕ ਕੰਮ ਐਚਸਰਵਰਚਲਾਓ(listener: ਪੂਰਨ੩੨,
+        max_requests: ਪੂਰਨ੩੨, timeout_ms: ਪੂਰਨ੩੨,
+        max_idle: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ listener < 0 || max_requests < 1
+        || max_requests > 100000 || timeout_ms < 0
+        || timeout_ms > 3600000 || max_idle < 1
+        || max_idle > 100000 {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ served = 0;
+    ਬਦਲ idle = 0;
+    ਜਦਤੱਕ served < max_requests && idle < max_idle
+        && ਸਰਵਰਹਾਲਤ[2] == 0 {
+        ਰੱਖ r = ਐਚਸਰਵਰਇੱਕ(listener, timeout_ms);
+        ਜੇ r < 0 {
+            idle = idle + 1;
+        } ਨਹੀਂਤਾਂ {
+            served = served + 1;
+            idle = 0;
+        }
+    }
+    ਜਾਲ::ਬੰਦਜਾਲ(listener);
+    ਵਾਪਸ served;
+}

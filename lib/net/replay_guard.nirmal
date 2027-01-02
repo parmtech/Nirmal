@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: Apache-2.0
+// N07 slice: protected-record replay guard + key
+// lifecycle registry, in Nirmal only. Fills gaps named
+// in lib/net/cert_verify.nirmal (revocation not
+// claimed) and the A-Z N07 package (key lifecycle,
+// revocation, replay rejection) without inventing
+// cryptography: this module does NO encryption or
+// signing. The caller authenticates each record with
+// a standard AEAD/signature (e.g. lib/net/tls13.nirmal
+// ChaCha20-Poly1305) and only then asks this guard
+// whether the (peer, key generation, sequence) tuple
+// may be accepted. Replayed, too-old, revoked,
+// expired and wrong-generation records fail closed
+// with distinct codes; nothing is accepted on error.
+//
+// Anti-replay window: 64 sequences behind the highest
+// accepted sequence per peer (same shape as IPsec/DTLS
+// sliding windows). Sequence numbers are i32 >= 0 and
+// must never wrap under one key generation: rotate
+// the key (generation + 1, window reset) before wrap.
+// Key lifecycle: unknown -> active -> rotated (new
+// generation, old generation rejected) or revoked
+// (terminal; re-adding a revoked peer is rejected so
+// revocation cannot be silently undone -- a new peer
+// id is required). Expiry is a caller tick (unix time
+// or monotonic counter, caller's choice, documented
+// at the call site). Allocation-free, single instance,
+// plain cells (caller serializes). Bounds: 16 peers.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਮੁੜਚਲਾਓਰੋਕ;
+
+// peer fields per slot: 0 id 1 state (0 empty,
+// 1 active, 3 revoked) 2 generation 3 expiry tick
+// 4 highest seq (-1 none) 5 accepted count
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rg_peer: [ਪੂਰਨ੩੨; 96];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rg_window: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rg_tag_a: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rg_tag_b: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rg_tag_len: [ਪੂਰਨ੩੨; 2];
+
+ਜਨਤਕ ਕੰਮ guard_reset() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 96 { rg_peer[i] = 0; i = i + 1; }
+    i = 0;
+    ਜਦਤੱਕ i < 1024 { rg_window[i] = 0; i = i + 1; }
+    rg_tag_len[0] = 0;
+    rg_tag_len[1] = 0;
+}
+ਕੰਮ rg_find(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 16 {
+        ਜੇ rg_peer[slot * 6 + 1] != 0
+            && rg_peer[slot * 6] == id {
+            ਵਾਪਸ slot;
+        }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ rg_clear_window(slot: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        rg_window[slot * 64 + i] = 0;
+        i = i + 1;
+    }
+    rg_peer[slot * 6 + 4] = -1;
+}
+// Register a peer key: generation >= 1, expiry > 0.
+// Rejected: bad id/generation/expiry, duplicate id
+// (including a revoked id), registry full.
+ਜਨਤਕ ਕੰਮ guard_add_peer(id: ਪੂਰਨ੩੨, generation: ਪੂਰਨ੩੨,
+        expiry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id < 1 || generation < 1 || expiry < 1 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ rg_find(id) >= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 16 && rg_peer[slot * 6 + 1] != 0 {
+        slot = slot + 1;
+    }
+    ਜੇ slot >= 16 { ਵਾਪਸ ਝੂਠ; }
+    rg_peer[slot * 6] = id;
+    rg_peer[slot * 6 + 1] = 1;
+    rg_peer[slot * 6 + 2] = generation;
+    rg_peer[slot * 6 + 3] = expiry;
+    rg_peer[slot * 6 + 5] = 0;
+    rg_clear_window(slot);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Rotate to a strictly newer generation with a later
+// expiry; the old generation is rejected from now on
+// and the sequence window resets under the new key.
+ਜਨਤਕ ਕੰਮ guard_rotate(id: ਪੂਰਨ੩੨, generation: ਪੂਰਨ੩੨,
+        expiry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ slot = rg_find(id);
+    ਜੇ slot < 0 || rg_peer[slot * 6 + 1] != 1 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ generation <= rg_peer[slot * 6 + 2]
+        || expiry <= rg_peer[slot * 6 + 3] {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    rg_peer[slot * 6 + 2] = generation;
+    rg_peer[slot * 6 + 3] = expiry;
+    rg_clear_window(slot);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Revoke: terminal. Unknown or already-revoked ids
+// return ਝੂਠ so callers notice a mistaken revocation.
+ਜਨਤਕ ਕੰਮ guard_revoke(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ slot = rg_find(id);
+    ਜੇ slot < 0 || rg_peer[slot * 6 + 1] != 1 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    rg_peer[slot * 6 + 1] = 3;
+    rg_clear_window(slot);
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ guard_state(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = rg_find(id);
+    ਜੇ slot < 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ rg_peer[slot * 6 + 1];
+}
+ਜਨਤਕ ਕੰਮ guard_accepted(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = rg_find(id);
+    ਜੇ slot < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ rg_peer[slot * 6 + 5];
+}
+// Accept one authenticated record. Codes: 0 accepted,
+// 1 unknown peer, 2 revoked, 3 expired (now >= expiry),
+// 4 replay (sequence already accepted), 5 too old
+// (outside the 64-sequence window), 6 wrong key
+// generation, 7 bad sequence. A rejected record never
+// changes guard state, so an attacker cannot burn
+// sequence numbers or advance the window.
+ਜਨਤਕ ਕੰਮ guard_accept(id: ਪੂਰਨ੩੨, generation: ਪੂਰਨ੩੨,
+        seq: ਪੂਰਨ੩੨, now: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = rg_find(id);
+    ਜੇ slot < 0 { ਵਾਪਸ 1; }
+    ਜੇ rg_peer[slot * 6 + 1] == 3 { ਵਾਪਸ 2; }
+    ਜੇ generation != rg_peer[slot * 6 + 2] { ਵਾਪਸ 6; }
+    ਜੇ now < 0 || now >= rg_peer[slot * 6 + 3] {
+        ਵਾਪਸ 3;
+    }
+    ਜੇ seq < 0 { ਵਾਪਸ 7; }
+    ਰੱਖ highest = rg_peer[slot * 6 + 4];
+    ਜੇ highest < 0 {
+        rg_peer[slot * 6 + 4] = seq;
+        rg_window[slot * 64] = 1;
+        rg_peer[slot * 6 + 5] = rg_peer[slot * 6 + 5] + 1;
+        ਵਾਪਸ 0;
+    }
+    ਜੇ seq > highest {
+        ਰੱਖ shift = seq - highest;
+        ਜੇ shift >= 64 {
+            rg_clear_window(slot);
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ i = 63;
+            ਜਦਤੱਕ i >= shift {
+                rg_window[slot * 64 + i]
+                    = rg_window[slot * 64 + i - shift];
+                i = i - 1;
+            }
+            i = 0;
+            ਜਦਤੱਕ i < shift {
+                rg_window[slot * 64 + i] = 0;
+                i = i + 1;
+            }
+        }
+        rg_peer[slot * 6 + 4] = seq;
+        rg_window[slot * 64] = 1;
+        rg_peer[slot * 6 + 5] = rg_peer[slot * 6 + 5] + 1;
+        ਵਾਪਸ 0;
+    }
+    ਰੱਖ back = highest - seq;
+    ਜੇ back >= 64 { ਵਾਪਸ 5; }
+    ਜੇ rg_window[slot * 64 + back] == 1 { ਵਾਪਸ 4; }
+    rg_window[slot * 64 + back] = 1;
+    rg_peer[slot * 6 + 5] = rg_peer[slot * 6 + 5] + 1;
+    ਵਾਪਸ 0;
+}
+// Constant-time tag comparison helper for callers
+// verifying MACs/tags: both tags are loaded byte by
+// byte, comparison always scans all loaded bytes and
+// the length difference, with no early exit. Lengths
+// must match and be 1..32. This compares; it does not
+// compute any MAC.
+ਜਨਤਕ ਕੰਮ guard_tag_begin() {
+    rg_tag_len[0] = 0;
+    rg_tag_len[1] = 0;
+}
+ਜਨਤਕ ਕੰਮ guard_tag_put(which: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ which < 0 || which > 1 || b < 0 || b > 255
+        || rg_tag_len[which] >= 32 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ which == 0 { rg_tag_a[rg_tag_len[0]] = b; }
+    ਜੇ which == 1 { rg_tag_b[rg_tag_len[1]] = b; }
+    rg_tag_len[which] = rg_tag_len[which] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ guard_tag_equal() -> ਤਰਕ {
+    ਬਦਲ diff = rg_tag_len[0] ^ rg_tag_len[1];
+    ਜੇ rg_tag_len[0] < 1 { diff = diff | 1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਬਦਲ a = 0;
+        ਬਦਲ b = 0;
+        ਜੇ i < rg_tag_len[0] { a = rg_tag_a[i]; }
+        ਜੇ i < rg_tag_len[1] { b = rg_tag_b[i]; }
+        diff = diff | (a ^ b);
+        i = i + 1;
+    }
+    ਵਾਪਸ diff == 0;
+}

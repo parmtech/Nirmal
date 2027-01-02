@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+// N07 acceptance: replay, out-of-order within window,
+// too-old, wrong generation, expiry, rotation,
+// revocation (terminal), unknown peer, constant-time
+// tag compare. Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਮੁੜਚਲਾਓਰੋਕ;
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਮੁੜਚਲਾਓਰੋਕ::guard_reset();
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 0, 10) != 1 {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ਮੁੜਚਲਾਓਰੋਕ::guard_add_peer(7, 1, 1000) { ਵਾਪਸ 2; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_add_peer(7, 1, 1000) { ਵਾਪਸ 3; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_add_peer(0, 1, 1000) { ਵਾਪਸ 4; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 10, 10) != 0 {
+        ਵਾਪਸ 5;
+    }
+    // Exact replay rejected, state unchanged.
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 10, 11) != 4 {
+        ਵਾਪਸ 6;
+    }
+    // Out-of-order inside the window accepted once.
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 9, 11) != 0 {
+        ਵਾਪਸ 7;
+    }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 9, 11) != 4 {
+        ਵਾਪਸ 8;
+    }
+    // Forward jump clears the window; too-old rejected.
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 100, 12) != 0 {
+        ਵਾਪਸ 9;
+    }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 36, 12) != 5 {
+        ਵਾਪਸ 10;
+    }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 37, 12) != 0 {
+        ਵਾਪਸ 11;
+    }
+    // Wrong generation and expiry fail closed and do
+    // not burn the sequence number.
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 2, 101, 12) != 6 {
+        ਵਾਪਸ 12;
+    }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 101, 1000) != 3 {
+        ਵਾਪਸ 13;
+    }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 101, 12) != 0 {
+        ਵਾਪਸ 14;
+    }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, -1, 12) != 7 {
+        ਵਾਪਸ 15;
+    }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accepted(7) != 5 { ਵਾਪਸ 16; }
+    // Rotation: same/older generation and non-later
+    // expiry rejected; new generation resets sequence.
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_rotate(7, 1, 2000) { ਵਾਪਸ 17; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_rotate(7, 2, 1000) { ਵਾਪਸ 18; }
+    ਜੇ !ਮੁੜਚਲਾਓਰੋਕ::guard_rotate(7, 2, 2000) { ਵਾਪਸ 19; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 1, 102, 12) != 6 {
+        ਵਾਪਸ 20;
+    }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 2, 0, 12) != 0 {
+        ਵਾਪਸ 21;
+    }
+    // Revocation is terminal and cannot be undone by
+    // re-adding the same peer id.
+    ਜੇ !ਮੁੜਚਲਾਓਰੋਕ::guard_revoke(7) { ਵਾਪਸ 22; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_state(7) != 3 { ਵਾਪਸ 23; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(7, 2, 1, 12) != 2 {
+        ਵਾਪਸ 24;
+    }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_add_peer(7, 3, 3000) { ਵਾਪਸ 25; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_revoke(7) { ਵਾਪਸ 26; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_rotate(7, 3, 3000) { ਵਾਪਸ 27; }
+    // A second peer is independent of the first.
+    ਜੇ !ਮੁੜਚਲਾਓਰੋਕ::guard_add_peer(8, 1, 1000) { ਵਾਪਸ 28; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_accept(8, 1, 0, 12) != 0 {
+        ਵਾਪਸ 29;
+    }
+    // Tag comparison: equal, unequal, length mismatch,
+    // empty tags never equal.
+    ਮੁੜਚਲਾਓਰੋਕ::guard_tag_begin();
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_tag_equal() { ਵਾਪਸ 30; }
+    ਜੇ !ਮੁੜਚਲਾਓਰੋਕ::guard_tag_put(0, 65) { ਵਾਪਸ 31; }
+    ਜੇ !ਮੁੜਚਲਾਓਰੋਕ::guard_tag_put(0, 66) { ਵਾਪਸ 32; }
+    ਜੇ !ਮੁੜਚਲਾਓਰੋਕ::guard_tag_put(1, 65) { ਵਾਪਸ 33; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_tag_equal() { ਵਾਪਸ 34; }
+    ਜੇ !ਮੁੜਚਲਾਓਰੋਕ::guard_tag_put(1, 66) { ਵਾਪਸ 35; }
+    ਜੇ !ਮੁੜਚਲਾਓਰੋਕ::guard_tag_equal() { ਵਾਪਸ 36; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_tag_put(2, 1) { ਵਾਪਸ 37; }
+    ਜੇ ਮੁੜਚਲਾਓਰੋਕ::guard_tag_put(0, 256) { ਵਾਪਸ 38; }
+    ਵਾਪਸ 42;
+}

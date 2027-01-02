@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: Apache-2.0
+// N12 gap: sensors/network state existed, but no permission
+// lifecycle, capability->permission map, battery/background
+// policy or notification quota. This is DECISION LOGIC ONLY:
+// camera/mic/bluetooth/file-picker/QR/biometric/secure-store/
+// notification delivery are OS adapters, BLOCKED without a
+// device; nothing here fakes hardware success.
+// Permissions (app_spec bits): 0 camera 1 mic 2 location
+// 3 bluetooth 4 notifications 5 files 6 biometric (index).
+// States: 0 unknown 1 requested 2 granted 3 denied 4 revoked.
+// Legal: unknown->requested, requested->granted/denied,
+// denied->requested, granted->revoked, revoked->requested.
+// Deny/cancel/revoke while active must stop the capability:
+// can_use() is true only in granted state, checked every use.
+ਮੋਡੀਊਲ ਡਿਵਾਈਸਇੰਟਰਫੇਸ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ perm: [ਪੂਰਨ੩੨; 7];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dev: [ਪੂਰਨ੩੨; 6];
+// [0]battery_pct [1]charging [2]background(0 fg 1 bg)
+// [3]notif_sent_window [4]notif_window_start_s [5]last_notify_s
+ਜਨਤਕ ਕੰਮ clear() -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 7 { perm[i] = 0; i = i + 1; }
+    dev[0] = -1; dev[1] = 0; dev[2] = 0; dev[3] = 0; dev[4] = -1; dev[5] = -1;
+    auth[0] = 0; auth[1] = 0; auth[2] = -1;
+    store_n[0] = 0;
+    picker[0] = 0; picker[1] = -1; picker[2] = 0;
+    life[0] = 0;
+    i = 0;
+    ਜਦਤੱਕ i < 11 { sess[i] = 0; i = i + 1; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ perm_state(p: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ p < 0 || p > 6 { ਵਾਪਸ -1; }
+    ਵਾਪਸ perm[p];
+}
+ਜਨਤਕ ਕੰਮ perm_request(p: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ p < 0 || p > 6 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ perm[p] == 0 || perm[p] == 3 || perm[p] == 4 {
+        perm[p] = 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+// An out-of-range resolve value is a caller bug, not a
+// denial: reject it and stay in requested state so the
+// real OS answer can still arrive.
+ਜਨਤਕ ਕੰਮ perm_resolve(p: ਪੂਰਨ੩੨, granted: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ p < 0 || p > 6 || perm[p] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ granted != 0 && granted != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ granted == 1 { perm[p] = 2; } ਨਹੀਂਤਾਂ { perm[p] = 3; }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Revoking stops every active session that needed this
+// permission in the same step (camera/mic/Bluetooth/QR/
+// biometric), so no session outlives its grant.
+ਜਨਤਕ ਕੰਮ perm_revoke(p: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ p < 0 || p > 6 || perm[p] != 2 { ਵਾਪਸ ਝੂਠ; }
+    perm[p] = 4;
+    ਬਦਲ cap = 1;
+    ਜਦਤੱਕ cap <= 10 {
+        ਜੇ cap_perm(cap) == p { sess[cap] = 0; }
+        cap = cap + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ can_use(p: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ p < 0 || p > 6 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ perm[p] == 2;
+}
+// Capabilities: 1 camera 2 mic 3 speaker 4 bluetooth
+// 5 file-picker 6 qr-read 7 qr-write 8 notification
+// 9 biometric 10 secure-store. Returns required permission
+// index, -2 = none needed (speaker/qr-write), -1 invalid.
+ਕੰਮ cap_perm(cap: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cap == 1 || cap == 6 { ਵਾਪਸ 0; }
+    ਜੇ cap == 2 { ਵਾਪਸ 1; }
+    ਜੇ cap == 4 { ਵਾਪਸ 3; }
+    ਜੇ cap == 5 { ਵਾਪਸ 5; }
+    ਜੇ cap == 8 { ਵਾਪਸ 4; }
+    ਜੇ cap == 9 || cap == 10 { ਵਾਪਸ 6; }
+    ਜੇ cap == 3 || cap == 7 { ਵਾਪਸ -2; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ capability_permission(cap: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ cap_perm(cap);
+}
+ਜਨਤਕ ਕੰਮ capability_ready(cap: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ p = capability_permission(cap);
+    ਜੇ p == -1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ p == -2 { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ can_use(p);
+}
+// Active capability sessions, one per capability id.
+// A session may begin only while its permission is
+// granted (or none is needed); perm_revoke and
+// force-stop end sessions immediately. session_active
+// re-checks the grant, so a stale flag alone never
+// authorises hardware use. The OS adapter that would
+// open the camera/mic/Bluetooth stays BLOCKED here.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sess: [ਪੂਰਨ੩੨; 11];
+ਜਨਤਕ ਕੰਮ session_begin(cap: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cap < 1 || cap > 10 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ sess[cap] == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !capability_ready(cap) { ਵਾਪਸ ਝੂਠ; }
+    sess[cap] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ session_active(cap: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cap < 1 || cap > 10 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ sess[cap] == 1 && capability_ready(cap);
+}
+ਜਨਤਕ ਕੰਮ session_end(cap: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cap < 1 || cap > 10 || sess[cap] != 1 { ਵਾਪਸ ਝੂਠ; }
+    sess[cap] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Battery/background: unknown battery (-1) is explicit,
+// never guessed. Background work allowed only when charging
+// or battery >= 20; foreground always allowed (OS may still
+// kill: no guaranteed background delivery is claimed).
+ਜਨਤਕ ਕੰਮ set_power(pct: ਪੂਰਨ੩੨, charging: ਪੂਰਨ੩੨, background: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ pct < -1 || pct > 100 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ charging != 0 && charging != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ background != 0 && background != 1 { ਵਾਪਸ ਝੂਠ; }
+    dev[0] = pct; dev[1] = charging; dev[2] = background;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ background_work_ok() -> ਤਰਕ {
+    ਜੇ dev[2] == 0 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ dev[1] == 1 { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ dev[0] >= 20;
+}
+// Local notifications: permission + max 5 per 3600s window,
+// monotonic time required; quota resets only after window.
+ਜਨਤਕ ਕੰਮ notify(now_s: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ now_s < 0 || !can_use(4) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ now_s < dev[5] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ dev[4] < 0 || now_s - dev[4] >= 3600 {
+        dev[4] = now_s;
+        dev[3] = 0;
+    }
+    ਜੇ dev[3] >= 5 { ਵਾਪਸ ਝੂਠ; }
+    dev[3] = dev[3] + 1;
+    dev[5] = now_s;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ notify_sent() -> ਪੂਰਨ੩੨ { ਵਾਪਸ dev[3]; }
+
+// ---- N12 continue: auth, secure store, picker, QR ----
+// Local authentication attempt policy: biometric
+// permission must be granted; 3 consecutive failures lock
+// attempts for 30 s (monotonic clock); success resets.
+// The biometric prompt itself is an OS adapter, BLOCKED
+// without a device; this is the fail-closed policy only.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ auth: [ਪੂਰਨ੩੨; 3]; // fails, lock_until_s, last_s
+ਜਨਤਕ ਕੰਮ auth_locked(now_s: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ now_s < 0 { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ now_s < auth[1];
+}
+// Returns 1 authenticated, 0 failed, -1 refused (no
+// permission / locked / clock went backwards).
+ਜਨਤਕ ਕੰਮ auth_attempt(success: ਪੂਰਨ੩੨, now_s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // An out-of-range result is refused, never counted
+    // as a failure toward lockout.
+    ਜੇ success != 0 && success != 1 { ਵਾਪਸ -1; }
+    ਜੇ now_s < 0 || now_s < auth[2] { ਵਾਪਸ -1; }
+    ਜੇ !can_use(6) || auth_locked(now_s) { ਵਾਪਸ -1; }
+    auth[2] = now_s;
+    ਜੇ success == 1 {
+        auth[0] = 0;
+        ਵਾਪਸ 1;
+    }
+    auth[0] = auth[0] + 1;
+    ਜੇ auth[0] >= 3 {
+        auth[1] = now_s + 30;
+        auth[0] = 0;
+    }
+    ਵਾਪਸ 0;
+}
+// Secure-store quota model: key ids with byte lengths,
+// max 16 keys and 4096 bytes total, replace-in-place,
+// explicit wipe. Values themselves belong in the OS
+// keystore (BLOCKED adapter); no plaintext is stored or
+// claimed protected here.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ store: [ਪੂਰਨ੩੨; 32]; // key_id, len x16
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ store_n: [ਪੂਰਨ੩੨; 1];
+ਜਨਤਕ ਕੰਮ store_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ store_n[0]; }
+ਜਨਤਕ ਕੰਮ store_bytes() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ total = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < store_n[0] { total = total + store[i * 2 + 1]; i = i + 1; }
+    ਵਾਪਸ total;
+}
+ਜਨਤਕ ਕੰਮ store_put(key_id: ਪੂਰਨ੩੨, byte_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ key_id < 0 || byte_len <= 0 || byte_len > 4096 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !can_use(6) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < store_n[0] {
+        ਜੇ store[i * 2] == key_id {
+            ਜੇ store_bytes() - store[i * 2 + 1] + byte_len > 4096 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            store[i * 2 + 1] = byte_len;
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਜੇ store_n[0] >= 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ store_bytes() + byte_len > 4096 { ਵਾਪਸ ਝੂਠ; }
+    store[store_n[0] * 2] = key_id;
+    store[store_n[0] * 2 + 1] = byte_len;
+    store_n[0] = store_n[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ store_len(key_id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < store_n[0] {
+        ਜੇ store[i * 2] == key_id { ਵਾਪਸ store[i * 2 + 1]; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ store_delete(key_id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < store_n[0] {
+        ਜੇ store[i * 2] == key_id {
+            ਬਦਲ j = i;
+            ਜਦਤੱਕ j + 1 < store_n[0] {
+                store[j * 2] = store[j * 2 + 2];
+                store[j * 2 + 1] = store[j * 2 + 3];
+                j = j + 1;
+            }
+            store_n[0] = store_n[0] - 1;
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਜਨਤਕ ਕੰਮ store_wipe() -> ਤਰਕ {
+    store_n[0] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// System file picker contract: begin (kind 1 document
+// 2 image), then exactly one resolve: 0 cancel, 1 picked
+// (size recorded), 2 error. Cancel/error keep any prior
+// selection; picking never grants broad storage access.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ picker: [ਪੂਰਨ੩੨; 3]; // pending, picked_size, kind
+ਜਨਤਕ ਕੰਮ picker_begin(kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ kind != 1 && kind != 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ picker[0] == 1 { ਵਾਪਸ ਝੂਠ; }
+    picker[0] = 1;
+    picker[2] = kind;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ picker_pending() -> ਤਰਕ { ਵਾਪਸ picker[0] == 1; }
+ਜਨਤਕ ਕੰਮ picker_resolve(result: ਪੂਰਨ੩੨, size_bytes: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ picker[0] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ result == 1 {
+        // 256 MiB ceiling: a larger pick is refused and
+        // the picker stays pending for a valid answer,
+        // so a huge file is never silently accepted.
+        ਜੇ size_bytes < 0 || size_bytes > 268435456 { ਵਾਪਸ ਝੂਠ; }
+        picker[1] = size_bytes;
+    } ਨਹੀਂਤਾਂ ਜੇ result != 0 && result != 2 { ਵਾਪਸ ਝੂਠ; }
+    picker[0] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ picker_picked_size() -> ਪੂਰਨ੩੨ { ਵਾਪਸ picker[1]; }
+// App lifecycle edges for device policy: 0 foreground
+// 1 background 2 locked 3 force-stopped. Force-stop
+// clears auth attempts and any pending picker (the OS
+// also drops scheduled work: no delivery is promised),
+// permissions and store metadata survive as the OS keeps
+// them. Relaunch from force-stopped goes to foreground.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ life: [ਪੂਰਨ੩੨; 1];
+ਜਨਤਕ ਕੰਮ lifecycle() -> ਪੂਰਨ੩੨ { ਵਾਪਸ life[0]; }
+ਜਨਤਕ ਕੰਮ lifecycle_to(next: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ next < 0 || next > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ next == life[0] { ਵਾਪਸ ਸੱਚ; }
+    ਬਦਲ ok = 0;
+    ਜੇ life[0] == 0 && next != 0 { ok = 1; }
+    ਜੇ life[0] == 1 && (next == 0 || next == 2 || next == 3) { ok = 1; }
+    ਜੇ life[0] == 2 && (next == 0 || next == 3) { ok = 1; }
+    ਜੇ life[0] == 3 && next == 0 { ok = 1; }
+    ਜੇ ok == 0 { ਵਾਪਸ ਝੂਠ; }
+    life[0] = next;
+    ਜੇ next == 3 {
+        auth[0] = 0;
+        auth[1] = 0;
+        picker[0] = 0;
+        ਬਦਲ cap = 1;
+        ਜਦਤੱਕ cap <= 10 { sess[cap] = 0; cap = cap + 1; }
+    }
+    ਜੇ next == 1 { dev[2] = 1; }
+    ਜੇ next == 0 { dev[2] = 0; }
+    ਵਾਪਸ ਸੱਚ;
+}
+// QR writer planning: smallest version 1..10 whose byte-
+// mode capacity (ISO/IEC 18004 table) fits the payload at
+// ECC level 0=L 1=M 2=Q 3=H; -1 when it cannot fit or
+// inputs invalid. Matrix encoding/rendering and camera
+// reading are separate BLOCKED adapters, not claimed.
+ਕੰਮ qr_capacity(version: ਪੂਰਨ੩੨, ecc: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Rows V1..V10, columns L M Q H (byte mode).
+    ਜੇ version == 1 { ਜੇ ecc == 0 { ਵਾਪਸ 17; } ਜੇ ecc == 1 { ਵਾਪਸ 14; } ਜੇ ecc == 2 { ਵਾਪਸ 11; } ਵਾਪਸ 7; }
+    ਜੇ version == 2 { ਜੇ ecc == 0 { ਵਾਪਸ 32; } ਜੇ ecc == 1 { ਵਾਪਸ 26; } ਜੇ ecc == 2 { ਵਾਪਸ 20; } ਵਾਪਸ 14; }
+    ਜੇ version == 3 { ਜੇ ecc == 0 { ਵਾਪਸ 53; } ਜੇ ecc == 1 { ਵਾਪਸ 42; } ਜੇ ecc == 2 { ਵਾਪਸ 32; } ਵਾਪਸ 24; }
+    ਜੇ version == 4 { ਜੇ ecc == 0 { ਵਾਪਸ 78; } ਜੇ ecc == 1 { ਵਾਪਸ 62; } ਜੇ ecc == 2 { ਵਾਪਸ 46; } ਵਾਪਸ 34; }
+    ਜੇ version == 5 { ਜੇ ecc == 0 { ਵਾਪਸ 106; } ਜੇ ecc == 1 { ਵਾਪਸ 84; } ਜੇ ecc == 2 { ਵਾਪਸ 60; } ਵਾਪਸ 44; }
+    ਜੇ version == 6 { ਜੇ ecc == 0 { ਵਾਪਸ 134; } ਜੇ ecc == 1 { ਵਾਪਸ 106; } ਜੇ ecc == 2 { ਵਾਪਸ 74; } ਵਾਪਸ 58; }
+    ਜੇ version == 7 { ਜੇ ecc == 0 { ਵਾਪਸ 154; } ਜੇ ecc == 1 { ਵਾਪਸ 122; } ਜੇ ecc == 2 { ਵਾਪਸ 86; } ਵਾਪਸ 64; }
+    ਜੇ version == 8 { ਜੇ ecc == 0 { ਵਾਪਸ 192; } ਜੇ ecc == 1 { ਵਾਪਸ 152; } ਜੇ ecc == 2 { ਵਾਪਸ 108; } ਵਾਪਸ 84; }
+    ਜੇ version == 9 { ਜੇ ecc == 0 { ਵਾਪਸ 230; } ਜੇ ecc == 1 { ਵਾਪਸ 180; } ਜੇ ecc == 2 { ਵਾਪਸ 130; } ਵਾਪਸ 98; }
+    ਜੇ ecc == 0 { ਵਾਪਸ 271; } ਜੇ ecc == 1 { ਵਾਪਸ 213; } ਜੇ ecc == 2 { ਵਾਪਸ 151; } ਵਾਪਸ 119;
+}
+ਜਨਤਕ ਕੰਮ qr_min_version(payload_bytes: ਪੂਰਨ੩੨, ecc: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ payload_bytes <= 0 || ecc < 0 || ecc > 3 { ਵਾਪਸ -1; }
+    ਬਦਲ v = 1;
+    ਜਦਤੱਕ v <= 10 {
+        ਜੇ payload_bytes <= qr_capacity(v, ecc) { ਵਾਪਸ v; }
+        v = v + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Modules per side for a version (17 + 4*version), -1 bad.
+ਜਨਤਕ ਕੰਮ qr_modules(version: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ version < 1 || version > 10 { ਵਾਪਸ -1; }
+    ਵਾਪਸ 17 + 4 * version;
+}

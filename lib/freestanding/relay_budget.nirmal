@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding voluntary relay accounting (N18
+// foundation slice): allocation-free consent-aware byte
+// accounting for at most 5 devices sharing ONE configured
+// upload/download budget, pure logic over controlled
+// fixtures. No socket, no forwarding, no open proxy, no
+// live volunteer service here: a transport layer may forward
+// only while ਅੱਗੇਭੇਜਸਕਦਾ() is ਸੱਚ and must charge every
+// attempt, including retries and protocol overhead, through
+// ਖਰਚੋ before sending. Device ids are authorized ids from
+// pairing (N13); a public IP address is never identity and
+// is not accepted anywhere in this module. Policy: relay
+// stops visibly on user stop, revocation, battery below 20
+// percent while not charging, heat level 2+, or background
+// use without background consent. After revocation, ਸ਼ੁਰੂ
+// refuses (-2) until explicit new consent, so there is no
+// background restart after revocation. Fairness: no single
+// device may take more than twice its equal share while
+// other devices are registered. Plain cells: synchronize
+// externally. Invalid input is explicit -1/ਝੂਠ. Spellings
+// PROPOSED.
+ਮੋਡੀਊਲ ਰਿਲੇਬਜਟ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੱਲਉੱਪਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੱਲਥੱਲੇ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਤਿਆਉੱਪਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਤਿਆਥੱਲੇ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਹਿਮਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਿੱਛੇਸਹਿਮਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੁਕਿਆ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੱਦਹੋਇਆ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨੀਤੀਠੀਕ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੰਤਰ: [ਪੂਰਨ੩੨; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੰਤਰਉੱਪਰ: [ਪੂਰਨ੩੨; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੰਤਰਥੱਲੇ: [ਪੂਰਨ੩੨; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੰਤਰਦੁਹਰਾਓ: [ਪੂਰਨ੩੨; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੰਤਰਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਗਉੱਪਰ: [ਪੂਰਨ੩੨; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਗਥੱਲੇ: [ਪੂਰਨ੩੨; 3];
+
+ਕੰਮ ਲੱਭੋ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਜੇ ਯੰਤਰ[i] == id && id != 0 { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Charge with overhead percent, rounding up so overhead is
+// never under-counted. bytes bounded to keep products safe.
+ਕੰਮ ਚਾਰਜ(bytes: ਪੂਰਨ੩੨, overhead: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ (bytes * (100 + overhead) + 99) / 100;
+}
+
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਕੁੱਲਉੱਪਰ[0] = 0;
+    ਕੁੱਲਥੱਲੇ[0] = 0;
+    ਵਰਤਿਆਉੱਪਰ[0] = 0;
+    ਵਰਤਿਆਥੱਲੇ[0] = 0;
+    ਸਹਿਮਤੀ[0] = 0;
+    ਪਿੱਛੇਸਹਿਮਤੀ[0] = 0;
+    ਰੁਕਿਆ[0] = 0;
+    ਰੱਦਹੋਇਆ[0] = 0;
+    ਨੀਤੀਠੀਕ[0] = 1;
+    ਯੰਤਰਗਿਣਤੀ[0] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਯੰਤਰ[i] = 0;
+        ਯੰਤਰਉੱਪਰ[i] = 0;
+        ਯੰਤਰਥੱਲੇ[i] = 0;
+        ਯੰਤਰਦੁਹਰਾਓ[i] = 0;
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 3 {
+        ਵਰਗਉੱਪਰ[i] = 0;
+        ਵਰਗਥੱਲੇ[i] = 0;
+        i = i + 1;
+    }
+}
+// Configure the single shared budget. Requires consent;
+// after revocation returns -2 until ਨਵੀਂਸਹਿਮਤੀ. Resets
+// usage and devices.
+ਜਨਤਕ ਕੰਮ ਸ਼ੁਰੂ(up_budget: ਪੂਰਨ੩੨, down_budget: ਪੂਰਨ੩੨, consent: ਪੂਰਨ੩੨, background_consent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਰੱਦਹੋਇਆ[0] == 1 { ਵਾਪਸ -2; }
+    ਜੇ consent != 1 { ਵਾਪਸ -1; }
+    ਜੇ up_budget <= 0 || down_budget <= 0 { ਵਾਪਸ -1; }
+    ਜੇ up_budget > 100000000 || down_budget > 100000000 { ਵਾਪਸ -1; }
+    ਜੇ background_consent < 0 || background_consent > 1 { ਵਾਪਸ -1; }
+    ਕੁੱਲਉੱਪਰ[0] = up_budget;
+    ਕੁੱਲਥੱਲੇ[0] = down_budget;
+    ਵਰਤਿਆਉੱਪਰ[0] = 0;
+    ਵਰਤਿਆਥੱਲੇ[0] = 0;
+    ਸਹਿਮਤੀ[0] = 1;
+    ਪਿੱਛੇਸਹਿਮਤੀ[0] = background_consent;
+    ਰੁਕਿਆ[0] = 0;
+    ਨੀਤੀਠੀਕ[0] = 1;
+    ਯੰਤਰਗਿਣਤੀ[0] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਯੰਤਰ[i] = 0;
+        ਯੰਤਰਉੱਪਰ[i] = 0;
+        ਯੰਤਰਥੱਲੇ[i] = 0;
+        ਯੰਤਰਦੁਹਰਾਓ[i] = 0;
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 3 {
+        ਵਰਗਉੱਪਰ[i] = 0;
+        ਵਰਗਥੱਲੇ[i] = 0;
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਯੰਤਰਜੋੜੋ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id <= 0 || ਸਹਿਮਤੀ[0] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲੱਭੋ(id) >= 0 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ ਯੰਤਰਗਿਣਤੀ[0] >= 5 { ਵਾਪਸ ਝੂਠ; }
+    ਯੰਤਰ[ਯੰਤਰਗਿਣਤੀ[0]] = id;
+    ਯੰਤਰਗਿਣਤੀ[0] = ਯੰਤਰਗਿਣਤੀ[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਅੱਗੇਭੇਜਸਕਦਾ() -> ਤਰਕ {
+    ਵਾਪਸ ਸਹਿਮਤੀ[0] == 1 && ਰੁਕਿਆ[0] == 0 && ਰੱਦਹੋਇਆ[0] == 0 && ਨੀਤੀਠੀਕ[0] == 1;
+}
+// Charge one forwarding attempt before sending. All-or-
+// nothing: if either direction would exceed the shared
+// budget (or the fairness cap), nothing is charged.
+// is_retry marks retry accounting; retries are charged the
+// same as first attempts.
+ਜਨਤਕ ਕੰਮ ਖਰਚੋ(id: ਪੂਰਨ੩੨, up: ਪੂਰਨ੩੨, down: ਪੂਰਨ੩੨, overhead: ਪੂਰਨ੩੨, is_retry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਅੱਗੇਭੇਜਸਕਦਾ() { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ up < 0 || down < 0 || up > 1000000 || down > 1000000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ overhead < 0 || overhead > 100 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ is_retry < 0 || is_retry > 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ up == 0 && down == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ up_charge = ਚਾਰਜ(up, overhead);
+    ਰੱਖ down_charge = ਚਾਰਜ(down, overhead);
+    ਜੇ ਵਰਤਿਆਉੱਪਰ[0] + up_charge > ਕੁੱਲਉੱਪਰ[0] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਰਤਿਆਥੱਲੇ[0] + down_charge > ਕੁੱਲਥੱਲੇ[0] { ਵਾਪਸ ਝੂਠ; }
+    // Fairness cap: twice the equal share per direction
+    // while more than one device is registered.
+    ਜੇ ਯੰਤਰਗਿਣਤੀ[0] > 1 {
+        ਜੇ ਯੰਤਰਉੱਪਰ[i] + up_charge > 2 * ਕੁੱਲਉੱਪਰ[0] / ਯੰਤਰਗਿਣਤੀ[0] { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਯੰਤਰਥੱਲੇ[i] + down_charge > 2 * ਕੁੱਲਥੱਲੇ[0] / ਯੰਤਰਗਿਣਤੀ[0] { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਵਰਤਿਆਉੱਪਰ[0] = ਵਰਤਿਆਉੱਪਰ[0] + up_charge;
+    ਵਰਤਿਆਥੱਲੇ[0] = ਵਰਤਿਆਥੱਲੇ[0] + down_charge;
+    ਯੰਤਰਉੱਪਰ[i] = ਯੰਤਰਉੱਪਰ[i] + up_charge;
+    ਯੰਤਰਥੱਲੇ[i] = ਯੰਤਰਥੱਲੇ[i] + down_charge;
+    ਜੇ is_retry == 1 { ਯੰਤਰਦੁਹਰਾਓ[i] = ਯੰਤਰਦੁਹਰਾਓ[i] + 1; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਬਾਕੀਉੱਪਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਕੁੱਲਉੱਪਰ[0] - ਵਰਤਿਆਉੱਪਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਬਾਕੀਥੱਲੇ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਕੁੱਲਥੱਲੇ[0] - ਵਰਤਿਆਥੱਲੇ[0]; }
+ਜਨਤਕ ਕੰਮ ਯੰਤਰਵਰਤੋਂਉੱਪਰ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਯੰਤਰਉੱਪਰ[i];
+}
+ਜਨਤਕ ਕੰਮ ਯੰਤਰਦੁਹਰਾਓਗਿਣਤੀ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਯੰਤਰਦੁਹਰਾਓ[i];
+}
+// Environment policy update: battery percent, charging,
+// foreground, heat level 0..3. Returns whether forwarding
+// is allowed after the update.
+ਜਨਤਕ ਕੰਮ ਹਾਲਤਬਦਲੋ(battery: ਪੂਰਨ੩੨, charging: ਪੂਰਨ੩੨, foreground: ਪੂਰਨ੩੨, heat: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ battery < 0 || battery > 100 || heat < 0 || heat > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ charging < 0 || charging > 1 || foreground < 0 || foreground > 1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ ਠੀਕ = 1;
+    ਜੇ battery < 20 && charging == 0 { ਠੀਕ = 0; }
+    ਜੇ heat >= 2 { ਠੀਕ = 0; }
+    ਜੇ foreground == 0 && ਪਿੱਛੇਸਹਿਮਤੀ[0] == 0 { ਠੀਕ = 0; }
+    ਨੀਤੀਠੀਕ[0] = ਠੀਕ;
+    ਵਾਪਸ ਅੱਗੇਭੇਜਸਕਦਾ();
+}
+// Visible user stop: forwarding off until a fresh ਸ਼ੁਰੂ.
+ਜਨਤਕ ਕੰਮ ਰੋਕੋ() {
+    ਰੁਕਿਆ[0] = 1;
+}
+// Revocation: consent withdrawn, forwarding off, and ਸ਼ੁਰੂ
+// refuses until explicit new consent. No restart path.
+ਜਨਤਕ ਕੰਮ ਰੱਦਕਰੋ() {
+    ਸਹਿਮਤੀ[0] = 0;
+    ਰੱਦਹੋਇਆ[0] = 1;
+    ਰੁਕਿਆ[0] = 1;
+}
+ਜਨਤਕ ਕੰਮ ਨਵੀਂਸਹਿਮਤੀ() {
+    ਰੱਦਹੋਇਆ[0] = 0;
+    ਰੁਕਿਆ[0] = 1;
+}
+
+ਜਨਤਕ ਕੰਮ ਯੰਤਰਵਰਤੋਂਥੱਲੇ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਯੰਤਰਥੱਲੇ[i];
+}
+// Traffic-class accounting (N18 continuation): class 0
+// control, 1 media, 2 bulk. Charging goes through ਖਰਚੋ
+// (same shared budget, fairness, overhead and retry rules);
+// class totals record the charged amounts only on success,
+// so simultaneous classes can be audited against the one
+// budget and a refused charge records nothing.
+ਜਨਤਕ ਕੰਮ ਵਰਗਖਰਚੋ(id: ਪੂਰਨ੩੨, class: ਪੂਰਨ੩੨, up: ਪੂਰਨ੩੨, down: ਪੂਰਨ੩੨, overhead: ਪੂਰਨ੩੨, is_retry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ class < 0 || class > 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਖਰਚੋ(id, up, down, overhead, is_retry) { ਵਾਪਸ ਝੂਠ; }
+    ਵਰਗਉੱਪਰ[class] = ਵਰਗਉੱਪਰ[class] + ਚਾਰਜ(up, overhead);
+    ਵਰਗਥੱਲੇ[class] = ਵਰਗਥੱਲੇ[class] + ਚਾਰਜ(down, overhead);
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵਰਗਵਰਤੋਂਉੱਪਰ(class: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ class < 0 || class > 2 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵਰਗਉੱਪਰ[class];
+}
+ਜਨਤਕ ਕੰਮ ਵਰਗਵਰਤੋਂਥੱਲੇ(class: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ class < 0 || class > 2 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵਰਗਥੱਲੇ[class];
+}
+
+// Device removal (N18 w3): unregister one device (handover
+// away / consent withdrawn for that device), shifting the
+// rest down with their usage and retry counts intact. Bytes
+// already charged stay charged to the shared budget: removal
+// never refunds or rewrites accounting history.
+ਜਨਤਕ ਕੰਮ ਯੰਤਰਹਟਾਓ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ i = ਲੱਭੋ(id);
+    ਜੇ i < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ j = i;
+    ਜਦਤੱਕ j + 1 < ਯੰਤਰਗਿਣਤੀ[0] {
+        ਯੰਤਰ[j] = ਯੰਤਰ[j + 1];
+        ਯੰਤਰਉੱਪਰ[j] = ਯੰਤਰਉੱਪਰ[j + 1];
+        ਯੰਤਰਥੱਲੇ[j] = ਯੰਤਰਥੱਲੇ[j + 1];
+        ਯੰਤਰਦੁਹਰਾਓ[j] = ਯੰਤਰਦੁਹਰਾਓ[j + 1];
+        j = j + 1;
+    }
+    ਰੱਖ last = ਯੰਤਰਗਿਣਤੀ[0] - 1;
+    ਯੰਤਰ[last] = 0;
+    ਯੰਤਰਉੱਪਰ[last] = 0;
+    ਯੰਤਰਥੱਲੇ[last] = 0;
+    ਯੰਤਰਦੁਹਰਾਓ[last] = 0;
+    ਯੰਤਰਗਿਣਤੀ[0] = last;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਯੰਤਰਗਿਣਤੀਵੇਖੋ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਯੰਤਰਗਿਣਤੀ[0]; }
+// Budget used percent (N18 w3): direction 0 upload, 1
+// download; used * 100 / budget truncating, -1 when no
+// budget is configured or direction is invalid. Visible
+// stop/budget display input; never exceeds 100 because
+// ਖਰਚੋ refuses over-budget charges.
+ਕੰਮ ਪ੍ਰਤੀਸ਼ਤ(used: ਪੂਰਨ੩੨, budget: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Overflow-safe: budget can be 100000000, so used * 100
+    // would overflow i32; divide by budget/100 instead
+    // (exact when budget is a multiple of 100).
+    ਬਦਲ pct = 0;
+    ਜੇ budget >= 100 {
+        pct = used / (budget / 100);
+    } ਨਹੀਂਤਾਂ {
+        pct = used * 100 / budget;
+    }
+    ਜੇ pct > 100 { pct = 100; }
+    ਵਾਪਸ pct;
+}
+ਜਨਤਕ ਕੰਮ ਵਰਤੋਂਪ੍ਰਤੀਸ਼ਤ(direction: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ direction == 0 {
+        ਜੇ ਕੁੱਲਉੱਪਰ[0] <= 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ ਪ੍ਰਤੀਸ਼ਤ(ਵਰਤਿਆਉੱਪਰ[0], ਕੁੱਲਉੱਪਰ[0]);
+    }
+    ਜੇ direction == 1 {
+        ਜੇ ਕੁੱਲਥੱਲੇ[0] <= 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ ਪ੍ਰਤੀਸ਼ਤ(ਵਰਤਿਆਥੱਲੇ[0], ਕੁੱਲਥੱਲੇ[0]);
+    }
+    ਵਾਪਸ -1;
+}
+// Equal fair share per registered device (N18 w3),
+// truncating; -1 with no devices/budget or bad direction.
+// The fairness cap in ਖਰਚੋ is twice this share.
+ਜਨਤਕ ਕੰਮ ਬਰਾਬਰਹਿੱਸਾ(direction: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਯੰਤਰਗਿਣਤੀ[0] <= 0 { ਵਾਪਸ -1; }
+    ਜੇ direction == 0 { ਵਾਪਸ ਕੁੱਲਉੱਪਰ[0] / ਯੰਤਰਗਿਣਤੀ[0]; }
+    ਜੇ direction == 1 { ਵਾਪਸ ਕੁੱਲਥੱਲੇ[0] / ਯੰਤਰਗਿਣਤੀ[0]; }
+    ਵਾਪਸ -1;
+}
+// Class-total audit sums (N18 w3): all traffic classes
+// together, to cross-check against shared-budget usage
+// (class charges plus any unclassed ਖਰਚੋ charges).
+ਜਨਤਕ ਕੰਮ ਵਰਗਜੋੜਉੱਪਰ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਵਰਗਉੱਪਰ[0] + ਵਰਗਉੱਪਰ[1] + ਵਰਗਉੱਪਰ[2];
+}
+ਜਨਤਕ ਕੰਮ ਵਰਗਜੋੜਥੱਲੇ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਵਰਗਥੱਲੇ[0] + ਵਰਗਥੱਲੇ[1] + ਵਰਗਥੱਲੇ[2];
+}

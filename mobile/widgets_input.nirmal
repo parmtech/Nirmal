@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: Apache-2.0
+// N11 gap: ui/input had geometry+gestures only; no editable
+// text, IME composition, selection, search, list windowing,
+// dialog stack or view-state contract. Pure codepoint logic;
+// real IME/clipboard/screen-reader are OS BLOCKED adapters.
+// Buffer 256 codepoints, cursor/selection in codepoint units.
+// Composition is tentative: commit inserts, cancel discards,
+// committed text is never touched by a cancelled composition.
+ਮੋਡੀਊਲ ਵਿਜੇਟਇਨਪੁੱਟ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ buf: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ comp: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ st: [ਪੂਰਨ੩੨; 6];
+// [0]len [1]cursor [2]anchor(-1 none) [3]comp_len
+// [4]dialog_depth [5]view_state 0 empty 1 loading 2 error 3 ready
+ਜਨਤਕ ਕੰਮ clear() -> ਤਰਕ {
+    st[0] = 0; st[1] = 0; st[2] = -1; st[3] = 0; st[4] = 0; st[5] = 0;
+    pat_n[0] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[0]; }
+ਜਨਤਕ ਕੰਮ cursor() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[1]; }
+ਜਨਤਕ ਕੰਮ at(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= st[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ buf[i];
+}
+ਕੰਮ sel_lo() -> ਪੂਰਨ੩੨ {
+    ਜੇ st[2] < 0 || st[1] <= st[2] { ਵਾਪਸ st[1]; }
+    ਵਾਪਸ st[2];
+}
+ਕੰਮ sel_span() -> ਪੂਰਨ੩੨ {
+    ਜੇ st[2] < 0 { ਵਾਪਸ 0; }
+    ਜੇ st[1] >= st[2] { ਵਾਪਸ st[1] - st[2]; }
+    ਵਾਪਸ st[2] - st[1];
+}
+// Remove the selection in place; cursor lands at its start.
+ਕੰਮ drop_selection() -> ਤਰਕ {
+    ਰੱਖ n = sel_span();
+    ਜੇ n <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ start = sel_lo();
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i + n < st[0] { buf[i] = buf[i + n]; i = i + 1; }
+    st[0] = st[0] - n;
+    st[1] = start;
+    st[2] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Typing replaces a non-empty selection (standard editor
+// contract); an invalid codepoint changes nothing, and a
+// full buffer still accepts the replacement because the
+// selection frees its span first.
+ਜਨਤਕ ਕੰਮ insert(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp <= 0 || cp > 1114111 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cp >= 55296 && cp <= 57343 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ st[0] - sel_span() >= 256 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ sel_span() > 0 {
+        ਜੇ !drop_selection() { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਬਦਲ i = st[0];
+    ਜਦਤੱਕ i > st[1] { buf[i] = buf[i - 1]; i = i - 1; }
+    buf[st[1]] = cp;
+    st[0] = st[0] + 1;
+    st[1] = st[1] + 1;
+    st[2] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Backspace deletes the selection when one is active,
+// otherwise the codepoint before the cursor.
+ਜਨਤਕ ਕੰਮ backspace() -> ਤਰਕ {
+    ਜੇ sel_span() > 0 { ਵਾਪਸ drop_selection(); }
+    ਜੇ st[1] <= 0 || st[0] <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = st[1] - 1;
+    ਜਦਤੱਕ i + 1 < st[0] { buf[i] = buf[i + 1]; i = i + 1; }
+    st[0] = st[0] - 1;
+    st[1] = st[1] - 1;
+    st[2] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Forward delete: selection first, else codepoint at cursor.
+ਜਨਤਕ ਕੰਮ delete_forward() -> ਤਰਕ {
+    ਜੇ sel_span() > 0 { ਵਾਪਸ drop_selection(); }
+    ਜੇ st[1] >= st[0] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = st[1];
+    ਜਦਤੱਕ i + 1 < st[0] { buf[i] = buf[i + 1]; i = i + 1; }
+    st[0] = st[0] - 1;
+    st[2] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ move_cursor(pos: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ pos < 0 || pos > st[0] { ਵਾਪਸ ਝੂਠ; }
+    st[1] = pos;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ select(anchor: ਪੂਰਨ੩੨, pos: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ anchor < 0 || anchor > st[0] || pos < 0 || pos > st[0] { ਵਾਪਸ ਝੂਠ; }
+    st[2] = anchor;
+    st[1] = pos;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ selection_len() -> ਪੂਰਨ੩੨ {
+    ਜੇ st[2] < 0 { ਵਾਪਸ 0; }
+    ਜੇ st[1] >= st[2] { ਵਾਪਸ st[1] - st[2]; }
+    ਵਾਪਸ st[2] - st[1];
+}
+// IME composition (max 64): update replaces tentative text.
+ਜਨਤਕ ਕੰਮ comp_update(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp <= 0 || cp > 1114111 || st[3] >= 64 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cp >= 55296 && cp <= 57343 { ਵਾਪਸ ਝੂਠ; }
+    comp[st[3]] = cp;
+    st[3] = st[3] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ comp_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[3]; }
+ਜਨਤਕ ਕੰਮ comp_cancel() -> ਤਰਕ { st[3] = 0; ਵਾਪਸ ਸੱਚ; }
+ਜਨਤਕ ਕੰਮ comp_commit() -> ਤਰਕ {
+    // A commit replaces any active selection, like typing.
+    ਜੇ st[0] - sel_span() + st[3] > 256 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < st[3] {
+        ਜੇ !insert(comp[i]) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    st[3] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Search: first index >= from where cp occurs, else -1.
+ਜਨਤਕ ਕੰਮ find(cp: ਪੂਰਨ੩੨, from: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ from < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = from;
+    ਜਦਤੱਕ i < st[0] {
+        ਜੇ buf[i] == cp { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Substring search (notebook find): the caller loads a
+// pattern of up to 32 codepoints, then find_pattern(from)
+// returns the first match start at or after from, else -1.
+// An empty pattern never matches; overlapping matches are
+// found by advancing from by one, as editors do.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pat: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pat_n: [ਪੂਰਨ੩੨; 1];
+ਜਨਤਕ ਕੰਮ pattern_clear() -> ਤਰਕ { pat_n[0] = 0; ਵਾਪਸ ਸੱਚ; }
+ਜਨਤਕ ਕੰਮ pattern_put(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp <= 0 || cp > 1114111 || pat_n[0] >= 32 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cp >= 55296 && cp <= 57343 { ਵਾਪਸ ਝੂਠ; }
+    pat[pat_n[0]] = cp;
+    pat_n[0] = pat_n[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ pattern_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ pat_n[0]; }
+ਜਨਤਕ ਕੰਮ find_pattern(from: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ from < 0 || pat_n[0] <= 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = from;
+    ਜਦਤੱਕ i + pat_n[0] <= st[0] {
+        ਬਦਲ j = 0;
+        ਬਦਲ same = 1;
+        ਜਦਤੱਕ j < pat_n[0] {
+            ਜੇ buf[i + j] != pat[j] { same = 0; }
+            j = j + 1;
+        }
+        ਜੇ same == 1 { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Non-overlapping match count over the whole buffer.
+ਜਨਤਕ ਕੰਮ count_pattern() -> ਪੂਰਨ੩੨ {
+    ਜੇ pat_n[0] <= 0 { ਵਾਪਸ -1; }
+    ਬਦਲ total = 0;
+    ਬਦਲ at_pos = find_pattern(0);
+    ਜਦਤੱਕ at_pos >= 0 {
+        total = total + 1;
+        at_pos = find_pattern(at_pos + pat_n[0]);
+    }
+    ਵਾਪਸ total;
+}
+// List window for N rows: first visible row for scroll_px.
+// Row height/viewport must be positive; scroll clamps to end.
+ਜਨਤਕ ਕੰਮ list_first(rows: ਪੂਰਨ੩੨, row_px: ਪੂਰਨ੩੨, view_px: ਪੂਰਨ੩੨, scroll_px: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ rows < 0 || row_px <= 0 || view_px <= 0 || scroll_px < 0 { ਵਾਪਸ -1; }
+    ਜੇ rows == 0 { ਵਾਪਸ 0; }
+    ਬਦਲ first = scroll_px / row_px;
+    ਜੇ first >= rows { first = rows - 1; }
+    ਵਾਪਸ first;
+}
+ਜਨਤਕ ਕੰਮ list_visible(rows: ਪੂਰਨ੩੨, row_px: ਪੂਰਨ੩੨, view_px: ਪੂਰਨ੩੨, scroll_px: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ first = list_first(rows, row_px, view_px, scroll_px);
+    ਜੇ first < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ count = (view_px + row_px - 1) / row_px;
+    ਜੇ first + count > rows { count = rows - first; }
+    ਵਾਪਸ count;
+}
+// Dialog stack max 8; back closes top before leaving screen.
+ਜਨਤਕ ਕੰਮ dialog_push() -> ਤਰਕ {
+    ਜੇ st[4] >= 8 { ਵਾਪਸ ਝੂਠ; }
+    st[4] = st[4] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ dialog_pop() -> ਤਰਕ {
+    ਜੇ st[4] <= 0 { ਵਾਪਸ ਝੂਠ; }
+    st[4] = st[4] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ dialog_depth() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[4]; }
+// View state: loading->ready/error/empty, error->loading,
+// ready->loading/empty, empty->loading. Same-state ok.
+ਜਨਤਕ ਕੰਮ set_view(next: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ next < 0 || next > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ next == st[5] { ਵਾਪਸ ਸੱਚ; }
+    ਬਦਲ ok = 0;
+    ਜੇ st[5] == 0 && next == 1 { ok = 1; }
+    ਜੇ st[5] == 1 && next != 1 { ok = 1; }
+    ਜੇ st[5] == 2 && next == 1 { ok = 1; }
+    ਜੇ st[5] == 3 && (next == 1 || next == 0) { ok = 1; }
+    ਜੇ ok == 0 { ਵਾਪਸ ਝੂਠ; }
+    st[5] = next;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ view() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[5]; }
+
+// ---- N11 continue: clipboard, draft, focus ----
+// Clipboard holds codepoints copied from the selection.
+// This is the in-app clipboard contract; the OS clipboard
+// adapter (and its permission/privacy rules) is BLOCKED
+// without a device, nothing here fakes system access.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ clip: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ clip_n: [ਪੂਰਨ੩੨; 1];
+ਜਨਤਕ ਕੰਮ clipboard_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ clip_n[0]; }
+ਜਨਤਕ ਕੰਮ clipboard_at(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= clip_n[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ clip[i];
+}
+ਕੰਮ selection_bounds() -> ਪੂਰਨ੩੨ {
+    // Returns start; end is start + selection_len().
+    ਜੇ st[2] < 0 { ਵਾਪਸ st[1]; }
+    ਜੇ st[1] >= st[2] { ਵਾਪਸ st[2]; }
+    ਵਾਪਸ st[1];
+}
+ਜਨਤਕ ਕੰਮ copy_selection() -> ਤਰਕ {
+    ਰੱਖ n = selection_len();
+    ਜੇ n <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ start = selection_bounds();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n { clip[i] = buf[start + i]; i = i + 1; }
+    clip_n[0] = n;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Delete the selection, cursor lands at its start.
+ਜਨਤਕ ਕੰਮ delete_selection() -> ਤਰਕ {
+    ਰੱਖ n = selection_len();
+    ਜੇ n <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ start = selection_bounds();
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i + n < st[0] { buf[i] = buf[i + n]; i = i + 1; }
+    st[0] = st[0] - n;
+    st[1] = start;
+    st[2] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ cut_selection() -> ਤਰਕ {
+    ਜੇ !copy_selection() { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ delete_selection();
+}
+// Paste replaces any selection; atomic: when the result
+// would overflow the buffer nothing changes.
+ਜਨਤਕ ਕੰਮ paste() -> ਤਰਕ {
+    ਜੇ clip_n[0] <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ st[0] - selection_len() + clip_n[0] > 256 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ selection_len() > 0 {
+        ਜੇ !delete_selection() { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < clip_n[0] {
+        ਜੇ !insert(clip[i]) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Draft snapshot for process restart: [len, cursor,
+// anchor+1, codepoints..., checksum]. Restore validates
+// every field before mutating, so a torn/corrupt draft
+// never half-applies; the live buffer stays untouched.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ draft: [ਪੂਰਨ੩੨; 260];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ draft_n: [ਪੂਰਨ੩੨; 1];
+ਕੰਮ draft_checksum(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 17;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        h = h * 31 + draft[i] + i + 1;
+        h = h - 1000003 * (h / 1000003);
+        i = i + 1;
+    }
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ draft_save() -> ਪੂਰਨ੩੨ {
+    draft[0] = st[0];
+    draft[1] = st[1];
+    draft[2] = st[2] + 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < st[0] { draft[3 + i] = buf[i]; i = i + 1; }
+    draft[3 + st[0]] = draft_checksum(3 + st[0]);
+    draft_n[0] = 4 + st[0];
+    ਵਾਪਸ draft_n[0];
+}
+ਜਨਤਕ ਕੰਮ draft_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ draft_n[0]; }
+// Test/host hook: corrupt one snapshot word (torn write).
+ਜਨਤਕ ਕੰਮ draft_poke(i: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= draft_n[0] { ਵਾਪਸ ਝੂਠ; }
+    draft[i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ draft_restore() -> ਤਰਕ {
+    ਜੇ draft_n[0] < 4 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n = draft[0];
+    ਜੇ n < 0 || n > 256 || draft_n[0] != 4 + n { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ draft[1] < 0 || draft[1] > n { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ draft[2] < 0 || draft[2] > n + 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ draft[3 + n] != draft_checksum(3 + n) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ draft[3 + i] <= 0 || draft[3 + i] > 1114111 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < n { buf[i] = draft[3 + i]; i = i + 1; }
+    st[0] = n;
+    st[1] = draft[1];
+    st[2] = draft[2] - 1;
+    st[3] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Focus order registry: up to 16 controls in tab order.
+// A control needs a non-empty accessible name length to
+// register (screen-reader contract); disabled controls
+// are skipped by focus_next/prev, never focused.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ foc: [ਪੂਰਨ੩੨; 48]; // id, enabled, name_len x16
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ foc_st: [ਪੂਰਨ੩੨; 2]; // [0]=count [1]=current idx
+ਜਨਤਕ ਕੰਮ focus_clear() -> ਤਰਕ {
+    foc_st[0] = 0;
+    foc_st[1] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ focus_register(id: ਪੂਰਨ੩੨, enabled: ਪੂਰਨ੩੨, name_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id < 0 || name_len <= 0 || foc_st[0] >= 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ enabled != 0 && enabled != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < foc_st[0] {
+        ਜੇ foc[i * 3] == id { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    foc[foc_st[0] * 3] = id;
+    foc[foc_st[0] * 3 + 1] = enabled;
+    foc[foc_st[0] * 3 + 2] = name_len;
+    foc_st[0] = foc_st[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ focus_current() -> ਪੂਰਨ੩੨ {
+    ਜੇ foc_st[1] < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ foc[foc_st[1] * 3];
+}
+ਕੰਮ focus_step(dir: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ foc_st[0] == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ idx = foc_st[1];
+    ਬਦਲ tried = 0;
+    ਜਦਤੱਕ tried < foc_st[0] {
+        idx = idx + dir;
+        ਜੇ idx >= foc_st[0] { idx = 0; }
+        ਜੇ idx < 0 { idx = foc_st[0] - 1; }
+        ਜੇ foc[idx * 3 + 1] == 1 {
+            foc_st[1] = idx;
+            ਵਾਪਸ foc[idx * 3];
+        }
+        tried = tried + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ focus_next() -> ਪੂਰਨ੩੨ { ਵਾਪਸ focus_step(1); }
+ਜਨਤਕ ਕੰਮ focus_prev() -> ਪੂਰਨ੩੨ { ਵਾਪਸ focus_step(-1); }

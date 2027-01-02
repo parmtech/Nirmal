@@ -10,7 +10,10 @@
 // resource ID / pool length prefix / DEFLATE bytes /
 // compression method / ELF machine / truncation / junk
 // each fail with the documented bit. Exit 42 only if
-// exact. Host test only: no emulator/device claim.
+// exact. Also the N09 two-app proof: counter vs notebook
+// unsigned APKs with permissions/assets/icon encoded and
+// read back, update rebuild, fail-closed descriptor state.
+// Host test only: no emulator/device claim.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਏਪੀਕੇਬਿਲਡ;
 ਵਰਤ ਏਪੀਕੇਜਾਂਚ;
@@ -89,6 +92,151 @@
     ਵਾਪਸ (bits & bit) == bit;
 }
 
+// Minimal PNG header fixture: signature + IHDR with
+// square px dimensions (33 bytes). Header validation is
+// what the builder claims; this is not a decodable image.
+ਕੰਮ put_png_header(px: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ put_png_header_fields(px, 8, 6, 0);
+}
+ਕੰਮ put_png_header_fields(px: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨,
+        colour: ਪੂਰਨ੩੨, interlace: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 33 {
+        ਬਦਲ b = 0;
+        ਜੇ i == 0 { b = 137; }
+        ਜੇ i == 1 { b = 80; }
+        ਜੇ i == 2 { b = 78; }
+        ਜੇ i == 3 { b = 71; }
+        ਜੇ i == 4 { b = 13; }
+        ਜੇ i == 5 { b = 10; }
+        ਜੇ i == 6 { b = 26; }
+        ਜੇ i == 7 { b = 10; }
+        ਜੇ i == 11 { b = 13; }
+        ਜੇ i == 12 { b = 73; }
+        ਜੇ i == 13 { b = 72; }
+        ਜੇ i == 14 { b = 68; }
+        ਜੇ i == 15 { b = 82; }
+        ਜੇ i == 18 { b = px / 256; }
+        ਜੇ i == 19 { b = px % 256; }
+        ਜੇ i == 22 { b = px / 256; }
+        ਜੇ i == 23 { b = px % 256; }
+        ਜੇ i == 24 { b = depth; }
+        ਜੇ i == 25 { b = colour; }
+        ਜੇ i == 28 { b = interlace; }
+        ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_put(b) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਏਪੀਕੇਬਿਲਡ::icon_len() == 33;
+}
+ਕੰਮ put_asset_text(name: ਲਿਖਤ, text: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::asset_begin(name) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(text) {
+        ਜੇ !ਏਪੀਕੇਬਿਲਡ::asset_put(ਬਾਈਟ(text, i)) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ n09_apk_checks() -> ਪੂਰਨ੩੨ {
+    // N09 continue: descriptor -> real unsigned APK entries.
+    // Counter app: notifications only, no assets/icon.
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::set_permissions(128) { ਵਾਪਸ 55; }
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::set_permissions(16) { ਵਾਪਸ 56; }
+    ਜੇ !fill_fake_so(0, 1) { ਵਾਪਸ 57; }
+    ਰੱਖ counter_apk = ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter",
+        "Counter", "counter_lib", 1, "1.0", 26, 34, "");
+    ਜੇ counter_apk <= 0 { ਵਾਪਸ 58; }
+    ਜੇ !load_apk(ਏਪੀਕੇਬਿਲਡ::apk_len()) || ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 59; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::manifest_permissions() != 16 { ਵਾਪਸ 60; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::asset_entry_count() != 0 { ਵਾਪਸ 61; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::icon_entry_present() { ਵਾਪਸ 62; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_count() != 2 { ਵਾਪਸ 63; }
+    // Notebook app: notifications+files, 2 assets, icon.
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::set_permissions(48) { ਵਾਪਸ 66; }
+    ਜੇ !put_asset_text("notes/welcome.txt", "hello notes") { ਵਾਪਸ 67; }
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::asset_begin("data.bin") { ਵਾਪਸ 68; }
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::asset_put(1) || !ਏਪੀਕੇਬਿਲਡ::asset_put(2) { ਵਾਪਸ 69; }
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::asset_put(3) { ਵਾਪਸ 70; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::asset_count() != 2 { ਵਾਪਸ 71; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::asset_len(0) != 11 || ਏਪੀਕੇਬਿਲਡ::asset_len(1) != 3 { ਵਾਪਸ 72; }
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_set_px(192) { ਵਾਪਸ 73; }
+    ਜੇ !put_png_header(192) { ਵਾਪਸ 74; }
+    ਜੇ !fill_fake_so(0, 2) { ਵਾਪਸ 75; }
+    ਰੱਖ notebook_apk = ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.notebook",
+        "Notebook", "notebook_lib", 3, "1.2", 26, 34, "");
+    ਜੇ notebook_apk <= 0 { ਵਾਪਸ 76; }
+    ਜੇ notebook_apk == counter_apk { ਵਾਪਸ 77; }
+    ਜੇ !load_apk(ਏਪੀਕੇਬਿਲਡ::apk_len()) || ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 78; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::manifest_permissions() != 48 { ਵਾਪਸ 79; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::asset_entry_count() != 2 { ਵਾਪਸ 80; }
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::icon_entry_present() { ਵਾਪਸ 81; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_count() != 5 { ਵਾਪਸ 82; }
+    // Data-preserving update: same package/assets/icon,
+    // version_code strictly up, still verifies clean.
+    ਰੱਖ update_apk = ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.notebook",
+        "Notebook", "notebook_lib", 4, "1.3", 26, 34, "");
+    ਜੇ update_apk <= 0 { ਵਾਪਸ 83; }
+    ਜੇ !load_apk(ਏਪੀਕੇਬਿਲਡ::apk_len()) || ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 84; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::manifest_permissions() != 48 { ਵਾਪਸ 85; }
+    // Fail closed: traversal, duplicate, 5th asset, bad mask.
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::asset_begin("../evil") { ਵਾਪਸ 86; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::asset_begin("a//b") { ਵਾਪਸ 87; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::asset_begin("/abs") { ਵਾਪਸ 88; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::asset_begin("data.bin") { ਵਾਪਸ 89; }
+    ਜੇ !put_asset_text("x.txt", "x") { ਵਾਪਸ 90; }
+    ਜੇ !put_asset_text("y.txt", "y") { ਵਾਪਸ 91; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::asset_begin("z.txt") { ਵਾਪਸ 92; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::set_permissions(-1) { ਵਾਪਸ 93; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::permissions() != 48 { ਵਾਪਸ 94; }
+    // Empty asset and bad icon reject at build with -13.
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::asset_begin("empty.txt") { ਵਾਪਸ 95; }
+    ਜੇ !fill_fake_so(0, 1) { ਵਾਪਸ 96; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
+            "counter_lib", 1, "1.0", 26, 34, "") != -13 { ਵਾਪਸ 97; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_len() != 0 { ਵਾਪਸ 98; }
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::icon_set_px(100) { ਵਾਪਸ 99; }
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_set_px(192) { ਵਾਪਸ 100; }
+    ਜੇ !put_png_header(96) { ਵਾਪਸ 101; }
+    ਜੇ !fill_fake_so(0, 1) { ਵਾਪਸ 102; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
+            "counter_lib", 1, "1.0", 26, 34, "") != -13 { ਵਾਪਸ 103; }
+    // IHDR field validation: illegal depth/colour pairing,
+    // unknown colour type and bad interlace all reject -13;
+    // a legal palette header (depth 8, colour 3) builds.
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_set_px(192) { ਵਾਪਸ 104; }
+    ਜੇ !put_png_header_fields(192, 4, 6, 0) { ਵਾਪਸ 105; }
+    ਜੇ !fill_fake_so(0, 1) { ਵਾਪਸ 106; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
+            "counter_lib", 1, "1.0", 26, 34, "") != -13 { ਵਾਪਸ 107; }
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_set_px(192) { ਵਾਪਸ 108; }
+    ਜੇ !put_png_header_fields(192, 8, 1, 0) { ਵਾਪਸ 109; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
+            "counter_lib", 1, "1.0", 26, 34, "") != -13 { ਵਾਪਸ 110; }
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_set_px(192) { ਵਾਪਸ 111; }
+    ਜੇ !put_png_header_fields(192, 8, 6, 2) { ਵਾਪਸ 112; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
+            "counter_lib", 1, "1.0", 26, 34, "") != -13 { ਵਾਪਸ 113; }
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::icon_set_px(192) { ਵਾਪਸ 114; }
+    ਜੇ !put_png_header_fields(192, 8, 3, 1) { ਵਾਪਸ 115; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.example.counter", "Counter",
+            "counter_lib", 1, "1.0", 26, 34, "") <= 0 { ਵਾਪਸ 116; }
+    // Golden unchanged: cleared state, mask 0 manifest is
+    // the pre-extension byte length for the hello inputs.
+    ਏਪੀਕੇਬਿਲਡ::builder_clear();
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::permissions() != 0 { ਵਾਪਸ 117; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 26,
+            34) != 1528 { ਵਾਪਸ 118; }
+    ਵਾਪਸ 0;
+}
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     // Valid: two aligned libs + DEFLATEd manifest, unsigned.
     ਜੇ !load_sample() { ਵਾਪਸ 1; }
@@ -208,5 +356,7 @@
     // Bad poke/put rejected, never stored.
     ਜੇ ਏਪੀਕੇਜਾਂਚ::input_poke(single, 65) { ਵਾਪਸ 39; }
     ਜੇ ਏਪੀਕੇਜਾਂਚ::input_put(256) { ਵਾਪਸ 40; }
+    ਰੱਖ n09 = n09_apk_checks();
+    ਜੇ n09 != 0 { ਵਾਪਸ n09; }
     ਵਾਪਸ 42;
 }

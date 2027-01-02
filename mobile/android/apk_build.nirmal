@@ -20,9 +20,27 @@
 // separate (SDK apksigner + owner keystore) and never done
 // here; the output is an unsigned APK.
 //
+// N09 extension (app_spec descriptor -> real APK entries):
+// set_permissions(mask) encodes <uses-permission> elements
+// into the AXML manifest (mask bits as in app_spec.nirmal:
+// 1 camera 2 mic 4 location 8 bluetooth 16 notifications
+// 32 files 64 biometric); asset_begin/asset_put pack up to
+// 4 stored assets/<name> entries; icon_put packs one PNG
+// icon entry res/drawable-nodpi/nirmal_icon.png after
+// signature + IHDR dimension validation. The android:icon
+// resource reference itself needs a resources.arsc table
+// this builder does not emit yet, so the icon entry is
+// packed and validated but NOT claimed as launcher-wired.
+// With mask 0, no assets and no icon the output is
+// byte-identical to the pre-extension builder (golden
+// hashes in android_build_test.nirmal unchanged). State
+// persists across builds until builder_clear(); callers
+// building several apps must clear between apps.
+//
 // Capacities (fail closed, never truncated): manifest
 // 8192 bytes, each library 65536 bytes, whole APK 262144
-// bytes. Library bytes are supplied byte by byte through
+// bytes, each asset 16384 bytes, icon 32768 bytes.
+// Library bytes are supplied byte by byte through
 // lib_put (slot 0 = manifest lib, slot 1 = extra lib);
 // reading a .so file from disk is the caller's hosted-IO
 // step, as is compiling the .so itself.
@@ -35,6 +53,8 @@
 //  -10 main lib is not a valid AArch64 16 KiB-page .so
 //  -11 extra lib is not a valid AArch64 16 KiB-page .so
 //  -12 capacity exceeded
+//  -13 asset/icon state invalid (empty asset, bad PNG
+//      signature, IHDR size != declared icon_px)
 // On any error the corresponding length reads 0.
 ਮੋਡੀਊਲ ਏਪੀਕੇਬਿਲਡ;
 ਵਰਤ ਏਪੀਕੇਪੈਕ;
@@ -43,9 +63,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ man: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ man_state: [ਪੂਰਨ੩੨; 2]; // [0]=len [1]=cursor
 // Pool strings as bytes (native backend has no text arrays).
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_bytes: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_off: [ਪੂਰਨ੩੨; 32];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_len: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_bytes: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_off: [ਪੂਰਨ੩੨; 48];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_len: [ਪੂਰਨ੩੨; 48];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_state: [ਪੂਰਨ੩੨; 2]; // [0]=count [1]=bytes
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ lib0: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ lib1: [ਪੂਰਨ੩੨; 65536];
@@ -53,17 +73,32 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ apk: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ apk_state: [ਪੂਰਨ੩੨; 2]; // [0]=len [1]=cursor
 // Entry table for build_apk: stem ("" = manifest), sizes.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_stem: [ਪੂਰਨ੩੨; 384]; // 128 bytes per entry
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_stem_len: [ਪੂਰਨ੩੨; 3];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_kind: [ਪੂਰਨ੩੨; 3]; // 0/1 lib slot, 2 manifest
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_size: [ਪੂਰਨ੩੨; 3];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_extra: [ਪੂਰਨ੩੨; 3];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_offset: [ਪੂਰਨ੩੨; 3];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_crc: [ਪੂਰਨ੬੪; 3];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_csize: [ਪੂਰਨ੩੨; 3];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_method: [ਪੂਰਨ੩੨; 3];
+// Max 8 entries: 2 libs + manifest + 4 assets + icon.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_stem: [ਪੂਰਨ੩੨; 1024]; // 128 bytes per entry
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_stem_len: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_kind: [ਪੂਰਨ੩੨; 8];
+// 0/1 lib slot, 2 manifest, 3 asset (e_slot), 4 icon
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_slot: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_size: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_extra: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_offset: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_crc: [ਪੂਰਨ੬੪; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_csize: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_method: [ਪੂਰਨ੩੨; 8];
 // [0]=store manifest instead of deflating [1]=csize
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ build_state: [ਪੂਰਨ੩੨; 2];
+// [2]=permissions mask [3]=declared icon_px (0 = no icon)
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ build_state: [ਪੂਰਨ੩੨; 4];
+// Permission pool indices by bit position 0..6, set during
+// build_manifest when the mask is nonzero.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ perm_idx: [ਪੂਰਨ੩੨; 7];
+// Assets: 4 slots, name <=48 bytes, data <=16384 bytes.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ asset_name: [ਪੂਰਨ੩੨; 192]; // 48 per slot
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ asset_nlen: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ asset_data: [ਪੂਰਨ੩੨; 65536]; // 16384/slot
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ asset_dlen: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ asset_state: [ਪੂਰਨ੩੨; 2]; // [0]=count [1]=open slot
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ icon_data: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ icon_state: [ਪੂਰਨ੩੨; 1]; // byte count
 
 ਜਨਤਕ ਕੰਮ set_deflate_manifest(on: ਤਰਕ) {
     ਜੇ on { build_state[0] = 0; } ਨਹੀਂਤਾਂ { build_state[0] = 1; }
@@ -105,6 +140,177 @@
     ਜੇ i < 0 || i >= lib_n[slot] { ਵਾਪਸ 0; }
     ਜੇ slot == 0 { ਵਾਪਸ lib0[i]; }
     ਵਾਪਸ lib1[i];
+}
+
+// ---- N09 descriptor state: permissions, assets, icon ----
+// Reset descriptor state between apps. Lib bytes and the
+// deflate-manifest setting are caller-managed, untouched.
+ਜਨਤਕ ਕੰਮ builder_clear() {
+    build_state[2] = 0;
+    build_state[3] = 0;
+    asset_state[0] = 0;
+    asset_state[1] = -1;
+    icon_state[0] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 { asset_nlen[i] = 0; asset_dlen[i] = 0; i = i + 1; }
+}
+// Mask bits as app_spec: 1 camera 2 mic 4 location
+// 8 bluetooth 16 notifications 32 files 64 biometric.
+// Unknown bits reject, previous mask kept.
+ਜਨਤਕ ਕੰਮ set_permissions(mask: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ mask < 0 || mask > 127 { ਵਾਪਸ ਝੂਠ; }
+    build_state[2] = mask;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ permissions() -> ਪੂਰਨ੩੨ { ਵਾਪਸ build_state[2]; }
+ਜਨਤਕ ਕੰਮ asset_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ asset_state[0]; }
+ਜਨਤਕ ਕੰਮ asset_len(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ slot < 0 || slot >= asset_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ asset_dlen[slot];
+}
+// Asset names: 1..48 bytes of [a-z0-9._/-], no leading or
+// trailing '/', no "//", no ".." segment (path traversal
+// into the APK entry namespace is rejected, fail closed).
+ਕੰਮ asset_name_valid(name: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(name);
+    ਜੇ n < 1 || n > 48 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਬਾਈਟ(name, 0) == 47 || ਬਾਈਟ(name, n - 1) == 47 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = ਬਾਈਟ(name, i);
+        ਬਦਲ ok = 0;
+        ਜੇ b >= 97 && b <= 122 { ok = 1; }
+        ਜੇ b >= 48 && b <= 57 { ok = 1; }
+        ਜੇ b == 46 || b == 95 || b == 45 || b == 47 { ok = 1; }
+        ਜੇ ok == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ b == 47 && i + 1 < n && ਬਾਈਟ(name, i + 1) == 47 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ b == 46 && i + 1 < n && ਬਾਈਟ(name, i + 1) == 46 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Begin a new asset; following asset_put bytes fill it.
+// Rejects duplicates, a 5th asset and invalid names; the
+// previously open asset stays as supplied.
+ਜਨਤਕ ਕੰਮ asset_begin(name: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ asset_state[0] >= 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !asset_name_valid(name) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ s = 0;
+    ਜਦਤੱਕ s < asset_state[0] {
+        ਜੇ asset_nlen[s] == ਲੰਬਾਈ(name) {
+            ਬਦਲ same = 1;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < asset_nlen[s] {
+                ਜੇ asset_name[s * 48 + j] != ਬਾਈਟ(name, j) { same = 0; }
+                j = j + 1;
+            }
+            ਜੇ same == 1 { ਵਾਪਸ ਝੂਠ; }
+        }
+        s = s + 1;
+    }
+    ਰੱਖ slot = asset_state[0];
+    asset_nlen[slot] = ਲੰਬਾਈ(name);
+    asset_dlen[slot] = 0;
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < ਲੰਬਾਈ(name) {
+        asset_name[slot * 48 + j] = ਬਾਈਟ(name, j);
+        j = j + 1;
+    }
+    asset_state[0] = slot + 1;
+    asset_state[1] = slot;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ asset_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || asset_state[1] < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ slot = asset_state[1];
+    ਜੇ asset_dlen[slot] >= 16384 { ਵਾਪਸ ਝੂਠ; }
+    asset_data[slot * 16384 + asset_dlen[slot]] = b;
+    asset_dlen[slot] = asset_dlen[slot] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Icon: declared square size must match app_spec's allowed
+// set; PNG bytes follow via icon_put (<=32768). Header
+// (signature + IHDR dimensions) is validated at build.
+ਜਨਤਕ ਕੰਮ icon_set_px(px: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ px != 48 && px != 72 && px != 96 && px != 144
+            && px != 192 && px != 512 { ਵਾਪਸ ਝੂਠ; }
+    build_state[3] = px;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ icon_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || icon_state[0] >= 32768 { ਵਾਪਸ ਝੂਠ; }
+    icon_data[icon_state[0]] = b;
+    icon_state[0] = icon_state[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ icon_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ icon_state[0]; }
+// True when no icon declared, else PNG signature present
+// and IHDR width == height == declared icon_px. This is
+// header validation only; full PNG decode is the caller's
+// asset pipeline, not claimed here.
+ਕੰਮ icon_valid() -> ਤਰਕ {
+    ਜੇ build_state[3] == 0 { ਵਾਪਸ icon_state[0] == 0; }
+    ਜੇ icon_state[0] < 33 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ icon_data[0] != 137 || icon_data[1] != 80
+            || icon_data[2] != 78 || icon_data[3] != 71
+            || icon_data[4] != 13 || icon_data[5] != 10
+            || icon_data[6] != 26 || icon_data[7] != 10 { ਵਾਪਸ ਝੂਠ; }
+    // First chunk must be IHDR (length 13, type at 12..15).
+    ਜੇ icon_data[8] != 0 || icon_data[9] != 0
+            || icon_data[10] != 0 || icon_data[11] != 13
+            || icon_data[12] != 73 || icon_data[13] != 72
+            || icon_data[14] != 68 || icon_data[15] != 82 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    // IHDR fields (PNG spec): bit depth 1/2/4/8/16, colour
+    // type 0/2/3/4/6 with only the legal depth pairings,
+    // compression 0, filter 0, interlace 0 or 1. A header
+    // no decoder could accept is rejected at build time
+    // instead of shipping a broken launcher icon.
+    ਰੱਖ depth = icon_data[24];
+    ਰੱਖ colour = icon_data[25];
+    ਜੇ depth != 1 && depth != 2 && depth != 4
+            && depth != 8 && depth != 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ colour == 2 || colour == 4 || colour == 6 {
+        ਜੇ depth != 8 && depth != 16 { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ colour == 3 {
+        ਜੇ depth == 16 { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ colour != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ icon_data[26] != 0 || icon_data[27] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ icon_data[28] != 0 && icon_data[28] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ w = icon_data[16] * 16777216 + icon_data[17] * 65536
+        + icon_data[18] * 256 + icon_data[19];
+    ਰੱਖ h = icon_data[20] * 16777216 + icon_data[21] * 65536
+        + icon_data[22] * 256 + icon_data[23];
+    ਵਾਪਸ w == build_state[3] && h == build_state[3];
+}
+// Android permission string for bit position 0..6, added
+// to the manifest pool. Files maps to the legacy storage
+// permission; scoped-storage picking needs no permission
+// (device_iface capability 5), documented, not hidden.
+ਕੰਮ pool_add_permission(pos: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ pos == 0 { ਵਾਪਸ pool_add("android.permission.CAMERA"); }
+    ਜੇ pos == 1 { ਵਾਪਸ pool_add("android.permission.RECORD_AUDIO"); }
+    ਜੇ pos == 2 { ਵਾਪਸ pool_add("android.permission.ACCESS_FINE_LOCATION"); }
+    ਜੇ pos == 3 { ਵਾਪਸ pool_add("android.permission.BLUETOOTH_CONNECT"); }
+    ਜੇ pos == 4 { ਵਾਪਸ pool_add("android.permission.POST_NOTIFICATIONS"); }
+    ਜੇ pos == 5 { ਵਾਪਸ pool_add("android.permission.READ_EXTERNAL_STORAGE"); }
+    ਵਾਪਸ pool_add("android.permission.USE_BIOMETRIC");
+}
+ਕੰਮ perm_bit_set(pos: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ bit = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < pos { bit = bit * 2; i = i + 1; }
+    ਬਦਲ rest = build_state[2];
+    ਬਦਲ b = 64;
+    ਜਦਤੱਕ b >= 1 {
+        ਜੇ rest >= b {
+            ਜੇ b == bit { ਵਾਪਸ ਸੱਚ; }
+            rest = rest - b;
+        }
+        b = b / 2;
+    }
+    ਵਾਪਸ ਝੂਠ;
 }
 
 // UTF-8 character count (Python len(str) for valid UTF-8;
@@ -266,6 +472,20 @@
     ਰੱਖ a_vn = pool_add("versionName");
     ਰੱਖ a_target = pool_add("targetSdkVersion");
     ਰੱਖ a_package = pool_add("package");
+    // N09: permission strings only when declared, so the
+    // mask-0 manifest stays byte-identical to the golden.
+    ਬਦਲ uses_perm_i = -1;
+    ਜੇ build_state[2] != 0 {
+        uses_perm_i = pool_add("uses-permission");
+        ਬਦਲ pos = 0;
+        ਜਦਤੱਕ pos < 7 {
+            perm_idx[pos] = -1;
+            ਜੇ perm_bit_set(pos) {
+                perm_idx[pos] = pool_add_permission(pos);
+            }
+            pos = pos + 1;
+        }
+    }
     // Python StringPool.chunk rejects >=128 chars or bytes.
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < pool_state[0] {
@@ -315,6 +535,20 @@
     attr(ns, a_min, 16, min_sdk);
     attr(ns, a_target, 16, target_sdk);
     end_elem(uses_sdk_i);
+    // <uses-permission android:name="..."/> per declared
+    // bit, in bit order, before <application> as Android
+    // requires.
+    ਜੇ build_state[2] != 0 {
+        ਬਦਲ pos = 0;
+        ਜਦਤੱਕ pos < 7 {
+            ਜੇ perm_idx[pos] >= 0 {
+                start_elem(uses_perm_i, 1);
+                attr(ns, a_name, 3, perm_idx[pos]);
+                end_elem(uses_perm_i);
+            }
+            pos = pos + 1;
+        }
+    }
     start_elem(application_i, 2);
     attr(ns, a_label, 3, label_i);
     attr(ns, a_hascode, 18, 0);
@@ -359,6 +593,25 @@
     ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < man_state[0] { c = ਏਪੀਕੇਪੈਕ::zip_crc_byte(c, man[i]); i = i + 1; }
+    ਵਾਪਸ c ^ 4294967295;
+}
+ਕੰਮ crc_asset(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < asset_dlen[slot] {
+        c = ਏਪੀਕੇਪੈਕ::zip_crc_byte(c,
+            asset_data[slot * 16384 + i]);
+        i = i + 1;
+    }
+    ਵਾਪਸ c ^ 4294967295;
+}
+ਕੰਮ crc_icon() -> ਪੂਰਨ੬੪ {
+    ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < icon_state[0] {
+        c = ਏਪੀਕੇਪੈਕ::zip_crc_byte(c, icon_data[i]);
+        i = i + 1;
+    }
     ਵਾਪਸ c ^ 4294967295;
 }
 
@@ -440,10 +693,23 @@
 }
 ਕੰਮ entry_name_len(e: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ e_kind[e] == 2 { ਵਾਪਸ 19; }
+    ਜੇ e_kind[e] == 3 { ਵਾਪਸ 7 + e_stem_len[e]; }
+    ਜੇ e_kind[e] == 4 { ਵਾਪਸ 34; }
     ਵਾਪਸ 14 + 3 + e_stem_len[e] + 3;
 }
 ਕੰਮ a_entry_name(e: ਪੂਰਨ੩੨) {
     ਜੇ e_kind[e] == 2 { a_raw("AndroidManifest.xml"); }
+    ਨਹੀਂਤਾਂ ਜੇ e_kind[e] == 4 {
+        a_raw("res/drawable-nodpi/nirmal_icon.png");
+    }
+    ਨਹੀਂਤਾਂ ਜੇ e_kind[e] == 3 {
+        a_raw("assets/");
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < e_stem_len[e] {
+            a_put(e_stem[e * 128 + j]);
+            j = j + 1;
+        }
+    }
     ਨਹੀਂਤਾਂ {
         a_raw("lib/arm64-v8a/");
         a_raw("lib");
@@ -486,7 +752,7 @@
     a_word(ਜਾਂਚਬਦਲੀ(e_size[e]));
     a_half(entry_name_len(e)); a_half(e_extra[e]);
     a_half(0); a_half(0); a_half(0);
-    ਜੇ e_kind[e] == 2 { a_word(27525120); }
+    ਜੇ e_kind[e] >= 2 { a_word(27525120); }
     ਨਹੀਂਤਾਂ { a_word(32309248); }
     a_word(ਜਾਂਚਬਦਲੀ(e_offset[e]));
     a_entry_name(e);
@@ -519,6 +785,14 @@
         man_state[0] = 0;
         ਵਾਪਸ -11;
     }
+    // N09 descriptor state must be complete: every begun
+    // asset non-empty, icon header matching declared size.
+    ਬਦਲ as = 0;
+    ਜਦਤੱਕ as < asset_state[0] {
+        ਜੇ asset_dlen[as] <= 0 { man_state[0] = 0; ਵਾਪਸ -13; }
+        as = as + 1;
+    }
+    ਜੇ !icon_valid() { man_state[0] = 0; ਵਾਪਸ -13; }
     e_kind[0] = 0;
     set_stem(0, lib);
     e_size[0] = lib_n[0];
@@ -558,12 +832,41 @@
         e_csize[last] = comp;
         build_state[1] = comp;
     }
+    // Append asset entries (slot order) then the icon
+    // entry after the manifest; all stored, method 0.
+    ਬਦਲ ae = 0;
+    ਜਦਤੱਕ ae < asset_state[0] {
+        e_kind[entries] = 3;
+        e_slot[entries] = ae;
+        e_stem_len[entries] = asset_nlen[ae];
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < asset_nlen[ae] {
+            e_stem[entries * 128 + j] = asset_name[ae * 48 + j];
+            j = j + 1;
+        }
+        e_size[entries] = asset_dlen[ae];
+        e_csize[entries] = asset_dlen[ae];
+        e_method[entries] = 0;
+        e_crc[entries] = crc_asset(ae);
+        entries = entries + 1;
+        ae = ae + 1;
+    }
+    ਜੇ build_state[3] != 0 {
+        e_kind[entries] = 4;
+        e_slot[entries] = 0;
+        e_stem_len[entries] = 0;
+        e_size[entries] = icon_state[0];
+        e_csize[entries] = icon_state[0];
+        e_method[entries] = 0;
+        e_crc[entries] = crc_icon();
+        entries = entries + 1;
+    }
     // Layout first; refuse before writing past capacity.
     ਬਦਲ offset = 0;
     ਬਦਲ e = 0;
     ਜਦਤੱਕ e < entries {
         e_offset[e] = offset;
-        ਜੇ e_kind[e] == 2 { e_extra[e] = 0; }
+        ਜੇ e_kind[e] >= 2 { e_extra[e] = 0; }
         ਨਹੀਂਤਾਂ {
             ਰੱਖ extra = ਏਪੀਕੇਪੈਕ::aligned_extra_len(
                 ਜਾਂਚਬਦਲੀ(entry_name_len(e)), ਜਾਂਚਬਦਲੀ(offset));
@@ -595,6 +898,25 @@
             } ਨਹੀਂਤਾਂ {
                 ਜਦਤੱਕ i < man_len { a_put(man[i]); i = i + 1; }
             }
+        } ਨਹੀਂਤਾਂ ਜੇ e_kind[e] == 3 {
+            ਰੱਖ start_at = apk_state[1];
+            ਰੱਖ size = e_size[e];
+            ਰੱਖ base = e_slot[e] * 16384;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < size {
+                apk[start_at + i] = asset_data[base + i];
+                i = i + 1;
+            }
+            apk_state[1] = start_at + size;
+        } ਨਹੀਂਤਾਂ ਜੇ e_kind[e] == 4 {
+            ਰੱਖ start_at = apk_state[1];
+            ਰੱਖ size = e_size[e];
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < size {
+                apk[start_at + i] = icon_data[i];
+                i = i + 1;
+            }
+            apk_state[1] = start_at + size;
         } ਨਹੀਂਤਾਂ {
             // lib_put checked byte range and e_size came from lib_n.
             // Choose the source once and publish the cursor after copying.

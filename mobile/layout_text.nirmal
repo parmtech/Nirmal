@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: Apache-2.0
+// N10 gap: ui.nirmal owns geometry only; no text measurement,
+// grapheme boundaries, clipping or DPI scaling existed.
+// Pure integer logic over caller-supplied UTF-8 bytes /
+// codepoints. No font shaping claim: real Gurmukhi shaping,
+// bidi and rasterisation remain platform/font BLOCKED items;
+// this layer guarantees clusters are never split by layout.
+// Combining: Gurmukhi vowel signs/addak/nukta range subset,
+// generic combining diacritics, ZWJ/ZWNJ, variation selectors,
+// emoji skin-tone modifiers join the previous cluster.
+ਮੋਡੀਊਲ ਲੇਆਉਟਪਾਠ;
+ਜਨਤਕ ਕੰਮ is_combining(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp >= 2560 && cp <= 2687 {
+        // Gurmukhi block U+0A00..U+0A7F dependents:
+        ਜੇ cp >= 2561 && cp <= 2563 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ cp == 2620 || cp == 2621 || cp == 2622 || cp == 2623 || cp == 2632 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ cp >= 2624 && cp <= 2631 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ cp >= 2635 && cp <= 2637 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ cp >= 2641 && cp <= 2648 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ cp == 2650 || cp == 2652 || cp == 2653 || cp == 2672 || cp == 2673 || cp == 2677 { ਵਾਪਸ ਸੱਚ; }
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ cp >= 768 && cp <= 879 { ਵਾਪਸ ਸੱਚ; }
+    // Combining marks for symbols, incl. keycap U+20E3.
+    ਜੇ cp >= 8400 && cp <= 8447 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cp == 8204 || cp == 8205 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cp >= 65024 && cp <= 65039 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cp >= 127995 && cp <= 127999 { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ ਝੂਠ;
+}
+// UTF-8 sequence length from lead byte; -1 invalid lead.
+ਜਨਤਕ ਕੰਮ utf8_len(lead: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ lead >= 0 && lead < 128 { ਵਾਪਸ 1; }
+    ਜੇ lead >= 194 && lead < 224 { ਵਾਪਸ 2; }
+    ਜੇ lead >= 224 && lead < 240 { ਵਾਪਸ 3; }
+    ਜੇ lead >= 240 && lead < 245 { ਵਾਪਸ 4; }
+    ਵਾਪਸ -1;
+}
+// Decode codepoint from up to 4 bytes (unused bytes ignored).
+// Strict RFC 3629: returns -1 on bad continuation, overlong
+// forms (3-byte below U+0800, 4-byte below U+10000), UTF-16
+// surrogates U+D800..U+DFFF and values above U+10FFFF, so
+// layout never measures a codepoint no font can render.
+ਜਨਤਕ ਕੰਮ utf8_decode(b0: ਪੂਰਨ੩੨, b1: ਪੂਰਨ੩੨, b2: ਪੂਰਨ੩੨, b3: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = utf8_len(b0);
+    ਜੇ n == 1 { ਵਾਪਸ b0; }
+    ਜੇ n == 2 {
+        ਜੇ b1 < 128 || b1 > 191 { ਵਾਪਸ -1; }
+        ਵਾਪਸ (b0 - 192) * 64 + (b1 - 128);
+    }
+    ਜੇ n == 3 {
+        ਜੇ b1 < 128 || b1 > 191 || b2 < 128 || b2 > 191 { ਵਾਪਸ -1; }
+        ਰੱਖ cp3 = (b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128);
+        ਜੇ cp3 < 2048 { ਵਾਪਸ -1; }
+        ਜੇ cp3 >= 55296 && cp3 <= 57343 { ਵਾਪਸ -1; }
+        ਵਾਪਸ cp3;
+    }
+    ਜੇ n == 4 {
+        ਜੇ b1 < 128 || b1 > 191 || b2 < 128 || b2 > 191 || b3 < 128 || b3 > 191 { ਵਾਪਸ -1; }
+        ਰੱਖ cp4 = (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128);
+        ਜੇ cp4 < 65536 || cp4 > 1114111 { ਵਾਪਸ -1; }
+        ਵਾਪਸ cp4;
+    }
+    ਵਾਪਸ -1;
+}
+// Cluster count over a codepoint buffer held by caller via
+// put_cp (fixed 512). Leading combining marks form one cluster.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cps: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cp_n: [ਪੂਰਨ੩੨; 1];
+ਜਨਤਕ ਕੰਮ clear() -> ਤਰਕ { cp_n[0] = 0; ਵਾਪਸ ਸੱਚ; }
+ਜਨਤਕ ਕੰਮ put_cp(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp <= 0 || cp > 1114111 || cp_n[0] >= 512 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cp >= 55296 && cp <= 57343 { ਵਾਪਸ ਝੂਠ; }
+    cps[cp_n[0]] = cp;
+    cp_n[0] = cp_n[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ cp_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ cp_n[0]; }
+// True when cp at i continues previous cluster: combining mark,
+// or consonant after virama (2637, Gurmukhi conjunct e.g. ਸ੍ਰ)
+// or after ZWJ (8205). Without this ਸ੍ਰੀ splits into two clusters.
+// Also UAX #29 GB3 (CR x LF stays one cluster) and GB12/13
+// (regional indicators pair up: an RI joins only when an odd
+// number of RIs immediately precede it, so two flags in a row
+// are two clusters, never one or four).
+ਜਨਤਕ ਕੰਮ joins_previous(i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cps[i - 1] == 13 && cps[i] == 10 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ is_combining(cps[i]) { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cps[i - 1] == 2637 || cps[i - 1] == 8205 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cps[i] >= 127462 && cps[i] <= 127487 {
+        ਬਦਲ before = 0;
+        ਬਦਲ j = i - 1;
+        ਜਦਤੱਕ j >= 0 && cps[j] >= 127462 && cps[j] <= 127487 {
+            before = before + 1;
+            j = j - 1;
+        }
+        ਵਾਪਸ before % 2 == 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਜਨਤਕ ਕੰਮ cluster_count() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ clusters = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cp_n[0] {
+        ਜੇ i == 0 || !joins_previous(i) { clusters = clusters + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ clusters;
+}
+// Codepoint index where cluster k (0-based) starts; -1 absent.
+// Truncation/wrap must cut only at these indices.
+ਜਨਤਕ ਕੰਮ cluster_start(k: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ k < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ clusters = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cp_n[0] {
+        ਜੇ i == 0 || !joins_previous(i) {
+            ਜੇ clusters == k { ਵਾਪਸ i; }
+            clusters = clusters + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Lines needed at max_clusters per line; -1 invalid, 0 empty.
+ਜਨਤਕ ਕੰਮ wrap_lines(max_clusters: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ max_clusters <= 0 { ਵਾਪਸ -1; }
+    ਰੱਖ c = cluster_count();
+    ਜੇ c == 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ (c + max_clusters - 1) / max_clusters;
+}
+// dp -> px, density_milli = dpi*1000/160 (160dpi = 1000).
+// Round half up, fail closed on bad density / negative dp.
+ਜਨਤਕ ਕੰਮ dp_to_px(dp: ਪੂਰਨ੩੨, density_milli: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ dp < 0 || density_milli < 500 || density_milli > 4000 { ਵਾਪਸ -1; }
+    ਵਾਪਸ (dp * density_milli + 500) / 1000;
+}
+// Clip rect (x,y,w,h) to surface (sw,sh): writes result via
+// getters, returns false when fully outside / degenerate.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ clip_r: [ਪੂਰਨ੩੨; 4];
+ਜਨਤਕ ਕੰਮ clip(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, w: ਪੂਰਨ੩੨, h: ਪੂਰਨ੩੨, sw: ਪੂਰਨ੩੨, sh: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ w <= 0 || h <= 0 || sw <= 0 || sh <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ x0 = x; ਬਦਲ y0 = y; ਬਦਲ x1 = x + w; ਬਦਲ y1 = y + h;
+    ਜੇ x0 < 0 { x0 = 0; }
+    ਜੇ y0 < 0 { y0 = 0; }
+    ਜੇ x1 > sw { x1 = sw; }
+    ਜੇ y1 > sh { y1 = sh; }
+    ਜੇ x1 <= x0 || y1 <= y0 { ਵਾਪਸ ਝੂਠ; }
+    clip_r[0] = x0; clip_r[1] = y0; clip_r[2] = x1 - x0; clip_r[3] = y1 - y0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ clip_get(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i > 3 { ਵਾਪਸ -1; }
+    ਵਾਪਸ clip_r[i];
+}
+
+// ---- N10 continue: direction, cursor, truncation ----
+// Strong direction of a codepoint: 1 LTR, 2 RTL, 0 neutral.
+// RTL: Hebrew, Arabic and presentation-form blocks. LTR:
+// ASCII letters, Gurmukhi, Devanagari, Cyrillic, Greek,
+// CJK and Hangul ranges. Digits/punctuation/space neutral.
+// This is run segmentation input for a shaping engine;
+// actual bidi reordering/shaping stays platform BLOCKED.
+ਜਨਤਕ ਕੰਮ direction(cp: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cp >= 1424 && cp <= 1535 { ਵਾਪਸ 2; }
+    ਜੇ cp >= 1536 && cp <= 1791 { ਵਾਪਸ 2; }
+    ਜੇ cp >= 1872 && cp <= 1919 { ਵਾਪਸ 2; }
+    ਜੇ cp >= 64256 && cp <= 65023 { ਵਾਪਸ 2; }
+    ਜੇ cp >= 65136 && cp <= 65279 { ਵਾਪਸ 2; }
+    ਜੇ cp >= 65 && cp <= 90 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 97 && cp <= 122 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 2560 && cp <= 2687 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 2304 && cp <= 2431 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 880 && cp <= 1023 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 1024 && cp <= 1279 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 19968 && cp <= 40959 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 44032 && cp <= 55215 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Direction of the first strong codepoint; 0 when none.
+// Paragraph base direction follows this (UAX#9 P2/P3
+// first-strong rule, simplified to our direction table).
+ਜਨਤਕ ਕੰਮ first_strong_direction() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cp_n[0] {
+        ਰੱਖ d = direction(cps[i]);
+        ਜੇ d != 0 { ਵਾਪਸ d; }
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Direction runs: neutrals attach to the preceding strong
+// run, leading neutrals to the first strong run. Empty or
+// all-neutral text is 0 runs (no strong direction).
+ਜਨਤਕ ਕੰਮ run_count() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ runs = 0;
+    ਬਦਲ cur = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cp_n[0] {
+        ਰੱਖ d = direction(cps[i]);
+        ਜੇ d != 0 && d != cur { runs = runs + 1; cur = d; }
+        i = i + 1;
+    }
+    ਵਾਪਸ runs;
+}
+// Cursor movement by whole cluster: next cluster start
+// after pos, or cp_count at end; prev cluster start
+// before pos, or 0 at start. -1 on out-of-range pos.
+// A cursor inside a cluster snaps outward, never splits.
+ਜਨਤਕ ਕੰਮ cursor_next(pos: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ pos < 0 || pos > cp_n[0] { ਵਾਪਸ -1; }
+    ਬਦਲ i = pos + 1;
+    ਜਦਤੱਕ i < cp_n[0] {
+        ਜੇ !joins_previous(i) { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ cp_n[0];
+}
+ਜਨਤਕ ਕੰਮ cursor_prev(pos: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ pos < 0 || pos > cp_n[0] { ਵਾਪਸ -1; }
+    ਬਦਲ i = pos - 1;
+    ਜਦਤੱਕ i > 0 {
+        ਜੇ !joins_previous(i) { ਵਾਪਸ i; }
+        i = i - 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Codepoints to keep when ellipsizing to max_clusters
+// visible clusters (last cluster slot is the ellipsis):
+// full length when it fits, else start of cluster
+// max_clusters-1. -1 invalid. Caller appends U+2026.
+ਜਨਤਕ ਕੰਮ ellipsize_len(max_clusters: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ max_clusters <= 0 { ਵਾਪਸ -1; }
+    ਜੇ cluster_count() <= max_clusters { ਵਾਪਸ cp_n[0]; }
+    ਵਾਪਸ cluster_start(max_clusters - 1);
+}
+// Accessibility floor: interactive targets at least 48dp
+// (Android guidance); smaller is a layout defect.
+ਜਨਤਕ ਕੰਮ touch_target_ok(dp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ dp >= 48;
+}
+// Scaled text size px: scale_milli 850..2000 (user font
+// scale), round half up, fail closed outside the range.
+ਜਨਤਕ ਕੰਮ text_scale_px(base_px: ਪੂਰਨ੩੨, scale_milli: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ base_px <= 0 || scale_milli < 850 || scale_milli > 2000 {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ (base_px * scale_milli + 500) / 1000;
+}
+// Animation progress milli 0..1000, clamped; ease-out
+// quadratic variant for UI transitions. -1 invalid.
+ਜਨਤਕ ਕੰਮ anim_progress(elapsed_ms: ਪੂਰਨ੩੨, duration_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ elapsed_ms < 0 || duration_ms <= 0 { ਵਾਪਸ -1; }
+    ਜੇ elapsed_ms >= duration_ms { ਵਾਪਸ 1000; }
+    ਵਾਪਸ elapsed_ms * 1000 / duration_ms;
+}
+ਜਨਤਕ ਕੰਮ anim_ease_out(elapsed_ms: ਪੂਰਨ੩੨, duration_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ p = anim_progress(elapsed_ms, duration_ms);
+    ਜੇ p < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ rest = 1000 - p;
+    ਵਾਪਸ 1000 - rest * rest / 1000;
+}

@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: Apache-2.0
+// N06 acceptance: sorted index order, range + tag
+// search, update/delete reindex, pinned-reader
+// isolation across writer commits, verified snapshot
+// export/import, damaged snapshot rejected whole with
+// prior set intact, record/byte quotas (disk-full
+// class refusals change nothing), version-0 snapshot
+// migration to schema 1. Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਸੂਚਕਰਿਕਾਰਡ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ saved: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ saved_len: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ feed(n: ਪੂਰਨ੩੨, flip_at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਸੂਚਕਰਿਕਾਰਡ::idx_import_begin();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ b = saved[i];
+        ਜੇ i == flip_at { b = b ^ 255; }
+        ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_import_byte(b) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// CRC32 over saved[0..n) for hand-built v0 snapshots.
+ਕੰਮ crc_saved(n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ crc: ਕੁਦਰਤੀ੬੪ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ bb: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(saved[i]);
+        crc = crc ^ bb;
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ k < 8 {
+            ਜੇ crc & 1 == 1 {
+                crc = (crc >> 1) ^ 3988292384;
+            } ਨਹੀਂਤਾਂ {
+                crc = crc >> 1;
+            }
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ crc ^ 4294967295;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਸੂਚਕਰਿਕਾਰਡ::idx_reset();
+    // Insert out of order; index must sort by key.
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_put("note:c", "home", 30) {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_put("note:a", "work", 10) {
+        ਵਾਪਸ 2;
+    }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_put("note:b", "home", 20) {
+        ਵਾਪਸ 3;
+    }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_put("task:a", "work", 40) {
+        ਵਾਪਸ 4;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 4 { ਵਾਪਸ 5; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_rank_of("note:a") != 0 { ਵਾਪਸ 6; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_rank_of("note:c") != 2 { ਵਾਪਸ 7; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_rank_of("note:z") != -1 { ਵਾਪਸ 8; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_value_at_rank(1) != 20 { ਵਾਪਸ 9; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_key_len_at_rank(3) != 6 {
+        ਵਾਪਸ 10;
+    }
+    // Range search inclusive both ends.
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_range_count("note:a", "note:b")
+        != 2 { ਵਾਪਸ 11; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_range_count("note:", "note:z")
+        != 3 { ਵਾਪਸ 12; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_range_count("x", "z") != 0 {
+        ਵਾਪਸ 13;
+    }
+    // Secondary tag index in key order.
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_tag_count("home") != 2 {
+        ਵਾਪਸ 14;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_tag_nth_value("home", 0) != 20 {
+        ਵਾਪਸ 15;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_tag_nth_value("home", 1) != 30 {
+        ਵਾਪਸ 16;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_tag_count("none") != 0 {
+        ਵਾਪਸ 17;
+    }
+    // Pin reader, then writer updates + deletes + adds:
+    // reader still sees the old complete generation.
+    ਰੱਖ gen = ਸੂਚਕਰਿਕਾਰਡ::idx_reader_open();
+    ਜੇ gen < 1 { ਵਾਪਸ 18; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_put("note:b", "home", 99) {
+        ਵਾਪਸ 19;
+    }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_delete("note:a") { ਵਾਪਸ 20; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_put("note:d", "work", 50) {
+        ਵਾਪਸ 21;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_reader_count() != 4 { ਵਾਪਸ 22; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_reader_value_at_rank(1) != 20 {
+        ਵਾਪਸ 23;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 4 { ਵਾਪਸ 24; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_value_at_rank(0) != 99 {
+        ਵਾਪਸ 25;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_delete("note:a") { ਵਾਪਸ 26; }
+    // Snapshot export, wipe, verified import restores.
+    saved_len[0] = ਸੂਚਕਰਿਕਾਰਡ::idx_snapshot_export();
+    ਜੇ saved_len[0] < 20 { ਵਾਪਸ 27; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < saved_len[0] {
+        saved[i] = ਸੂਚਕਰਿਕਾਰਡ::idx_snapshot_byte(i);
+        i = i + 1;
+    }
+    ਸੂਚਕਰਿਕਾਰਡ::idx_reset();
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 0 { ਵਾਪਸ 28; }
+    ਜੇ !feed(saved_len[0], -1) { ਵਾਪਸ 29; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_import_verify() != 0 { ਵਾਪਸ 30; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_import_commit() { ਵਾਪਸ 31; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 4 { ਵਾਪਸ 32; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_rank_of("task:a") != 3 {
+        ਵਾਪਸ 33;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_tag_count("work") != 2 {
+        ਵਾਪਸ 34;
+    }
+    // Damaged snapshot: rejected whole, prior set intact.
+    ਜੇ !feed(saved_len[0], 12) { ਵਾਪਸ 35; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_import_verify() != 3 { ਵਾਪਸ 36; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_import_commit() { ਵਾਪਸ 37; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 4 { ਵਾਪਸ 38; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_value_at_rank(0) != 99 {
+        ਵਾਪਸ 39;
+    }
+    // Truncated snapshot also fails closed.
+    ਜੇ !feed(saved_len[0] - 6, -1) { ਵਾਪਸ 40; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_import_commit() { ਵਾਪਸ 41; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 4 { ਵਾਪਸ 43; }
+    // Bounds: oversize key/tag rejected, no change.
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_put("12345678901234567", "t", 1) {
+        ਵਾਪਸ 44;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_put("k", "123456789", 1) {
+        ਵਾਪਸ 45;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 4 { ਵਾਪਸ 46; }
+    // Quotas: record ceiling refuses a new key whole,
+    // update of an existing key still fits, lowering a
+    // quota below current usage is refused.
+    ਸੂਚਕਰਿਕਾਰਡ::idx_reset();
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_schema_version() != 1 {
+        ਵਾਪਸ 47;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_last_migration_from() != -1 {
+        ਵਾਪਸ 48;
+    }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_set_quota(2, 1000) {
+        ਵਾਪਸ 49;
+    }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_put("q:a", "t", 1) { ਵਾਪਸ 50; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_put("q:b", "t", 2) { ਵਾਪਸ 51; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_put("q:c", "t", 3) { ਵਾਪਸ 52; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 2 { ਵਾਪਸ 53; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_put("q:a", "t", 9) { ਵਾਪਸ 54; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_set_quota(1, 1000) { ਵਾਪਸ 55; }
+    // Byte ceiling: each record costs 6+3+1 = 10 B.
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_used_bytes() != 20 { ਵਾਪਸ 56; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_set_quota(24, 20) { ਵਾਪਸ 57; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_put("q:c", "t", 3) { ਵਾਪਸ 58; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_delete("q:b") { ਵਾਪਸ 59; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_put("q:c", "t", 3) { ਵਾਪਸ 60; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_value_at_rank(1) != 3 {
+        ਵਾਪਸ 61;
+    }
+    // Import over quota: verify code 5, commit refused,
+    // prior (empty) set intact; raising quota admits it.
+    saved_len[0] = ਸੂਚਕਰਿਕਾਰਡ::idx_snapshot_export();
+    i = 0;
+    ਜਦਤੱਕ i < saved_len[0] {
+        saved[i] = ਸੂਚਕਰਿਕਾਰਡ::idx_snapshot_byte(i);
+        i = i + 1;
+    }
+    ਸੂਚਕਰਿਕਾਰਡ::idx_reset();
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_set_quota(1, 1000) {
+        ਵਾਪਸ 62;
+    }
+    ਜੇ !feed(saved_len[0], -1) { ਵਾਪਸ 63; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_import_verify() != 5 { ਵਾਪਸ 64; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_import_commit() { ਵਾਪਸ 65; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 0 { ਵਾਪਸ 66; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_set_quota(24, 1024) {
+        ਵਾਪਸ 67;
+    }
+    ਜੇ !feed(saved_len[0], -1) { ਵਾਪਸ 68; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_import_commit() { ਵਾਪਸ 69; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 2 { ਵਾਪਸ 70; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_last_migration_from() != 1 {
+        ਵਾਪਸ 71;
+    }
+    // Version-0 snapshot migration: hand-built legacy
+    // records (klen, i32 value, key; no tag) migrate to
+    // schema 1 with tag "legacy", values exact.
+    saved[0] = 73; saved[1] = 88; saved[2] = 0;
+    saved[3] = 2;
+    saved[4] = 3; saved[5] = 7; saved[6] = 0;
+    saved[7] = 0; saved[8] = 0;
+    saved[9] = 97; saved[10] = 58; saved[11] = 49;
+    saved[12] = 3; saved[13] = 8; saved[14] = 0;
+    saved[15] = 0; saved[16] = 0;
+    saved[17] = 97; saved[18] = 58; saved[19] = 50;
+    ਬਦਲ crc = crc_saved(20);
+    ਬਦਲ b = 0;
+    ਜਦਤੱਕ b < 4 {
+        ਰੱਖ byte: ਕੁਦਰਤੀ੬੪ = crc & 255;
+        saved[20 + b] = ਜਾਂਚਬਦਲੀ(byte);
+        crc = crc >> 8;
+        b = b + 1;
+    }
+    saved_len[0] = 24;
+    ਜੇ !feed(saved_len[0], -1) { ਵਾਪਸ 72; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_import_verify() != 0 { ਵਾਪਸ 73; }
+    ਜੇ !ਸੂਚਕਰਿਕਾਰਡ::idx_import_commit() { ਵਾਪਸ 74; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 2 { ਵਾਪਸ 75; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_rank_of("a:2") != 1 { ਵਾਪਸ 76; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_value_at_rank(1) != 8 {
+        ਵਾਪਸ 77;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_tag_count("legacy") != 2 {
+        ਵਾਪਸ 78;
+    }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_last_migration_from() != 0 {
+        ਵਾਪਸ 79;
+    }
+    // Damaged v0 snapshot: migration refused whole,
+    // migrated set stays intact (no half-migration).
+    ਜੇ !feed(saved_len[0], 13) { ਵਾਪਸ 80; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_import_verify() != 3 { ਵਾਪਸ 81; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_import_commit() { ਵਾਪਸ 82; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_count() != 2 { ਵਾਪਸ 83; }
+    ਜੇ ਸੂਚਕਰਿਕਾਰਡ::idx_value_at_rank(0) != 7 {
+        ਵਾਪਸ 84;
+    }
+    ਵਾਪਸ 42;
+}

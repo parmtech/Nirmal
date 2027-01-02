@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+// N21 update/signing-continuity gate (pure Nirmal, no IO).
+// Signing is an explicit owner-controlled boundary: this
+// module never reads, generates, uploads or replaces a
+// private key. Without signer evidence the answer is
+// BLOCKED (1), never "signed". Version codes are monotonic
+// integers supplied by the release manifest; a downgrade or
+// a rollback below the minimum safe code is refused even
+// with a matching signer. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਅੱਪਡੇਟਦਰਵਾਜ਼ਾ;
+
+// 0 = update may proceed (data-preserving migration still
+// required of the caller), 1 = BLOCKED no signer evidence,
+// 2 = wrong signer, 3 = downgrade / unsafe rollback,
+// 4 = new permissions need explicit user consent,
+// -1 = invalid version codes.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਫੈਸਲਾ(current_code: ਪੂਰਨ੩੨, new_code: ਪੂਰਨ੩੨, min_safe_code: ਪੂਰਨ੩੨, signer_evidence: ਤਰਕ, signer_match: ਤਰਕ, permissions_added: ਤਰਕ, user_consent: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ current_code < 1 || new_code < 1 || min_safe_code < 1 { ਵਾਪਸ -1; }
+    ਜੇ min_safe_code > new_code && new_code > current_code { ਵਾਪਸ 3; }
+    ਜੇ !signer_evidence { ਵਾਪਸ 1; }
+    ਜੇ !signer_match { ਵਾਪਸ 2; }
+    ਜੇ new_code <= current_code { ਵਾਪਸ 3; }
+    ਜੇ new_code < min_safe_code { ਵਾਪਸ 3; }
+    ਜੇ permissions_added && !user_consent { ਵਾਪਸ 4; }
+    ਵਾਪਸ 0;
+}
+// Same-version reinstall is not an update: only a strictly
+// greater code with the same stable application identity
+// (caller compares the package id text) may replace data.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਪਛਾਣਠੀਕ(same_package_id: ਤਰਕ, current_code: ਪੂਰਨ੩੨, new_code: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !same_package_id { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ current_code < 1 || new_code < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ new_code > current_code;
+}
+
+// Release-manifest shape (N21 continuation): monotonic
+// version code, 64-hex artifact hash length (digest itself
+// verified by the caller), channel 0 stable / 1 beta, and a
+// positive minimum OS level. A malformed manifest is
+// rejected before any signer question is asked.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਮੈਨੀਫੈਸਟਵੈਧ(version_code: ਪੂਰਨ੩੨, hash_len: ਪੂਰਨ੩੨, channel: ਪੂਰਨ੩੨, min_os: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ version_code < 1 || min_os < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ channel < 0 || channel > 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ hash_len == 64;
+}
+// Rollback decision: 0 = rollback may proceed, 1 = BLOCKED
+// no signer evidence, 2 = wrong signer, 3 = target below
+// the minimum safe code (unsafe rollback refused even with
+// a matching signer), 4 = migration is not data-preserving,
+// -1 = invalid codes (target must be below current).
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਵਾਪਸੀਫੈਸਲਾ(current_code: ਪੂਰਨ੩੨, target_code: ਪੂਰਨ੩੨, min_safe_code: ਪੂਰਨ੩੨, signer_evidence: ਤਰਕ, signer_match: ਤਰਕ, data_preserving: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ current_code < 1 || target_code < 1 || min_safe_code < 1 { ਵਾਪਸ -1; }
+    ਜੇ target_code >= current_code { ਵਾਪਸ -1; }
+    ਜੇ !signer_evidence { ਵਾਪਸ 1; }
+    ਜੇ !signer_match { ਵਾਪਸ 2; }
+    ਜੇ target_code < min_safe_code { ਵਾਪਸ 3; }
+    ਜੇ !data_preserving { ਵਾਪਸ 4; }
+    ਵਾਪਸ 0;
+}
+
+// Staged rollout + interrupted-migration resume (N21
+// continuation, w4). Rollout percent only ever increases
+// for a given release code (a decrease is a halt, recorded
+// explicitly, never a silent shrink); a halted rollout
+// admits nobody until resumed at >= the halted percent.
+// Device bucket is a deterministic pure function of the
+// caller-supplied device id, so the same device is always
+// in the same bucket across restarts. No signer/key material
+// is touched here; signer gates above still apply first.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੋਲਆਊਟ: [ਪੂਰਨ੩੨; 4];
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਸ਼ੁਰੂ(version_code: ਪੂਰਨ੩੨, percent: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ version_code < 1 || percent < 0 || percent > 100 { ਵਾਪਸ ਝੂਠ; }
+    ਰੋਲਆਊਟ[0] = version_code;
+    ਰੋਲਆਊਟ[1] = percent;
+    ਰੋਲਆਊਟ[2] = 0;
+    ਰੋਲਆਊਟ[3] = percent;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਪ੍ਰਤੀਸ਼ਤ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਰੋਲਆਊਟ[1]; }
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਰੁਕਿਆ() -> ਤਰਕ { ਵਾਪਸ ਰੋਲਆਊਟ[2] == 1; }
+// 0 advanced, 1 refused decrease (use halt instead),
+// 2 refused resume below halted percent, -1 invalid/none.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਵਧਾਓ(percent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਰੋਲਆਊਟ[0] < 1 || percent < 0 || percent > 100 { ਵਾਪਸ -1; }
+    ਜੇ ਰੋਲਆਊਟ[2] == 1 && percent < ਰੋਲਆਊਟ[3] { ਵਾਪਸ 2; }
+    ਜੇ ਰੋਲਆਊਟ[2] == 0 && percent < ਰੋਲਆਊਟ[1] { ਵਾਪਸ 1; }
+    ਰੋਲਆਊਟ[1] = percent;
+    ਰੋਲਆਊਟ[2] = 0;
+    ਰੋਲਆਊਟ[3] = percent;
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਰੋਕੋ() -> ਤਰਕ {
+    ਜੇ ਰੋਲਆਊਟ[0] < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਰੋਲਆਊਟ[3] = ਰੋਲਆਊਟ[1];
+    ਰੋਲਆਊਟ[2] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Bucket 0..99, deterministic; -1 invalid device id.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਬਾਲਟੀ(device_id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ device_id < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ((device_id % 100) * 37 + 11) % 100;
+}
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਰੋਲਆਊਟਯੋਗ(device_id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਰੋਲਆਊਟ[0] < 1 || ਰੋਲਆਊਟ[2] == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ bucket = ਅੱਪਡੇਟਬਾਲਟੀ(device_id);
+    ਜੇ bucket < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ bucket < ਰੋਲਆਊਟ[1];
+}
+
+// Migration plan: total steps, completed steps, and whether
+// every step is data-preserving. An interrupted migration
+// resumes at the first incomplete step; it never restarts
+// from zero over already-migrated data and never skips.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਈਗ੍ਰੇਸ਼ਨ: [ਪੂਰਨ੩੨; 3];
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਮਾਈਗ੍ਰੇਸ਼ਨਸ਼ੁਰੂ(total_steps: ਪੂਰਨ੩੨, data_preserving: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ total_steps < 1 || total_steps > 1000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !data_preserving { ਵਾਪਸ ਝੂਠ; }
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[0] = total_steps;
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[1] = 0;
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[2] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Complete exactly the next step. 0 step done (more remain),
+// 1 migration complete, 2 already complete, -1 no plan.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਮਾਈਗ੍ਰੇਸ਼ਨਕਦਮ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਮਾਈਗ੍ਰੇਸ਼ਨ[0] < 1 { ਵਾਪਸ -1; }
+    ਜੇ ਮਾਈਗ੍ਰੇਸ਼ਨ[1] >= ਮਾਈਗ੍ਰੇਸ਼ਨ[0] { ਵਾਪਸ 2; }
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[1] = ਮਾਈਗ੍ਰੇਸ਼ਨ[1] + 1;
+    ਜੇ ਮਾਈਗ੍ਰੇਸ਼ਨ[1] >= ਮਾਈਗ੍ਰੇਸ਼ਨ[0] { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// First incomplete step index (resume point), -1 no plan,
+// total_steps when complete.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਮਾਈਗ੍ਰੇਸ਼ਨਜਾਰੀ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਮਾਈਗ੍ਰੇਸ਼ਨ[0] < 1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਮਾਈਗ੍ਰੇਸ਼ਨ[1];
+}
+// Restore progress after interruption: completed must be a
+// prefix of the plan (0..total), never beyond it.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਮਾਈਗ੍ਰੇਸ਼ਨਬਹਾਲ(total_steps: ਪੂਰਨ੩੨, completed: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ total_steps < 1 || total_steps > 1000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ completed < 0 || completed > total_steps { ਵਾਪਸ ਝੂਠ; }
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[0] = total_steps;
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[1] = completed;
+    ਮਾਈਗ੍ਰੇਸ਼ਨ[2] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}

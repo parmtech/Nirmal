@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+// N08 acceptance: aggregate layout on System V AMD64,
+// AAPCS64 and Win64, x87 f80 unsupported off System V,
+// bad target/type fail closed, aggregate pass-by-ref
+// rules, stack slot/shadow space, relocation-kind and
+// export-visibility validation. Structural only: this
+// is not link/emulator/physical evidence. Exit 42
+// only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਏਬੀਆਈਖਾਕਾ;
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // {i8, i64, i32}: offsets 0/8/16, size 24, align 8
+    // on all three targets.
+    ਬਦਲ target = 1;
+    ਜਦਤੱਕ target <= 3 {
+        ਏਬੀਆਈਖਾਕਾ::abi_reset();
+        ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_field_add(1) { ਵਾਪਸ 1; }
+        ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_field_add(4) { ਵਾਪਸ 2; }
+        ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_field_add(3) { ਵਾਪਸ 3; }
+        ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_layout(target) != 24 {
+            ਵਾਪਸ 4;
+        }
+        ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_struct_align() != 8 { ਵਾਪਸ 5; }
+        ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_field_offset(0) != 0 { ਵਾਪਸ 6; }
+        ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_field_offset(1) != 8 { ਵਾਪਸ 7; }
+        ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_field_offset(2) != 16 {
+            ਵਾਪਸ 8;
+        }
+        ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_field_offset(3) != -1 {
+            ਵਾਪਸ 9;
+        }
+        target = target + 1;
+    }
+    // {i32, vector128}: offset 16, size 32, align 16.
+    ਏਬੀਆਈਖਾਕਾ::abi_reset();
+    ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_field_add(3) { ਵਾਪਸ 10; }
+    ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_field_add(5) { ਵਾਪਸ 11; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_layout(2) != 32 { ਵਾਪਸ 12; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_field_offset(1) != 16 { ਵਾਪਸ 13; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_type_class(1, 5) != 1 { ਵਾਪਸ 14; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_type_class(3, 5) != 2 { ਵਾਪਸ 15; }
+    // x87 f80: System V only, explicit -2 elsewhere,
+    // and a failed layout publishes no size.
+    ਏਬੀਆਈਖਾਕਾ::abi_reset();
+    ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_field_add(3) { ਵਾਪਸ 16; }
+    ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_field_add(6) { ਵਾਪਸ 17; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_layout(1) != 32 { ਵਾਪਸ 18; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_layout(3) != -2 { ਵਾਪਸ 19; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_struct_size() != -1 { ਵਾਪਸ 20; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_type_size(2, 6) != -2 { ਵਾਪਸ 21; }
+    // Bad target/type/empty struct fail closed.
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_layout(9) != -1 { ਵਾਪਸ 22; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_type_size(1, 7) != -1 { ਵਾਪਸ 23; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_field_add(0) { ਵਾਪਸ 24; }
+    ਏਬੀਆਈਖਾਕਾ::abi_reset();
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_layout(1) != -1 { ਵਾਪਸ 25; }
+    // Aggregate passing rules.
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_pass_by_ref(3, 8) != 0 { ਵਾਪਸ 26; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_pass_by_ref(3, 12) != 1 {
+        ਵਾਪਸ 27;
+    }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_pass_by_ref(1, 16) != 0 {
+        ਵਾਪਸ 28;
+    }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_pass_by_ref(2, 24) != 1 {
+        ਵਾਪਸ 29;
+    }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_pass_by_ref(9, 8) != -1 {
+        ਵਾਪਸ 30;
+    }
+    // Stack slot + shadow space.
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_stack_slot(1, 12) != 16 {
+        ਵਾਪਸ 31;
+    }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_stack_slot(3, 8) != 8 { ਵਾਪਸ 32; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_shadow_space(3) != 32 { ਵਾਪਸ 33; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_shadow_space(1) != 0 { ਵਾਪਸ 34; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_shadow_space(9) != -1 { ਵਾਪਸ 35; }
+    // Relocation kinds: own-target valid, cross-target
+    // and unknown rejected.
+    ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_reloc_valid(1, 9) { ਵਾਪਸ 36; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_reloc_valid(1, 282) { ਵਾਪਸ 37; }
+    ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_reloc_valid(2, 282) { ਵਾਪਸ 38; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_reloc_valid(2, 9) { ਵਾਪਸ 39; }
+    ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_reloc_valid(3, 4) { ਵਾਪਸ 40; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_reloc_valid(3, 9) { ਵਾਪਸ 41; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_reloc_valid(9, 1) { ਵਾਪਸ 43; }
+    // Export visibility: weak unsupported on Win64.
+    ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_export_valid(1, 2) { ਵਾਪਸ 44; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_export_valid(3, 2) { ਵਾਪਸ 45; }
+    ਜੇ !ਏਬੀਆਈਖਾਕਾ::abi_export_valid(3, 1) { ਵਾਪਸ 46; }
+    ਜੇ ਏਬੀਆਈਖਾਕਾ::abi_export_valid(1, 3) { ਵਾਪਸ 47; }
+    ਵਾਪਸ 42;
+}

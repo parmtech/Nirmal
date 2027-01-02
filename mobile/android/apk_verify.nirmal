@@ -101,6 +101,45 @@
     ਵਾਪਸ v_e_usize[e];
 }
 ਜਨਤਕ ਕੰਮ manifest_entry() -> ਪੂਰਨ੩੨ { ਵਾਪਸ v_state[3]; }
+// N09: declared-permission mask read back from the walked
+// manifest pool (app_spec bits 1 camera 2 mic 4 location
+// 8 bluetooth 16 notifications 32 files 64 biometric).
+// -1 when no manifest was walked by verify(). Pool
+// presence is reported as declared; whether Android grants
+// at runtime is device behaviour, not claimed here.
+ਜਨਤਕ ਕੰਮ manifest_permissions() -> ਪੂਰਨ੩੨ {
+    ਜੇ v_state[3] < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ mask = 0;
+    ਜੇ pool_contains("android.permission.CAMERA") { mask = mask + 1; }
+    ਜੇ pool_contains("android.permission.RECORD_AUDIO") { mask = mask + 2; }
+    ਜੇ pool_contains("android.permission.ACCESS_FINE_LOCATION") { mask = mask + 4; }
+    ਜੇ pool_contains("android.permission.BLUETOOTH_CONNECT") { mask = mask + 8; }
+    ਜੇ pool_contains("android.permission.POST_NOTIFICATIONS") { mask = mask + 16; }
+    ਜੇ pool_contains("android.permission.READ_EXTERNAL_STORAGE") { mask = mask + 32; }
+    ਜੇ pool_contains("android.permission.USE_BIOMETRIC") { mask = mask + 64; }
+    ਵਾਪਸ mask;
+}
+// N09: stored assets/<name> entries and the packed icon
+// entry, counted from the verified entry table.
+ਜਨਤਕ ਕੰਮ asset_entry_count() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < v_state[2] {
+        ਜੇ name_prefix(e, "assets/") { n = n + 1; }
+        e = e + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ icon_entry_present() -> ਤਰਕ {
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < v_state[2] {
+        ਜੇ name_eq(e, "res/drawable-nodpi/nirmal_icon.png") {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        e = e + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
 // ELF e_machine of a stored lib entry, -1 if unavailable.
 ਜਨਤਕ ਕੰਮ entry_so_machine(e: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ e < 0 || e >= v_state[2] || v_e_method[e] != 0 ||

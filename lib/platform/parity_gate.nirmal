@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+// N19 native-platform parity gate (pure Nirmal, no IO).
+// Evidence kind: 1 structural, 2 console, 3 simulator,
+// 4 emulator, 5 native graphical run on the target OS.
+// Kinds 1-4 NEVER count as native graphical acceptance,
+// however complete the checklist is. Signing/hardware
+// absence is reported by the caller as BLOCKED; this gate
+// only refuses to inflate weaker evidence. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸਮਾਨਤਾਦਰਵਾਜ਼ਾ;
+
+// Checklist bits (caller sets a bit only with recorded
+// evidence for that step on the target OS): 1 install,
+// 2 launch, 4 interact, 8 persist, 16 suspend, 32 restart,
+// 64 upgrade, 128 remove, 256 media. Full checklist = 511.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਪੂਰੀਸੂਚੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 511; }
+
+// 0 = parity candidate (native graphical + every step done),
+// 1 = BLOCKED evidence kind (structural/console/simulator/
+// emulator), 2 = native run but a required step is missing,
+// -1 = invalid evidence kind or checklist mask.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਸਥਿਤੀ(kind: ਪੂਰਨ੩੨, checklist: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind < 1 || kind > 5 { ਵਾਪਸ -1; }
+    ਜੇ checklist < 0 || checklist > 511 { ਵਾਪਸ -1; }
+    ਜੇ kind < 5 { ਵਾਪਸ 1; }
+    ਜੇ checklist != 511 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 0;
+}
+// OS codes match lib/platform/target_matrix.nirmal:
+// 1 linux, 2 windows, 3 macos, 4 ios, 5 android, 6 freestanding.
+// Signing need: 0 none for a local run, 1 signer identity must
+// be checked before install/update, 2 owner-held signing
+// identity + provisioning required (iOS device; BLOCKED
+// without it, never substitute ad-hoc signing), -1 bad OS.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਹਸਤਾਖਰਲੋੜ(os: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ os == 1 || os == 6 { ਵਾਪਸ 0; }
+    ਜੇ os == 2 || os == 3 || os == 5 { ਵਾਪਸ 1; }
+    ਜੇ os == 4 { ਵਾਪਸ 2; }
+    ਵਾਪਸ -1;
+}
+
+// Support matrix (N19 continuation). OS codes as above;
+// arch: 1 x86-64, 2 ARM64. Returns the assignment priority
+// rank for a mandated pair (1 Android ARM64, 2 iOS ARM64,
+// 3 Windows x64, 4 macOS ARM64, 5 Linux x86-64), 0 for a
+// valid but unmandated pair (unsupported: BLOCKED, never
+// silently claimed), -1 invalid os/arch.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਯੰਤਰਜੋੜ(os: ਪੂਰਨ੩੨, arch: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ os < 1 || os > 6 || arch < 1 || arch > 2 { ਵਾਪਸ -1; }
+    ਜੇ os == 5 && arch == 2 { ਵਾਪਸ 1; }
+    ਜੇ os == 4 && arch == 2 { ਵਾਪਸ 2; }
+    ਜੇ os == 2 && arch == 1 { ਵਾਪਸ 3; }
+    ਜੇ os == 3 && arch == 2 { ਵਾਪਸ 4; }
+    ਜੇ os == 1 && arch == 1 { ਵਾਪਸ 5; }
+    ਵਾਪਸ 0;
+}
+// How many of the 9 checklist steps still lack evidence.
+// -1 invalid mask. Zero missing steps on weak evidence
+// still does not pass ਸਮਾਨਤਾਸਥਿਤੀ.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਕਦਮਬਾਕੀ(checklist: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ checklist < 0 || checklist > 511 { ਵਾਪਸ -1; }
+    ਬਦਲ missing = 0;
+    ਬਦਲ bit = 1;
+    ਜਦਤੱਕ bit <= 256 {
+        ਜੇ checklist / bit % 2 == 0 { missing = missing + 1; }
+        bit = bit * 2;
+    }
+    ਵਾਪਸ missing;
+}
+
+// Evidence registry (N19 continuation, w4): per mandated
+// target rank 1..5 (see ਸਮਾਨਤਾਯੰਤਰਜੋੜ), native-graphical
+// checklist bits accumulate ONLY from kind-5 evidence; weak
+// evidence (kinds 1-4) is recorded separately and can never
+// fill a native step, however often it is replayed. This is
+// bookkeeping of caller-recorded evidence, not a hardware
+// claim: with no native run the registry stays incomplete.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੂਲਸੂਚੀ: [ਪੂਰਨ੩੨; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਮਜ਼ੋਰਸੂਚੀ: [ਪੂਰਨ੩੨; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਡੀਕਿਸਮ: [ਪੂਰਨ੩੨; 5];
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਰਜਿਸਟਰੀਸਾਫ਼() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਮੂਲਸੂਚੀ[i] = 0;
+        ਕਮਜ਼ੋਰਸੂਚੀ[i] = 0;
+        ਵੱਡੀਕਿਸਮ[i] = 0;
+        i = i + 1;
+    }
+}
+// Merge mask bits into stored mask arithmetically (no bit ops
+// assumed): a bit is added only when absent.
+ਕੰਮ ਸੂਚੀਜੋੜ(stored: ਪੂਰਨ੩੨, mask: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ out = stored;
+    ਬਦਲ bit = 1;
+    ਜਦਤੱਕ bit <= 256 {
+        ਜੇ mask / bit % 2 == 1 && out / bit % 2 == 0 { out = out + bit; }
+        bit = bit * 2;
+    }
+    ਵਾਪਸ out;
+}
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਸਬੂਤਦਰਜ(rank: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨, mask: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ rank < 1 || rank > 5 || kind < 1 || kind > 5 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ mask < 0 || mask > 511 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ idx = rank - 1;
+    ਜੇ kind > ਵੱਡੀਕਿਸਮ[idx] { ਵੱਡੀਕਿਸਮ[idx] = kind; }
+    ਜੇ kind == 5 {
+        ਮੂਲਸੂਚੀ[idx] = ਸੂਚੀਜੋੜ(ਮੂਲਸੂਚੀ[idx], mask);
+    }
+    ਜੇ kind < 5 {
+        ਕਮਜ਼ੋਰਸੂਚੀ[idx] = ਸੂਚੀਜੋੜ(ਕਮਜ਼ੋਰਸੂਚੀ[idx], mask);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਮੂਲਸੂਚੀ(rank: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ rank < 1 || rank > 5 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਮੂਲਸੂਚੀ[rank - 1];
+}
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਕਮਜ਼ੋਰਸੂਚੀ(rank: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ rank < 1 || rank > 5 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਕਮਜ਼ੋਰਸੂਚੀ[rank - 1];
+}
+// Targets (of 5 mandated) with complete native checklist.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਪੂਰੇਟੀਚੇ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ done = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਜੇ ਮੂਲਸੂਚੀ[i] == 511 { done = done + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ done;
+}
+// Total native steps still missing across all 5 targets.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਕੁੱਲਬਾਕੀ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ missing = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        missing = missing + ਸਮਾਨਤਾਕਦਮਬਾਕੀ(ਮੂਲਸੂਚੀ[i]);
+        i = i + 1;
+    }
+    ਵਾਪਸ missing;
+}
+// 0 = every mandated target parity-complete on native
+// evidence, 1 = BLOCKED at least one target has only weak
+// evidence recorded, 2 = native evidence exists everywhere
+// but steps remain. Never 0 from weak evidence alone.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਰਜਿਸਟਰੀਫੈਸਲਾ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸਮਾਨਤਾਪੂਰੇਟੀਚੇ() == 5 { ਵਾਪਸ 0; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਜੇ ਵੱਡੀਕਿਸਮ[i] < 5 { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ 2;
+}

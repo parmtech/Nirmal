@@ -1,0 +1,544 @@
+// SPDX-License-Identifier: Apache-2.0
+// N06 slice: transactional key-value store with an
+// append-only journal, in Nirmal only. Fills the gap
+// between lib/storage/kv.nirmal (in-memory, no
+// transactions) and lib/storage/sqlite.nirmal (complete
+// image writer, no WAL/journal): multi-record atomic
+// transactions, crash recovery by journal replay,
+// schema version + one-step migration guard, journal
+// quota, delete, prefix search, export/import with
+// per-record CRC32 (IEEE 802.3 polynomial, corruption
+// detection only -- not a MAC, not encryption).
+//
+// Atomicity contract: staged operations are invisible
+// until commit; commit first checks the whole
+// transaction fits the journal quota, then appends
+// operation records followed by a commit record, then
+// applies. Recovery applies a transaction only when
+// its commit record is present and every record CRC
+// validates; a torn or corrupt tail stops replay and
+// is reported, never half-applied. The caller owns
+// persisting exported journal bytes durably (fsync /
+// block flush is the platform slice, NIR-LIB-05); this
+// module is the format + replay engine, allocation-free,
+// single instance, plain cells (caller serializes).
+// Bounds: 32 entries, key 1..16 B, value 0..32 B,
+// 8 staged ops per transaction, journal 4096 B.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਲੈਣਦੇਣ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_key: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_val: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_klen: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_vlen: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_used: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_pkey: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_pval: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_pklen: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_pvlen: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_ptype: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_journal: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_rec: [ਪੂਰਨ੩੨; 64];
+// state: 0 count 1 journal_len 2 quota 3 schema
+// 4 active_txn (0 none) 5 next_txn 6 staged ops
+// 7 recovered_txns 8 tail_truncated 9 import_len
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_state: [ਪੂਰਨ੩੨; 10];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tj_supported: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ tj_crc32(at: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨, from_journal: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ crc: ਕੁਦਰਤੀ੬੪ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ b = 0;
+        ਜੇ from_journal == 1 {
+            b = tj_journal[at + i];
+        } ਨਹੀਂਤਾਂ {
+            b = tj_rec[at + i];
+        }
+        ਰੱਖ bb: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(b);
+        crc = crc ^ bb;
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ k < 8 {
+            ਜੇ crc & 1 == 1 {
+                crc = (crc >> 1) ^ 3988292384;
+            } ਨਹੀਂਤਾਂ {
+                crc = crc >> 1;
+            }
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ crc ^ 4294967295;
+}
+ਕੰਮ tj_clear_store() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        tj_used[i] = 0;
+        tj_klen[i] = 0;
+        tj_vlen[i] = 0;
+        i = i + 1;
+    }
+    tj_state[0] = 0;
+}
+// Reset store and journal at the given schema version
+// (1..255). Quota defaults to the full journal.
+ਜਨਤਕ ਕੰਮ txn_reset(schema: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ schema < 1 || schema > 255 { ਵਾਪਸ ਝੂਠ; }
+    tj_clear_store();
+    tj_state[1] = 0;
+    tj_state[2] = 4096;
+    tj_state[3] = schema;
+    tj_state[4] = 0;
+    tj_state[5] = 1;
+    tj_state[6] = 0;
+    tj_state[7] = 0;
+    tj_state[8] = 0;
+    tj_state[9] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ txn_schema() -> ਪੂਰਨ੩੨ { ਵਾਪਸ tj_state[3]; }
+ਜਨਤਕ ਕੰਮ txn_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ tj_state[0]; }
+ਜਨਤਕ ਕੰਮ txn_journal_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ tj_state[1]; }
+ਜਨਤਕ ਕੰਮ txn_recovered() -> ਪੂਰਨ੩੨ { ਵਾਪਸ tj_state[7]; }
+ਜਨਤਕ ਕੰਮ txn_tail_truncated() -> ਤਰਕ {
+    ਵਾਪਸ tj_state[8] == 1;
+}
+// Journal quota in bytes (disk-full model): commits
+// that would exceed it fail whole, store unchanged.
+ਜਨਤਕ ਕੰਮ txn_set_quota(n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ n < 0 || n > 4096 || n < tj_state[1] { ਵਾਪਸ ਝੂਠ; }
+    tj_state[2] = n;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ tj_find_bytes(src: ਪੂਰਨ੩੨, klen: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // src: staged-op index when >= 0 uses tj_pkey,
+    // else caller passes key text via tj_rec staging.
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 32 {
+        ਜੇ tj_used[slot] == 1 && tj_klen[slot] == klen {
+            ਬਦਲ i = 0;
+            ਬਦਲ same = ਸੱਚ;
+            ਜਦਤੱਕ i < klen {
+                ਬਦਲ kb = tj_rec[i];
+                ਜੇ src >= 0 { kb = tj_pkey[src * 16 + i]; }
+                ਜੇ tj_key[slot * 16 + i] != kb { same = ਝੂਠ; }
+                i = i + 1;
+            }
+            ਜੇ same { ਵਾਪਸ slot; }
+        }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ tj_stage_key(key: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(key);
+    ਜੇ n < 1 || n > 16 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        tj_rec[i] = ਬਾਈਟ(key, i);
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ txn_has(key: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = tj_stage_key(key);
+    ਜੇ n < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ tj_find_bytes(-1, n) >= 0;
+}
+ਜਨਤਕ ਕੰਮ txn_value_len(key: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = tj_stage_key(key);
+    ਜੇ n < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ slot = tj_find_bytes(-1, n);
+    ਜੇ slot < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ tj_vlen[slot];
+}
+ਜਨਤਕ ਕੰਮ txn_value_byte(key: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = tj_stage_key(key);
+    ਜੇ n < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ slot = tj_find_bytes(-1, n);
+    ਜੇ slot < 0 || i < 0 || i >= tj_vlen[slot] { ਵਾਪਸ -1; }
+    ਵਾਪਸ tj_val[slot * 32 + i];
+}
+ਜਨਤਕ ਕੰਮ txn_value_eq(key: ਲਿਖਤ, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ txn_value_len(key) != ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ txn_value_byte(key, i) != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Count committed keys starting with prefix (search).
+ਜਨਤਕ ਕੰਮ txn_prefix_count(prefix: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(prefix);
+    ਜੇ n < 1 || n > 16 { ਵਾਪਸ -1; }
+    ਬਦਲ found = 0;
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 32 {
+        ਜੇ tj_used[slot] == 1 && tj_klen[slot] >= n {
+            ਬਦਲ i = 0;
+            ਬਦਲ same = ਸੱਚ;
+            ਜਦਤੱਕ i < n {
+                ਜੇ tj_key[slot * 16 + i] != ਬਾਈਟ(prefix, i) {
+                    same = ਝੂਠ;
+                }
+                i = i + 1;
+            }
+            ਜੇ same { found = found + 1; }
+        }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ found;
+}
+// Begin a transaction: id > 0, or -1 if one is active.
+ਜਨਤਕ ਕੰਮ txn_begin() -> ਪੂਰਨ੩੨ {
+    ਜੇ tj_state[4] != 0 { ਵਾਪਸ -1; }
+    tj_state[4] = tj_state[5];
+    tj_state[5] = tj_state[5] + 1;
+    ਜੇ tj_state[5] > 65535 { tj_state[5] = 1; }
+    tj_state[6] = 0;
+    ਵਾਪਸ tj_state[4];
+}
+ਜਨਤਕ ਕੰਮ txn_put(key: ਲਿਖਤ, value: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ kn = ਲੰਬਾਈ(key);
+    ਰੱਖ vn = ਲੰਬਾਈ(value);
+    ਜੇ tj_state[4] == 0 || tj_state[6] >= 8
+        || kn < 1 || kn > 16 || vn > 32 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ op = tj_state[6];
+    tj_ptype[op] = 1;
+    tj_pklen[op] = kn;
+    tj_pvlen[op] = vn;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < kn {
+        tj_pkey[op * 16 + i] = ਬਾਈਟ(key, i);
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < vn {
+        tj_pval[op * 32 + i] = ਬਾਈਟ(value, i);
+        i = i + 1;
+    }
+    tj_state[6] = op + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ txn_delete(key: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ kn = ਲੰਬਾਈ(key);
+    ਜੇ tj_state[4] == 0 || tj_state[6] >= 8
+        || kn < 1 || kn > 16 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ op = tj_state[6];
+    tj_ptype[op] = 2;
+    tj_pklen[op] = kn;
+    tj_pvlen[op] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < kn {
+        tj_pkey[op * 16 + i] = ਬਾਈਟ(key, i);
+        i = i + 1;
+    }
+    tj_state[6] = op + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ txn_rollback() -> ਤਰਕ {
+    ਜੇ tj_state[4] == 0 { ਵਾਪਸ ਝੂਠ; }
+    tj_state[4] = 0;
+    tj_state[6] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ tj_apply_op(op: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ slot = tj_find_bytes(op, tj_pklen[op]);
+    ਜੇ tj_ptype[op] == 2 {
+        ਜੇ slot < 0 { ਵਾਪਸ ਸੱਚ; }
+        tj_used[slot] = 0;
+        tj_klen[slot] = 0;
+        tj_vlen[slot] = 0;
+        tj_state[0] = tj_state[0] - 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ slot < 0 {
+        ਜੇ tj_state[0] >= 32 { ਵਾਪਸ ਝੂਠ; }
+        slot = 0;
+        ਜਦਤੱਕ slot < 32 && tj_used[slot] == 1 {
+            slot = slot + 1;
+        }
+        ਜੇ slot >= 32 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < tj_pklen[op] {
+            tj_key[slot * 16 + i] = tj_pkey[op * 16 + i];
+            i = i + 1;
+        }
+        tj_klen[slot] = tj_pklen[op];
+        tj_used[slot] = 1;
+        tj_state[0] = tj_state[0] + 1;
+    }
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < tj_pvlen[op] {
+        tj_val[slot * 32 + j] = tj_pval[op * 32 + j];
+        j = j + 1;
+    }
+    tj_vlen[slot] = tj_pvlen[op];
+    ਵਾਪਸ ਸੱਚ;
+}
+// Record: "NJ" type txn_lo txn_hi klen vlen schema
+// key value crc32le. Header 8 B, trailer 4 B.
+ਕੰਮ tj_record_len(op: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ 12 + tj_pklen[op] + tj_pvlen[op];
+}
+ਕੰਮ tj_append_record(rtype: ਪੂਰਨ੩੨, op: ਪੂਰਨ੩੨) {
+    ਬਦਲ klen = 0;
+    ਬਦਲ vlen = 0;
+    ਜੇ op >= 0 {
+        klen = tj_pklen[op];
+        vlen = tj_pvlen[op];
+    }
+    ਰੱਖ n = 12 + klen + vlen;
+    tj_rec[0] = 78;
+    tj_rec[1] = 74;
+    tj_rec[2] = rtype;
+    tj_rec[3] = tj_state[4] % 256;
+    tj_rec[4] = tj_state[4] / 256;
+    tj_rec[5] = klen;
+    tj_rec[6] = vlen;
+    tj_rec[7] = tj_state[3];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < klen {
+        tj_rec[8 + i] = tj_pkey[op * 16 + i];
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < vlen {
+        tj_rec[8 + klen + i] = tj_pval[op * 32 + i];
+        i = i + 1;
+    }
+    ਰੱਖ crc = tj_crc32(0, n - 4, 0);
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 4 {
+        ਰੱਖ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(k * 8);
+        tj_rec[n - 4 + k] = ਜਾਂਚਬਦਲੀ((crc >> shift) & 255);
+        k = k + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        tj_journal[tj_state[1] + i] = tj_rec[i];
+        i = i + 1;
+    }
+    tj_state[1] = tj_state[1] + n;
+}
+// Commit: quota and capacity are checked for the whole
+// transaction before any byte is appended or applied,
+// so a failed commit changes neither store nor journal.
+ਜਨਤਕ ਕੰਮ txn_commit() -> ਤਰਕ {
+    ਜੇ tj_state[4] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ need = 12;
+    ਬਦਲ new_keys = 0;
+    ਬਦਲ op = 0;
+    ਜਦਤੱਕ op < tj_state[6] {
+        need = need + tj_record_len(op);
+        ਜੇ tj_ptype[op] == 1
+            && tj_find_bytes(op, tj_pklen[op]) < 0 {
+            new_keys = new_keys + 1;
+        }
+        op = op + 1;
+    }
+    ਜੇ tj_state[1] + need > tj_state[2]
+        || tj_state[0] + new_keys > 32 {
+        tj_state[4] = 0;
+        tj_state[6] = 0;
+        ਵਾਪਸ ਝੂਠ;
+    }
+    op = 0;
+    ਜਦਤੱਕ op < tj_state[6] {
+        tj_append_record(tj_ptype[op], op);
+        op = op + 1;
+    }
+    tj_append_record(3, -1);
+    op = 0;
+    ਜਦਤੱਕ op < tj_state[6] {
+        ਜੇ !tj_apply_op(op) { ਵਾਪਸ ਝੂਠ; }
+        op = op + 1;
+    }
+    tj_state[4] = 0;
+    tj_state[6] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// One-step schema migration only, journalled as its
+// own committed transaction. Skip/downgrade rejected;
+// an interrupted migration replays as either the old
+// schema (no commit record) or the new one, never both.
+ਜਨਤਕ ਕੰਮ txn_migrate(to_schema: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ tj_state[4] != 0 || to_schema != tj_state[3] + 1
+        || to_schema > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ tj_state[1] + 24 > tj_state[2] { ਵਾਪਸ ਝੂਠ; }
+    tj_state[4] = tj_state[5];
+    tj_state[5] = tj_state[5] + 1;
+    tj_state[3] = to_schema;
+    tj_append_record(4, -1);
+    tj_append_record(3, -1);
+    tj_state[4] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Export: journal bytes for the caller to persist.
+ਜਨਤਕ ਕੰਮ txn_export_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= tj_state[1] { ਵਾਪਸ -1; }
+    ਵਾਪਸ tj_journal[i];
+}
+// Import/recovery: feed bytes, then txn_recover().
+// Returns applied transaction count, -2 on a schema
+// newer than supported (fail closed, empty store).
+ਜਨਤਕ ਕੰਮ txn_import_begin(supported_schema: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ supported_schema < 1 || supported_schema > 255 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    tj_clear_store();
+    tj_state[1] = 0;
+    tj_state[2] = 4096;
+    tj_state[3] = supported_schema;
+    tj_supported[0] = supported_schema;
+    tj_state[4] = 0;
+    tj_state[6] = 0;
+    tj_state[7] = 0;
+    tj_state[8] = 0;
+    tj_state[9] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ txn_import_byte(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || tj_state[9] >= 4096 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    tj_journal[tj_state[9]] = b;
+    tj_state[9] = tj_state[9] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ txn_recover() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ total = tj_state[9];
+    ਬਦਲ at = 0;
+    ਬਦਲ staged = 0;
+    ਬਦਲ cur_txn = -1;
+    ਬਦਲ pending_schema = -1;
+    ਬਦਲ seen_any = 0;
+    tj_state[7] = 0;
+    tj_state[8] = 0;
+    ਜਦਤੱਕ at < total {
+        ਜੇ at + 12 > total {
+            tj_state[8] = 1;
+            at = total;
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ rtype = tj_journal[at + 2];
+            ਰੱਖ txn = tj_journal[at + 3]
+                + tj_journal[at + 4] * 256;
+            ਰੱਖ klen = tj_journal[at + 5];
+            ਰੱਖ vlen = tj_journal[at + 6];
+            ਰੱਖ schema = tj_journal[at + 7];
+            ਰੱਖ n = 12 + klen + vlen;
+            ਬਦਲ bad = ਝੂਠ;
+            ਜੇ tj_journal[at] != 78 || tj_journal[at + 1] != 74 {
+                bad = ਸੱਚ;
+            }
+            ਜੇ rtype < 1 || rtype > 4 || klen > 16
+                || vlen > 32 || at + n > total {
+                bad = ਸੱਚ;
+            }
+            ਜੇ rtype == 1 && klen < 1 { bad = ਸੱਚ; }
+            ਜੇ rtype == 2 && (klen < 1 || vlen != 0) {
+                bad = ਸੱਚ;
+            }
+            ਜੇ (rtype == 3 || rtype == 4)
+                && (klen != 0 || vlen != 0) {
+                bad = ਸੱਚ;
+            }
+            ਜੇ !bad {
+                ਰੱਖ crc = tj_crc32(at, n - 4, 1);
+                ਬਦਲ stored: ਕੁਦਰਤੀ੬੪ = 0;
+                ਬਦਲ k = 3;
+                ਜਦਤੱਕ k >= 0 {
+                    ਰੱਖ bb: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(
+                        tj_journal[at + n - 4 + k]);
+                    stored = (stored << 8) | bb;
+                    k = k - 1;
+                }
+                ਜੇ crc != stored { bad = ਸੱਚ; }
+            }
+            ਜੇ bad {
+                // Torn/corrupt tail: stop. Any staged
+                // uncommitted transaction is dropped.
+                tj_state[8] = 1;
+                at = total;
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ schema > tj_supported[0] && rtype != 4 {
+                    tj_clear_store();
+                    ਵਾਪਸ -2;
+                }
+                ਜੇ seen_any == 0 && rtype != 4 {
+                    tj_state[3] = schema;
+                }
+                seen_any = 1;
+                ਜੇ cur_txn < 0 {
+                    cur_txn = txn;
+                    staged = 0;
+                }
+                ਜੇ txn != cur_txn {
+                    // Previous transaction never
+                    // committed (crash): drop it.
+                    cur_txn = txn;
+                    staged = 0;
+                    pending_schema = -1;
+                }
+                ਜੇ rtype == 1 || rtype == 2 {
+                    ਜੇ staged >= 8 {
+                        tj_state[8] = 1;
+                        at = total;
+                    } ਨਹੀਂਤਾਂ {
+                        tj_ptype[staged] = rtype;
+                        tj_pklen[staged] = klen;
+                        tj_pvlen[staged] = vlen;
+                        ਬਦਲ i = 0;
+                        ਜਦਤੱਕ i < klen {
+                            tj_pkey[staged * 16 + i]
+                                = tj_journal[at + 8 + i];
+                            i = i + 1;
+                        }
+                        i = 0;
+                        ਜਦਤੱਕ i < vlen {
+                            tj_pval[staged * 32 + i]
+                                = tj_journal[at + 8 + klen + i];
+                            i = i + 1;
+                        }
+                        staged = staged + 1;
+                        at = at + n;
+                    }
+                }
+                ਜੇ rtype == 4 {
+                    ਜੇ schema > tj_supported[0] {
+                        tj_clear_store();
+                        ਵਾਪਸ -2;
+                    }
+                    pending_schema = schema;
+                    at = at + n;
+                }
+                ਜੇ rtype == 3 {
+                    ਬਦਲ op = 0;
+                    ਜਦਤੱਕ op < staged {
+                        ਜੇ !tj_apply_op(op) {
+                            tj_state[8] = 1;
+                            op = staged;
+                        }
+                        op = op + 1;
+                    }
+                    ਜੇ pending_schema >= 0 {
+                        tj_state[3] = pending_schema;
+                        pending_schema = -1;
+                    }
+                    tj_state[7] = tj_state[7] + 1;
+                    cur_txn = -1;
+                    staged = 0;
+                    at = at + n;
+                }
+            }
+        }
+    }
+    tj_state[1] = total;
+    ਜੇ tj_state[8] == 1 {
+        // Keep only the valid prefix length unknown to
+        // the caller; report via tail flag. Journal
+        // length stays total so export shows damage.
+    }
+    ਵਾਪਸ tj_state[7];
+}
