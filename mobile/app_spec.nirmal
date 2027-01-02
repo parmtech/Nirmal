@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// N09 gap: apk_build.nirmal packs manifest+libs only; it has no
-// permissions/assets/icon/entry contract. This module is the
-// fail-closed descriptor validator a general builder must run
-// BEFORE packing. It does not pack, sign or install anything.
+// N09 descriptor contract: this module is the fail-closed
+// validator a general builder must run BEFORE packing.
+// apk_build.nirmal now encodes the validated descriptor:
+// set_permissions -> <uses-permission> AXML elements,
+// asset_begin/asset_put -> stored assets/ entries,
+// icon_set_px/icon_put -> validated PNG icon entry (the
+// android:icon resource reference still needs resources.arsc,
+// not emitted yet). This module itself does not pack, sign
+// or install anything.
 // Permission bits: 1 camera 2 mic 4 location 8 bluetooth
 // 16 notifications 32 files 64 biometric. Unknown bits reject.
 // Entry kinds: 1 native-activity. Others reject (no wrapper).
