@@ -129,3 +129,164 @@
     ਵਾਪਸ ਸੱਚ;
 }
 ਜਨਤਕ ਕੰਮ view() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[5]; }
+
+// ---- N11 continue: clipboard, draft, focus ----
+// Clipboard holds codepoints copied from the selection.
+// This is the in-app clipboard contract; the OS clipboard
+// adapter (and its permission/privacy rules) is BLOCKED
+// without a device, nothing here fakes system access.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ clip: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ clip_n: [ਪੂਰਨ੩੨; 1];
+ਜਨਤਕ ਕੰਮ clipboard_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ clip_n[0]; }
+ਜਨਤਕ ਕੰਮ clipboard_at(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= clip_n[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ clip[i];
+}
+ਕੰਮ selection_bounds() -> ਪੂਰਨ੩੨ {
+    // Returns start; end is start + selection_len().
+    ਜੇ st[2] < 0 { ਵਾਪਸ st[1]; }
+    ਜੇ st[1] >= st[2] { ਵਾਪਸ st[2]; }
+    ਵਾਪਸ st[1];
+}
+ਜਨਤਕ ਕੰਮ copy_selection() -> ਤਰਕ {
+    ਰੱਖ n = selection_len();
+    ਜੇ n <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ start = selection_bounds();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n { clip[i] = buf[start + i]; i = i + 1; }
+    clip_n[0] = n;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Delete the selection, cursor lands at its start.
+ਜਨਤਕ ਕੰਮ delete_selection() -> ਤਰਕ {
+    ਰੱਖ n = selection_len();
+    ਜੇ n <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ start = selection_bounds();
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i + n < st[0] { buf[i] = buf[i + n]; i = i + 1; }
+    st[0] = st[0] - n;
+    st[1] = start;
+    st[2] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ cut_selection() -> ਤਰਕ {
+    ਜੇ !copy_selection() { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ delete_selection();
+}
+// Paste replaces any selection; atomic: when the result
+// would overflow the buffer nothing changes.
+ਜਨਤਕ ਕੰਮ paste() -> ਤਰਕ {
+    ਜੇ clip_n[0] <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ st[0] - selection_len() + clip_n[0] > 256 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ selection_len() > 0 {
+        ਜੇ !delete_selection() { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < clip_n[0] {
+        ਜੇ !insert(clip[i]) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Draft snapshot for process restart: [len, cursor,
+// anchor+1, codepoints..., checksum]. Restore validates
+// every field before mutating, so a torn/corrupt draft
+// never half-applies; the live buffer stays untouched.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ draft: [ਪੂਰਨ੩੨; 260];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ draft_n: [ਪੂਰਨ੩੨; 1];
+ਕੰਮ draft_checksum(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 17;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        h = h * 31 + draft[i] + i + 1;
+        h = h - 1000003 * (h / 1000003);
+        i = i + 1;
+    }
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ draft_save() -> ਪੂਰਨ੩੨ {
+    draft[0] = st[0];
+    draft[1] = st[1];
+    draft[2] = st[2] + 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < st[0] { draft[3 + i] = buf[i]; i = i + 1; }
+    draft[3 + st[0]] = draft_checksum(3 + st[0]);
+    draft_n[0] = 4 + st[0];
+    ਵਾਪਸ draft_n[0];
+}
+ਜਨਤਕ ਕੰਮ draft_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ draft_n[0]; }
+// Test/host hook: corrupt one snapshot word (torn write).
+ਜਨਤਕ ਕੰਮ draft_poke(i: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= draft_n[0] { ਵਾਪਸ ਝੂਠ; }
+    draft[i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ draft_restore() -> ਤਰਕ {
+    ਜੇ draft_n[0] < 4 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n = draft[0];
+    ਜੇ n < 0 || n > 256 || draft_n[0] != 4 + n { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ draft[1] < 0 || draft[1] > n { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ draft[2] < 0 || draft[2] > n + 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ draft[3 + n] != draft_checksum(3 + n) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ draft[3 + i] <= 0 || draft[3 + i] > 1114111 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < n { buf[i] = draft[3 + i]; i = i + 1; }
+    st[0] = n;
+    st[1] = draft[1];
+    st[2] = draft[2] - 1;
+    st[3] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Focus order registry: up to 16 controls in tab order.
+// A control needs a non-empty accessible name length to
+// register (screen-reader contract); disabled controls
+// are skipped by focus_next/prev, never focused.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ foc: [ਪੂਰਨ੩੨; 48]; // id, enabled, name_len x16
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ foc_st: [ਪੂਰਨ੩੨; 2]; // [0]=count [1]=current idx
+ਜਨਤਕ ਕੰਮ focus_clear() -> ਤਰਕ {
+    foc_st[0] = 0;
+    foc_st[1] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ focus_register(id: ਪੂਰਨ੩੨, enabled: ਪੂਰਨ੩੨, name_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id < 0 || name_len <= 0 || foc_st[0] >= 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ enabled != 0 && enabled != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < foc_st[0] {
+        ਜੇ foc[i * 3] == id { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    foc[foc_st[0] * 3] = id;
+    foc[foc_st[0] * 3 + 1] = enabled;
+    foc[foc_st[0] * 3 + 2] = name_len;
+    foc_st[0] = foc_st[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ focus_current() -> ਪੂਰਨ੩੨ {
+    ਜੇ foc_st[1] < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ foc[foc_st[1] * 3];
+}
+ਕੰਮ focus_step(dir: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ foc_st[0] == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ idx = foc_st[1];
+    ਬਦਲ tried = 0;
+    ਜਦਤੱਕ tried < foc_st[0] {
+        idx = idx + dir;
+        ਜੇ idx >= foc_st[0] { idx = 0; }
+        ਜੇ idx < 0 { idx = foc_st[0] - 1; }
+        ਜੇ foc[idx * 3 + 1] == 1 {
+            foc_st[1] = idx;
+            ਵਾਪਸ foc[idx * 3];
+        }
+        tried = tried + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ focus_next() -> ਪੂਰਨ੩੨ { ਵਾਪਸ focus_step(1); }
+ਜਨਤਕ ਕੰਮ focus_prev() -> ਪੂਰਨ੩੨ { ਵਾਪਸ focus_step(-1); }

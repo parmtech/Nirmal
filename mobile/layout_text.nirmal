@@ -129,3 +129,110 @@
     ਜੇ i < 0 || i > 3 { ਵਾਪਸ -1; }
     ਵਾਪਸ clip_r[i];
 }
+
+// ---- N10 continue: direction, cursor, truncation ----
+// Strong direction of a codepoint: 1 LTR, 2 RTL, 0 neutral.
+// RTL: Hebrew, Arabic and presentation-form blocks. LTR:
+// ASCII letters, Gurmukhi, Devanagari, Cyrillic, Greek,
+// CJK and Hangul ranges. Digits/punctuation/space neutral.
+// This is run segmentation input for a shaping engine;
+// actual bidi reordering/shaping stays platform BLOCKED.
+ਜਨਤਕ ਕੰਮ direction(cp: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cp >= 1424 && cp <= 1535 { ਵਾਪਸ 2; }
+    ਜੇ cp >= 1536 && cp <= 1791 { ਵਾਪਸ 2; }
+    ਜੇ cp >= 1872 && cp <= 1919 { ਵਾਪਸ 2; }
+    ਜੇ cp >= 64256 && cp <= 65023 { ਵਾਪਸ 2; }
+    ਜੇ cp >= 65136 && cp <= 65279 { ਵਾਪਸ 2; }
+    ਜੇ cp >= 65 && cp <= 90 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 97 && cp <= 122 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 2560 && cp <= 2687 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 2304 && cp <= 2431 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 880 && cp <= 1023 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 1024 && cp <= 1279 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 19968 && cp <= 40959 { ਵਾਪਸ 1; }
+    ਜੇ cp >= 44032 && cp <= 55215 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Direction of the first strong codepoint; 0 when none.
+// Paragraph base direction follows this (UAX#9 P2/P3
+// first-strong rule, simplified to our direction table).
+ਜਨਤਕ ਕੰਮ first_strong_direction() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cp_n[0] {
+        ਰੱਖ d = direction(cps[i]);
+        ਜੇ d != 0 { ਵਾਪਸ d; }
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Direction runs: neutrals attach to the preceding strong
+// run, leading neutrals to the first strong run. Empty or
+// all-neutral text is 0 runs (no strong direction).
+ਜਨਤਕ ਕੰਮ run_count() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ runs = 0;
+    ਬਦਲ cur = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cp_n[0] {
+        ਰੱਖ d = direction(cps[i]);
+        ਜੇ d != 0 && d != cur { runs = runs + 1; cur = d; }
+        i = i + 1;
+    }
+    ਵਾਪਸ runs;
+}
+// Cursor movement by whole cluster: next cluster start
+// after pos, or cp_count at end; prev cluster start
+// before pos, or 0 at start. -1 on out-of-range pos.
+// A cursor inside a cluster snaps outward, never splits.
+ਜਨਤਕ ਕੰਮ cursor_next(pos: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ pos < 0 || pos > cp_n[0] { ਵਾਪਸ -1; }
+    ਬਦਲ i = pos + 1;
+    ਜਦਤੱਕ i < cp_n[0] {
+        ਜੇ !joins_previous(i) { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ cp_n[0];
+}
+ਜਨਤਕ ਕੰਮ cursor_prev(pos: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ pos < 0 || pos > cp_n[0] { ਵਾਪਸ -1; }
+    ਬਦਲ i = pos - 1;
+    ਜਦਤੱਕ i > 0 {
+        ਜੇ !joins_previous(i) { ਵਾਪਸ i; }
+        i = i - 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Codepoints to keep when ellipsizing to max_clusters
+// visible clusters (last cluster slot is the ellipsis):
+// full length when it fits, else start of cluster
+// max_clusters-1. -1 invalid. Caller appends U+2026.
+ਜਨਤਕ ਕੰਮ ellipsize_len(max_clusters: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ max_clusters <= 0 { ਵਾਪਸ -1; }
+    ਜੇ cluster_count() <= max_clusters { ਵਾਪਸ cp_n[0]; }
+    ਵਾਪਸ cluster_start(max_clusters - 1);
+}
+// Accessibility floor: interactive targets at least 48dp
+// (Android guidance); smaller is a layout defect.
+ਜਨਤਕ ਕੰਮ touch_target_ok(dp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ dp >= 48;
+}
+// Scaled text size px: scale_milli 850..2000 (user font
+// scale), round half up, fail closed outside the range.
+ਜਨਤਕ ਕੰਮ text_scale_px(base_px: ਪੂਰਨ੩੨, scale_milli: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ base_px <= 0 || scale_milli < 850 || scale_milli > 2000 {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ (base_px * scale_milli + 500) / 1000;
+}
+// Animation progress milli 0..1000, clamped; ease-out
+// quadratic variant for UI transitions. -1 invalid.
+ਜਨਤਕ ਕੰਮ anim_progress(elapsed_ms: ਪੂਰਨ੩੨, duration_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ elapsed_ms < 0 || duration_ms <= 0 { ਵਾਪਸ -1; }
+    ਜੇ elapsed_ms >= duration_ms { ਵਾਪਸ 1000; }
+    ਵਾਪਸ elapsed_ms * 1000 / duration_ms;
+}
+ਜਨਤਕ ਕੰਮ anim_ease_out(elapsed_ms: ਪੂਰਨ੩੨, duration_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ p = anim_progress(elapsed_ms, duration_ms);
+    ਜੇ p < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ rest = 1000 - p;
+    ਵਾਪਸ 1000 - rest * rest / 1000;
+}
