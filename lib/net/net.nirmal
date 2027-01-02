@@ -240,3 +240,98 @@
         ਪਤਾਅੰਕਜਾਲ(s, 2), ਪਤਾਅੰਕਜਾਲ(s, 3),
         port, timeout_ms);
 }
+
+// ---- Slice N04: IPv6 text parsing (offline only) ----
+// Strict RFC 4291 text form: eight 16-bit groups, one
+// "::" compression of at least one zero group, optional
+// embedded dotted IPv4 tail counting as two groups.
+// Zone ids ("%eth0"), brackets, spaces and a second "::"
+// are rejected. This is address parsing only; the hosted
+// hooks take no IPv6 address, so IPv6 sockets stay
+// BLOCKED, not simulated. Scratch groups are plain
+// storage: serialize calls (single-core promise).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਛੇਸਮੂਹ: [ਪੂਰਨ੩੨; 8];
+ਕੰਮ ਪਤਾਛੇਹੈਕਸ(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਜੇ b >= 65 && b <= 70 { ਵਾਪਸ b - 55; }
+    ਵਾਪਸ -1;
+}
+// Group `which` (0..7) of a valid IPv6 text address as
+// 0..65535, else -1.
+ਜਨਤਕ ਕੰਮ ਪਤਾਛੇਅੰਕਜਾਲ(s: ਲਿਖਤ, which: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ which < 0 || which > 7 { ਵਾਪਸ -1; }
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n < 2 || n > 45 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਬਦਲ groups = 0;
+    ਬਦਲ compress = -1;
+    ਜੇ ਬਾਈਟ(s, 0) == 58 {
+        ਜੇ ਬਾਈਟ(s, 1) != 58 { ਵਾਪਸ -1; }
+        compress = 0;
+        i = 2;
+    }
+    ਬਦਲ done = 0;
+    ਜੇ i >= n { done = 1; }
+    ਜਦਤੱਕ done == 0 {
+        ਜੇ groups >= 8 { ਵਾਪਸ -1; }
+        ਰੱਖ start = i;
+        ਬਦਲ digits = 0;
+        ਬਦਲ value = 0;
+        ਜਦਤੱਕ i < n && ਪਤਾਛੇਹੈਕਸ(ਬਾਈਟ(s, i)) >= 0 {
+            value = value * 16 + ਪਤਾਛੇਹੈਕਸ(ਬਾਈਟ(s, i));
+            digits = digits + 1;
+            i = i + 1;
+            ਜੇ digits > 4 { ਵਾਪਸ -1; }
+        }
+        ਜੇ digits == 0 { ਵਾਪਸ -1; }
+        ਜੇ i < n && ਬਾਈਟ(s, i) == 46 {
+            // Embedded IPv4 tail: the rest of the text
+            // must be exactly one dotted IPv4 address,
+            // rechecked by the strict IPv4 parser.
+            ਜੇ groups > 6 { ਵਾਪਸ -1; }
+            ਰੱਖ tail = ਟੁਕੜਾ(s, start, n - start);
+            ਰੱਖ o0 = ਪਤਾਅੰਕਜਾਲ(tail, 0);
+            ਜੇ o0 < 0 { ਵਾਪਸ -1; }
+            ਪਤਾਛੇਸਮੂਹ[groups] = o0 * 256
+                + ਪਤਾਅੰਕਜਾਲ(tail, 1);
+            ਪਤਾਛੇਸਮੂਹ[groups + 1]
+                = ਪਤਾਅੰਕਜਾਲ(tail, 2) * 256
+                + ਪਤਾਅੰਕਜਾਲ(tail, 3);
+            groups = groups + 2;
+            i = n;
+            done = 1;
+        } ਨਹੀਂਤਾਂ {
+            ਪਤਾਛੇਸਮੂਹ[groups] = value;
+            groups = groups + 1;
+            ਜੇ i >= n {
+                done = 1;
+            } ਨਹੀਂਤਾਂ ਜੇ ਬਾਈਟ(s, i) != 58 {
+                ਵਾਪਸ -1;
+            } ਨਹੀਂਤਾਂ ਜੇ i + 1 < n
+                && ਬਾਈਟ(s, i + 1) == 58 {
+                ਜੇ compress >= 0 { ਵਾਪਸ -1; }
+                compress = groups;
+                i = i + 2;
+                ਜੇ i >= n { done = 1; }
+            } ਨਹੀਂਤਾਂ {
+                i = i + 1;
+                ਜੇ i >= n { ਵਾਪਸ -1; }
+            }
+        }
+    }
+    ਜੇ compress < 0 {
+        ਜੇ groups != 8 { ਵਾਪਸ -1; }
+        ਵਾਪਸ ਪਤਾਛੇਸਮੂਹ[which];
+    }
+    // "::" must stand for at least one zero group.
+    ਜੇ groups >= 8 { ਵਾਪਸ -1; }
+    ਰੱਖ zeros = 8 - groups;
+    ਜੇ which < compress { ਵਾਪਸ ਪਤਾਛੇਸਮੂਹ[which]; }
+    ਜੇ which < compress + zeros { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਪਤਾਛੇਸਮੂਹ[which - zeros];
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਛੇਠੀਕਜਾਲ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਪਤਾਛੇਅੰਕਜਾਲ(s, 0) >= 0;
+}

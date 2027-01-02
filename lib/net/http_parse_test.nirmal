@@ -40,5 +40,13 @@
     ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਮੱਗਰੀਡੰਬਾਈ("POST / HTTP/1.1\r\nContent-Length: 2147483647\r\n\r\n") != 2147483647 { ਵਾਪਸ 27; }
     ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਮੱਗਰੀਡੰਬਾਈ("POST / HTTP/1.1\r\nContent-Length: 2147483648\r\n\r\n") != -2 { ਵਾਪਸ 28; }
     ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਠੀਕ("POST / HTTP/1.1\r\nContent-Length: 2147483648\r\n\r\n") { ਵਾਪਸ 29; }
+    // Header-name count (duplicate framing guard):
+    // exact, case-insensitive, absent 0, malformed -1.
+    ਰੱਖ dup = "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\ntransfer-encoding: chunked\r\nExpect: 100-continue\r\n\r\n";
+    ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਗਿਣਤੀ(dup, "Transfer-Encoding") != 2 { ਵਾਪਸ 30; }
+    ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਗਿਣਤੀ(dup, "EXPECT") != 1 { ਵਾਪਸ 31; }
+    ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਗਿਣਤੀ(dup, "Host") != 0 { ਵਾਪਸ 32; }
+    ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਗਿਣਤੀ("GARBAGE\r\n\r\n", "Host") != -1 { ਵਾਪਸ 33; }
+    ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਿਰਗਿਣਤੀ(dup, "") != -1 { ਵਾਪਸ 34; }
     ਵਾਪਸ 42;
 }
