@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+// N22 whole-system soak/verification gate (pure Nirmal).
+// Elapsed time is real elapsed time: an accelerated
+// simulation NEVER satisfies a soak, however many simulated
+// minutes it claims. Required durations come from the A-Z
+// assignment: media route 10 h clean soak, 1 h impairment
+// run, dedicated relay 24 h consenting lab run. Hardware /
+// thermal / battery evidence is recorded by the caller;
+// without approved hardware the run itself stays BLOCKED
+// and this gate must not be fed invented numbers.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸੋਕਦਰਵਾਜ਼ਾ;
+
+// Required elapsed minutes per kind: 1 media soak 600,
+// 2 impairment 60, 3 relay lab 1440, else -1.
+ਜਨਤਕ ਕੰਮ ਸੋਕਲੋੜਮਿੰਟ(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind == 1 { ਵਾਪਸ 600; }
+    ਜੇ kind == 2 { ਵਾਪਸ 60; }
+    ਜੇ kind == 3 { ਵਾਪਸ 1440; }
+    ਵਾਪਸ -1;
+}
+// 0 = soak candidate (real elapsed time met, every attempted
+// session succeeded, no duplicates), 1 = BLOCKED simulated
+// time does not count, 2 = elapsed time short (incomplete),
+// 3 = criteria failed (lost sessions or duplicates),
+// -1 = invalid counters/kind.
+ਜਨਤਕ ਕੰਮ ਸੋਕਫੈਸਲਾ(kind: ਪੂਰਨ੩੨, elapsed_minutes: ਪੂਰਨ੩੨, attempted: ਪੂਰਨ੩੨, succeeded: ਪੂਰਨ੩੨, duplicates: ਪੂਰਨ੩੨, simulated: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ need = ਸੋਕਲੋੜਮਿੰਟ(kind);
+    ਜੇ need < 0 { ਵਾਪਸ -1; }
+    ਜੇ attempted < 1 || succeeded < 0 || succeeded > attempted { ਵਾਪਸ -1; }
+    ਜੇ duplicates < 0 || elapsed_minutes < 0 { ਵਾਪਸ -1; }
+    ਜੇ simulated { ਵਾਪਸ 1; }
+    ਜੇ elapsed_minutes < need { ਵਾਪਸ 2; }
+    ਜੇ succeeded != attempted || duplicates != 0 { ਵਾਪਸ 3; }
+    ਵਾਪਸ 0;
+}
+// Recovery-gap check: the maximum observed gap must be
+// within the stated deadline (e.g. 15 s media recovery).
+ਜਨਤਕ ਕੰਮ ਸੋਕਅੰਤਰਠੀਕ(max_gap_seconds: ਪੂਰਨ੩੨, deadline_seconds: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ max_gap_seconds < 0 || deadline_seconds < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ max_gap_seconds <= deadline_seconds;
+}

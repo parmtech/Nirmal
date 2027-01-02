@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+// N19 native-platform parity gate (pure Nirmal, no IO).
+// Evidence kind: 1 structural, 2 console, 3 simulator,
+// 4 emulator, 5 native graphical run on the target OS.
+// Kinds 1-4 NEVER count as native graphical acceptance,
+// however complete the checklist is. Signing/hardware
+// absence is reported by the caller as BLOCKED; this gate
+// only refuses to inflate weaker evidence. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸਮਾਨਤਾਦਰਵਾਜ਼ਾ;
+
+// Checklist bits (caller sets a bit only with recorded
+// evidence for that step on the target OS): 1 install,
+// 2 launch, 4 interact, 8 persist, 16 suspend, 32 restart,
+// 64 upgrade, 128 remove, 256 media. Full checklist = 511.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਪੂਰੀਸੂਚੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 511; }
+
+// 0 = parity candidate (native graphical + every step done),
+// 1 = BLOCKED evidence kind (structural/console/simulator/
+// emulator), 2 = native run but a required step is missing,
+// -1 = invalid evidence kind or checklist mask.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਸਥਿਤੀ(kind: ਪੂਰਨ੩੨, checklist: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind < 1 || kind > 5 { ਵਾਪਸ -1; }
+    ਜੇ checklist < 0 || checklist > 511 { ਵਾਪਸ -1; }
+    ਜੇ kind < 5 { ਵਾਪਸ 1; }
+    ਜੇ checklist != 511 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 0;
+}
+// OS codes match lib/platform/target_matrix.nirmal:
+// 1 linux, 2 windows, 3 macos, 4 ios, 5 android, 6 freestanding.
+// Signing need: 0 none for a local run, 1 signer identity must
+// be checked before install/update, 2 owner-held signing
+// identity + provisioning required (iOS device; BLOCKED
+// without it, never substitute ad-hoc signing), -1 bad OS.
+ਜਨਤਕ ਕੰਮ ਸਮਾਨਤਾਹਸਤਾਖਰਲੋੜ(os: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ os == 1 || os == 6 { ਵਾਪਸ 0; }
+    ਜੇ os == 2 || os == 3 || os == 5 { ਵਾਪਸ 1; }
+    ਜੇ os == 4 { ਵਾਪਸ 2; }
+    ਵਾਪਸ -1;
+}

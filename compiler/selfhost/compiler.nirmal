@@ -85,7 +85,7 @@
     ਲਿਖੋ("emit-obj/build require -o. Check has no output.\n");
     ਲਿਖੋ("build also accepts repeated --link-object FILE.o; explicit object paths only.\n");
     ਲਿਖੋ("rebuild|bootstrap SEED_KIT_DIR COMPILER_DIR OUT_DIR rebuilds the native kit without shell/clang; OUT_DIR must not exist. bootstrap also verifies the emitter IR fixed point.\n");
-    ਲਿਖੋ("ci SEED_KIT_DIR OUT_DIR runs the pure-kit gate from the repository root: manifest/tree cross-check, bootstrap fixed point into OUT_DIR/gen2, library 72/72, seed differential, formatter checks. OUT_DIR must not exist.\n");
+    ਲਿਖੋ("ci SEED_KIT_DIR OUT_DIR runs the pure-kit gate from the repository root: manifest/tree cross-check, bootstrap fixed point into OUT_DIR/gen2, library 76/76, seed differential, formatter checks. OUT_DIR must not exist.\n");
     ਲਿਖੋ("library-test KIT_DIR builds and runs every manifest library+extra test from the repository root; exit 42 per test.\n");
     ਲਿਖੋ("trap-test KIT_DIR runs the security trap proofs from the repository root.\n");
     ਲਿਖੋ("rebuild-test SEED_KIT_DIR COMPILER_DIR WORK_DIR verifies rebuild/bootstrap equivalence; WORK_DIR must not exist.\n");
@@ -2820,7 +2820,7 @@
         }
         at = end + 1;
     }
-    ਵਾਪਸ ci_counts[0] == 72 && ci_counts[1] == 52 && ci_counts[2] == 67;
+    ਵਾਪਸ ci_counts[0] == 76 && ci_counts[1] == 52 && ci_counts[2] == 67;
 }
 // kind: 0 library, 1 extra, 2 corpus
 ਕੰਮ ci_manifest_at(kind: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
@@ -2959,10 +2959,10 @@
 
 ਕੰਮ ci_check_manifest_tree() -> ਤਰਕ {
     ਰੱਖ lib = ci_check_tree(0, "lib", "_test.nirmal", ਝੂਠ);
-    ਜੇ lib != 72 {
+    ਜੇ lib != 76 {
         ਲਿਖੋ("FAIL library tests differ from gate manifest: ");
         ci_num(lib);
-        ਲਿਖੋ("/72\n");
+        ਲਿਖੋ("/76\n");
         ਵਾਪਸ ਝੂਠ;
     }
     ਰੱਖ samples = ci_check_tree(1, "samples", "_test.nirmal", ਝੂਠ);
@@ -2981,7 +2981,7 @@
         ਵਾਪਸ ਝੂਠ;
     }
     ਜੇ !ci_check_compiler_pure() { ਵਾਪਸ ਝੂਠ; }
-    ਲਿਖੋ("PASS gate manifest matches tree: library 72, extra 52, corpus 67, compiler foreign 0\n");
+    ਲਿਖੋ("PASS gate manifest matches tree: library 76, extra 52, corpus 67, compiler foreign 0\n");
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -3506,7 +3506,7 @@
         ਵਾਪਸ ci_fail("run ci from repository root");
     }
     ਜੇ !ci_parse_manifest() {
-        ਵਾਪਸ ci_fail("gate manifest counts are not 72/52/67");
+        ਵਾਪਸ ci_fail("gate manifest counts are not 76/52/67");
     }
     ਜੇ !ci_check_kit(1) {
         ਵਾਪਸ ci_fail("seed kit missing an executable tool");
@@ -3614,14 +3614,14 @@
     ਜੇ ci_run(0, 10, 0) != 42 { ਵਾਪਸ ci_fail("hello exit is not 42"); }
     ਲਿਖੋ("PASS pure rebuild: byte-identical fixed point, no PT_INTERP, hello exits 42\n");
 
-    // Library acceptance: exactly 72, every one exit 42.
+    // Library acceptance: exactly 76, every one exit 42.
     ਜੇ !ci_build_module_map() {
         ਵਾਪਸ ci_fail("module map");
     }
     ਲਿਖੋ("== library tests (require 72/72) ==\n");
     ਬਦਲ pass = 0;
     ਬਦਲ at = 0;
-    ਜਦਤੱਕ at < 72 {
+    ਜਦਤੱਕ at < 76 {
         ਰੱਖ path = ci_manifest_path(0, at);
         ਰੱਖ result = ci_build_run_test(2, path);
         ਜੇ result == 0 {
@@ -3646,8 +3646,8 @@
     }
     ਲਿਖੋ("library: ");
     ci_num(pass);
-    ਲਿਖੋ("/72 pass\n");
-    ਜੇ pass != 72 { ਵਾਪਸ ci_fail("library gate is 72/72"); }
+    ਲਿਖੋ("/76 pass\n");
+    ਜੇ pass != 76 { ਵਾਪਸ ci_fail("library gate is 76/76"); }
 
     // Differential: seed kit vs gen2 over the fixture corpus.
     ਲਿਖੋ("== differential seed vs gen2 ==\n");
@@ -3780,7 +3780,7 @@
     ਜੇ ci_path_work("") {
         ਰੱਖ removed = nh_rmdir();
     }
-    ਲਿਖੋ("PASS pure-kit CI: bootstrap byte-identical, library 72/72, differential mismatch=0, no shell/Python/toolchain invoked\n");
+    ਲਿਖੋ("PASS pure-kit CI: bootstrap byte-identical, library 76/76, differential mismatch=0, no shell/Python/toolchain invoked\n");
     ਵਾਪਸ 0;
 }
 
@@ -3847,7 +3847,7 @@
         ਵਾਪਸ ci_fail("run library-test from repository root");
     }
     ਜੇ !ci_parse_manifest() {
-        ਵਾਪਸ ci_fail("gate manifest counts are not 72/52/67");
+        ਵਾਪਸ ci_fail("gate manifest counts are not 76/52/67");
     }
     ਜੇ !ci_check_kit(4) {
         ਵਾਪਸ ci_fail("kit missing an executable tool");

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+// N20 backup/recovery + exact-accounting gate (pure Nirmal).
+// This module invents NO cryptography: snapshot encryption,
+// key custody and receipt signatures are external owner/OS
+// boundaries and stay BLOCKED until independently reviewed.
+// It validates manifest shape, restore preconditions,
+// retention, and integer (micro-unit) accounting transitions
+// so a caller cannot restore over a valid state on a wrong
+// key, corrupt snapshot, revoked identity, or unpreviewed
+// restore, and cannot double-refund. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਬੈਕਅੱਪਦਰਵਾਜ਼ਾ;
+
+// Fixed-point scale: 1 unit = 1,000,000 micro-units. All
+// amounts below are integer micro-units; no float anywhere.
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਪੈਮਾਨਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1000000; }
+
+// Manifest shape: version >= 1, 1..100000 entries, byte count
+// positive, checksum text exactly 64 hex chars (SHA-256 hex
+// length; the digest itself is verified by the caller).
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਮੈਨੀਫੈਸਟਵੈਧ(version: ਪੂਰਨ੩੨, entries: ਪੂਰਨ੩੨, bytes: ਪੂਰਨ੩੨, checksum_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ version < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ entries < 1 || entries > 100000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ bytes < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ checksum_len == 64;
+}
+// Restore decision: 0 = may atomically replace (caller keeps
+// the previous valid state until the new one verifies),
+// 1 wrong key, 2 corrupt snapshot, 3 revoked identity,
+// 4 restore preview not done, 5 invalid manifest.
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਬਹਾਲੀਫੈਸਲਾ(manifest_ok: ਤਰਕ, key_ok: ਤਰਕ, corrupt: ਤਰਕ, revoked: ਤਰਕ, preview_done: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !manifest_ok { ਵਾਪਸ 5; }
+    ਜੇ revoked { ਵਾਪਸ 3; }
+    ਜੇ !key_ok { ਵਾਪਸ 1; }
+    ਜੇ corrupt { ਵਾਪਸ 2; }
+    ਜੇ !preview_done { ਵਾਪਸ 4; }
+    ਵਾਪਸ 0;
+}
+// Retention: 0 keep, 1 expired (delete permitted),
+// -1 invalid dates/policy. Days are caller-supplied epoch
+// days; no clock is read here.
+ਜਨਤਕ ਕੰਮ ਬੈਕਅੱਪਮਿਆਦ(created_day: ਪੂਰਨ੩੨, now_day: ਪੂਰਨ੩੨, retain_days: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ created_day < 0 || retain_days < 1 { ਵਾਪਸ -1; }
+    ਜੇ now_day < created_day { ਵਾਪਸ -1; }
+    ਜੇ now_day - created_day >= retain_days { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Reserve: returns the new available balance, or -1 when the
+// amount is non-positive or exceeds the balance. Exact
+// integer arithmetic; overflow is impossible because
+// 0 < amount <= balance <= i32 max.
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਰਾਖਵਾਂ(balance: ਪੂਰਨ੩੨, amount: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ balance < 0 || amount < 1 || amount > balance { ਵਾਪਸ -1; }
+    ਵਾਪਸ balance - amount;
+}
+// Settle against a reservation: returns the reservation left
+// over, or -1 on invalid/over-settlement. A duplicate settle
+// of the same receipt is the caller's idempotency-key check;
+// settling more than reserved always fails here.
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਨਿਪਟਾਰਾ(reserved: ਪੂਰਨ੩੨, amount: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ reserved < 0 || amount < 1 || amount > reserved { ਵਾਪਸ -1; }
+    ਵਾਪਸ reserved - amount;
+}
+// Refund: returns the amount to pay back. Already-refunded
+// receipts return 0 (idempotent retry pays nothing twice);
+// -1 on invalid amounts or refund above the settled amount.
+ਜਨਤਕ ਕੰਮ ਹਿਸਾਬਵਾਪਸੀ(already_refunded: ਤਰਕ, settled: ਪੂਰਨ੩੨, amount: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ settled < 0 || amount < 1 || amount > settled { ਵਾਪਸ -1; }
+    ਜੇ already_refunded { ਵਾਪਸ 0; }
+    ਵਾਪਸ amount;
+}

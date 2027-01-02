@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+// N21 update/signing-continuity gate (pure Nirmal, no IO).
+// Signing is an explicit owner-controlled boundary: this
+// module never reads, generates, uploads or replaces a
+// private key. Without signer evidence the answer is
+// BLOCKED (1), never "signed". Version codes are monotonic
+// integers supplied by the release manifest; a downgrade or
+// a rollback below the minimum safe code is refused even
+// with a matching signer. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਅੱਪਡੇਟਦਰਵਾਜ਼ਾ;
+
+// 0 = update may proceed (data-preserving migration still
+// required of the caller), 1 = BLOCKED no signer evidence,
+// 2 = wrong signer, 3 = downgrade / unsafe rollback,
+// 4 = new permissions need explicit user consent,
+// -1 = invalid version codes.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਫੈਸਲਾ(current_code: ਪੂਰਨ੩੨, new_code: ਪੂਰਨ੩੨, min_safe_code: ਪੂਰਨ੩੨, signer_evidence: ਤਰਕ, signer_match: ਤਰਕ, permissions_added: ਤਰਕ, user_consent: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ current_code < 1 || new_code < 1 || min_safe_code < 1 { ਵਾਪਸ -1; }
+    ਜੇ min_safe_code > new_code && new_code > current_code { ਵਾਪਸ 3; }
+    ਜੇ !signer_evidence { ਵਾਪਸ 1; }
+    ਜੇ !signer_match { ਵਾਪਸ 2; }
+    ਜੇ new_code <= current_code { ਵਾਪਸ 3; }
+    ਜੇ new_code < min_safe_code { ਵਾਪਸ 3; }
+    ਜੇ permissions_added && !user_consent { ਵਾਪਸ 4; }
+    ਵਾਪਸ 0;
+}
+// Same-version reinstall is not an update: only a strictly
+// greater code with the same stable application identity
+// (caller compares the package id text) may replace data.
+ਜਨਤਕ ਕੰਮ ਅੱਪਡੇਟਪਛਾਣਠੀਕ(same_package_id: ਤਰਕ, current_code: ਪੂਰਨ੩੨, new_code: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !same_package_id { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ current_code < 1 || new_code < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ new_code > current_code;
+}
