@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: Apache-2.0
+// N08 slice: cross-platform ABI layout + relocation
+// validation, in Nirmal only. compiler/native/
+// target.nirmal names targets and evidence levels and
+// lib/platform/target_matrix.nirmal validates OS/CPU/
+// format combinations, but neither computes aggregate
+// layout or validates relocation kinds; this module
+// does, fail-closed, so codegen fixtures can assert
+// layout before emitting objects. Structural checks
+// here are NOT link/emulator/physical evidence (the
+// A-Z N08 proof levels stay separate).
+//
+// Targets: 1 System V AMD64 (Linux x86-64 ELF),
+// 2 AAPCS64 (ARM64 ELF/Mach-O), 3 Microsoft x64
+// (Windows PE). Any other target is unsupported (-1),
+// never silently treated as the Linux baseline.
+// Field types: 1 i8/bool, 2 i16, 3 i32/f32,
+// 4 i64/f64/pointer, 5 i128/vector128 (size 16,
+// align 16 on all three), 6 x87 f80 (System V only:
+// size 16, align 16; unsupported on AAPCS64/Win64,
+// reported as -2, not approximated).
+// Relocation kinds are the public spec numbers:
+// ELF R_X86_64_* (1,2,3,4,6,7,8,9), ELF
+// R_AARCH64_* (257,258,275,277,282,283), PE
+// IMAGE_REL_AMD64_* (0,1,2,3,4). Unknown kinds and
+// kinds from another target are rejected.
+// Allocation-free, single instance, plain cells.
+// Bounds: 16 fields. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਏਬੀਆਈਖਾਕਾ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ab_field: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ab_offset: [ਪੂਰਨ੩੨; 16];
+// state: 0 fields 1 size 2 align 3 target laid out
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ab_state: [ਪੂਰਨ੩੨; 4];
+
+ਜਨਤਕ ਕੰਮ abi_reset() {
+    ab_state[0] = 0;
+    ab_state[1] = -1;
+    ab_state[2] = -1;
+    ab_state[3] = 0;
+}
+ਕੰਮ ab_target_ok(target: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ target >= 1 && target <= 3;
+}
+// Size of one field type on target: -1 bad target or
+// type, -2 type unsupported on this target.
+ਜਨਤਕ ਕੰਮ abi_type_size(target: ਪੂਰਨ੩੨, ty: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ab_target_ok(target) { ਵਾਪਸ -1; }
+    ਜੇ ty == 1 { ਵਾਪਸ 1; }
+    ਜੇ ty == 2 { ਵਾਪਸ 2; }
+    ਜੇ ty == 3 { ਵਾਪਸ 4; }
+    ਜੇ ty == 4 { ਵਾਪਸ 8; }
+    ਜੇ ty == 5 { ਵਾਪਸ 16; }
+    ਜੇ ty == 6 {
+        ਜੇ target == 1 { ਵਾਪਸ 16; }
+        ਵਾਪਸ -2;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ abi_type_align(target: ਪੂਰਨ੩੨, ty: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Natural alignment for every supported scalar
+    // above on all three ABIs (no packed fields here;
+    // packed layout is a separate explicit request).
+    ਵਾਪਸ abi_type_size(target, ty);
+}
+// Argument class: 0 integer/pointer, 1 floating/SSE,
+// -1 bad, -2 unsupported on target. i128/vector is
+// class 1 on System V (SSE) and AAPCS64 (SIMD) and
+// passed by reference on Win64 (class 2 there).
+ਜਨਤਕ ਕੰਮ abi_type_class(target: ਪੂਰਨ੩੨, ty: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ size = abi_type_size(target, ty);
+    ਜੇ size < 0 { ਵਾਪਸ size; }
+    ਜੇ ty == 5 {
+        ਜੇ target == 3 { ਵਾਪਸ 2; }
+        ਵਾਪਸ 1;
+    }
+    ਜੇ ty == 6 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ abi_field_add(ty: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ty < 1 || ty > 6 || ab_state[0] >= 16 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ab_field[ab_state[0]] = ty;
+    ab_state[0] = ab_state[0] + 1;
+    ab_state[1] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ab_round_up(v: ਪੂਰਨ੩੨, align: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ rem = v % align;
+    ਜੇ rem == 0 { ਵਾਪਸ v; }
+    ਵਾਪਸ v + (align - rem);
+}
+// Lay out staged fields in declaration order with
+// natural alignment and tail padding to the struct
+// alignment. Returns struct size, or -1/-2 as above;
+// on failure no offsets are published (size stays -1).
+ਜਨਤਕ ਕੰਮ abi_layout(target: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ab_target_ok(target) || ab_state[0] < 1 {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ab_state[0] {
+        ਰੱਖ size = abi_type_size(target, ab_field[i]);
+        ਜੇ size < 0 {
+            ab_state[1] = -1;
+            ਵਾਪਸ size;
+        }
+        i = i + 1;
+    }
+    ਬਦਲ at = 0;
+    ਬਦਲ max_align = 1;
+    i = 0;
+    ਜਦਤੱਕ i < ab_state[0] {
+        ਰੱਖ align = abi_type_align(target, ab_field[i]);
+        at = ab_round_up(at, align);
+        ab_offset[i] = at;
+        at = at + abi_type_size(target, ab_field[i]);
+        ਜੇ align > max_align { max_align = align; }
+        i = i + 1;
+    }
+    ab_state[1] = ab_round_up(at, max_align);
+    ab_state[2] = max_align;
+    ab_state[3] = target;
+    ਵਾਪਸ ab_state[1];
+}
+ਜਨਤਕ ਕੰਮ abi_struct_size() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ab_state[1]; }
+ਜਨਤਕ ਕੰਮ abi_struct_align() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ab_state[2]; }
+ਜਨਤਕ ਕੰਮ abi_field_offset(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ab_state[1] < 0 || i < 0 || i >= ab_state[0] {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ ab_offset[i];
+}
+// Aggregate argument passing: 0 in registers/stack by
+// value, 1 by reference (hidden pointer), -1 bad
+// input. Win64: only sizes 1/2/4/8 by value. System V
+// and AAPCS64: up to 16 bytes by value (homogeneous
+// floating aggregates on AAPCS64 may exceed this;
+// that case is NOT claimed and reports by-reference).
+ਜਨਤਕ ਕੰਮ abi_pass_by_ref(target: ਪੂਰਨ੩੨,
+        size: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ab_target_ok(target) || size < 1 { ਵਾਪਸ -1; }
+    ਜੇ target == 3 {
+        ਜੇ size == 1 || size == 2 || size == 4
+            || size == 8 {
+            ਵਾਪਸ 0;
+        }
+        ਵਾਪਸ 1;
+    }
+    ਜੇ size <= 16 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 1;
+}
+// Stack slot size for one argument of the given size:
+// every supported ABI rounds stack arguments to
+// 8 bytes (Win64 additionally reserves 32 B shadow
+// space per call, reported separately below).
+ਜਨਤਕ ਕੰਮ abi_stack_slot(target: ਪੂਰਨ੩੨,
+        size: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ab_target_ok(target) || size < 1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ab_round_up(size, 8);
+}
+ਜਨਤਕ ਕੰਮ abi_shadow_space(target: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ab_target_ok(target) { ਵਾਪਸ -1; }
+    ਜੇ target == 3 { ਵਾਪਸ 32; }
+    ਵਾਪਸ 0;
+}
+// Relocation kind valid for target (public spec
+// numbers, see header). Unknown or cross-target
+// kinds fail closed.
+ਜਨਤਕ ਕੰਮ abi_reloc_valid(target: ਪੂਰਨ੩੨,
+        kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ target == 1 {
+        ਵਾਪਸ kind == 1 || kind == 2 || kind == 3
+            || kind == 4 || kind == 6 || kind == 7
+            || kind == 8 || kind == 9;
+    }
+    ਜੇ target == 2 {
+        ਵਾਪਸ kind == 257 || kind == 258 || kind == 275
+            || kind == 277 || kind == 282 || kind == 283;
+    }
+    ਜੇ target == 3 {
+        ਵਾਪਸ kind >= 0 && kind <= 4;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+// Callback/function-pointer alignment is the pointer
+// alignment (8) on all three targets; a callback
+// field is type 4 in a layout. Export visibility:
+// 0 local, 1 global, 2 weak -- anything else invalid,
+// and weak exports are not supported on Win64 PE.
+ਜਨਤਕ ਕੰਮ abi_export_valid(target: ਪੂਰਨ੩੨,
+        visibility: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ab_target_ok(target) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ visibility < 0 || visibility > 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ target == 3 && visibility == 2 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}

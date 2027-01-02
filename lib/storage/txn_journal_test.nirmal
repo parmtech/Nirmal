@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+// N06 acceptance: atomic multi-record commit, rollback
+// invisibility, delete, prefix search, quota (disk
+// full) whole-transaction failure, one-step migration,
+// export/import recovery, torn commit tail (crash
+// during write), corrupt tail, newer-schema fail
+// closed. Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਲੈਣਦੇਣ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ saved: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ saved_len: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ save_journal() {
+    saved_len[0] = ਲੈਣਦੇਣ::txn_journal_len();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < saved_len[0] {
+        saved[i] = ਲੈਣਦੇਣ::txn_export_byte(i);
+        i = i + 1;
+    }
+}
+ਕੰਮ feed(n: ਪੂਰਨ੩੨, flip_at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ b = saved[i];
+        ਜੇ i == flip_at { b = b ^ 255; }
+        ਜੇ !ਲੈਣਦੇਣ::txn_import_byte(b) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲੈਣਦੇਣ::txn_reset(1) { ਵਾਪਸ 1; }
+    ਜੇ ਲੈਣਦੇਣ::txn_reset(0) { ਵਾਪਸ 2; }
+    // Staged writes are invisible before commit.
+    ਜੇ ਲੈਣਦੇਣ::txn_begin() < 1 { ਵਾਪਸ 3; }
+    ਜੇ ਲੈਣਦੇਣ::txn_begin() != -1 { ਵਾਪਸ 4; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_put("note:a", "one") { ਵਾਪਸ 5; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_put("note:b", "two") { ਵਾਪਸ 6; }
+    ਜੇ ਲੈਣਦੇਣ::txn_has("note:a") { ਵਾਪਸ 7; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_commit() { ਵਾਪਸ 8; }
+    ਜੇ ਲੈਣਦੇਣ::txn_count() != 2 { ਵਾਪਸ 9; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_value_eq("note:a", "one") { ਵਾਪਸ 10; }
+    ਜੇ ਲੈਣਦੇਣ::txn_prefix_count("note:") != 2 { ਵਾਪਸ 11; }
+    ਜੇ ਲੈਣਦੇਣ::txn_prefix_count("x") != 0 { ਵਾਪਸ 12; }
+    // Rollback discards staged delete + put.
+    ਜੇ ਲੈਣਦੇਣ::txn_begin() < 1 { ਵਾਪਸ 13; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_delete("note:a") { ਵਾਪਸ 14; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_rollback() { ਵਾਪਸ 15; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_has("note:a") { ਵਾਪਸ 16; }
+    // Second transaction: delete b, add c atomically.
+    ਜੇ ਲੈਣਦੇਣ::txn_begin() < 1 { ਵਾਪਸ 17; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_delete("note:b") { ਵਾਪਸ 18; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_put("note:c", "three") { ਵਾਪਸ 19; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_commit() { ਵਾਪਸ 20; }
+    ਜੇ ਲੈਣਦੇਣ::txn_has("note:b") { ਵਾਪਸ 21; }
+    ਜੇ ਲੈਣਦੇਣ::txn_count() != 2 { ਵਾਪਸ 22; }
+    // Quota (disk full): whole commit fails, no change.
+    ਜੇ !ਲੈਣਦੇਣ::txn_set_quota(
+            ਲੈਣਦੇਣ::txn_journal_len() + 10) { ਵਾਪਸ 23; }
+    ਜੇ ਲੈਣਦੇਣ::txn_begin() < 1 { ਵਾਪਸ 24; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_put("note:d", "four") { ਵਾਪਸ 25; }
+    ਜੇ ਲੈਣਦੇਣ::txn_commit() { ਵਾਪਸ 26; }
+    ਜੇ ਲੈਣਦੇਣ::txn_has("note:d") { ਵਾਪਸ 27; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_set_quota(4096) { ਵਾਪਸ 28; }
+    // Migration: skip rejected, one step accepted.
+    ਜੇ ਲੈਣਦੇਣ::txn_migrate(3) { ਵਾਪਸ 29; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_migrate(2) { ਵਾਪਸ 30; }
+    ਜੇ ਲੈਣਦੇਣ::txn_schema() != 2 { ਵਾਪਸ 31; }
+    ਜੇ ਲੈਣਦੇਣ::txn_migrate(2) { ਵਾਪਸ 32; }
+    save_journal();
+    ਜੇ saved_len[0] < 50 { ਵਾਪਸ 33; }
+    // Full recovery: 3 transactions, exact records.
+    ਜੇ !ਲੈਣਦੇਣ::txn_import_begin(2) { ਵਾਪਸ 34; }
+    ਜੇ !feed(saved_len[0], -1) { ਵਾਪਸ 35; }
+    ਜੇ ਲੈਣਦੇਣ::txn_recover() != 3 { ਵਾਪਸ 36; }
+    ਜੇ ਲੈਣਦੇਣ::txn_tail_truncated() { ਵਾਪਸ 37; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_value_eq("note:c", "three") {
+        ਵਾਪਸ 38;
+    }
+    ਜੇ ਲੈਣਦੇਣ::txn_schema() != 2 { ਵਾਪਸ 39; }
+    // Crash during migration commit: torn tail drops
+    // the migration, prior committed set intact.
+    ਜੇ !ਲੈਣਦੇਣ::txn_import_begin(2) { ਵਾਪਸ 40; }
+    ਜੇ !feed(saved_len[0] - 5, -1) { ਵਾਪਸ 41; }
+    ਜੇ ਲੈਣਦੇਣ::txn_recover() != 2 { ਵਾਪਸ 42 + 1; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_tail_truncated() { ਵਾਪਸ 44; }
+    ਜੇ ਲੈਣਦੇਣ::txn_schema() != 1 { ਵਾਪਸ 45; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_value_eq("note:a", "one") { ਵਾਪਸ 46; }
+    // Corrupt final byte (commit CRC): same outcome.
+    ਜੇ !ਲੈਣਦੇਣ::txn_import_begin(2) { ਵਾਪਸ 47; }
+    ਜੇ !feed(saved_len[0], saved_len[0] - 1) { ਵਾਪਸ 48; }
+    ਜੇ ਲੈਣਦੇਣ::txn_recover() != 2 { ਵਾਪਸ 49; }
+    ਜੇ !ਲੈਣਦੇਣ::txn_tail_truncated() { ਵਾਪਸ 50; }
+    // Damaged first record: nothing half-applied.
+    ਜੇ !ਲੈਣਦੇਣ::txn_import_begin(2) { ਵਾਪਸ 51; }
+    ਜੇ !feed(saved_len[0], 10) { ਵਾਪਸ 52; }
+    ਜੇ ਲੈਣਦੇਣ::txn_recover() != 0 { ਵਾਪਸ 53; }
+    ਜੇ ਲੈਣਦੇਣ::txn_count() != 0 { ਵਾਪਸ 54; }
+    // Newer schema than supported: fail closed.
+    ਜੇ !ਲੈਣਦੇਣ::txn_import_begin(1) { ਵਾਪਸ 55; }
+    ਜੇ !feed(saved_len[0], -1) { ਵਾਪਸ 56; }
+    ਜੇ ਲੈਣਦੇਣ::txn_recover() != -2 { ਵਾਪਸ 57; }
+    ਜੇ ਲੈਣਦੇਣ::txn_count() != 0 { ਵਾਪਸ 58; }
+    // Oversize key/value and put outside transaction.
+    ਜੇ !ਲੈਣਦੇਣ::txn_reset(1) { ਵਾਪਸ 59; }
+    ਜੇ ਲੈਣਦੇਣ::txn_put("k", "v") { ਵਾਪਸ 60; }
+    ਜੇ ਲੈਣਦੇਣ::txn_begin() < 1 { ਵਾਪਸ 61; }
+    ਜੇ ਲੈਣਦੇਣ::txn_put("12345678901234567", "v") {
+        ਵਾਪਸ 62;
+    }
+    ਜੇ !ਲੈਣਦੇਣ::txn_rollback() { ਵਾਪਸ 63; }
+    ਵਾਪਸ 42;
+}
