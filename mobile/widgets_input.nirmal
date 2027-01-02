@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: Apache-2.0
+// N11 gap: ui/input had geometry+gestures only; no editable
+// text, IME composition, selection, search, list windowing,
+// dialog stack or view-state contract. Pure codepoint logic;
+// real IME/clipboard/screen-reader are OS BLOCKED adapters.
+// Buffer 256 codepoints, cursor/selection in codepoint units.
+// Composition is tentative: commit inserts, cancel discards,
+// committed text is never touched by a cancelled composition.
+ਮੋਡੀਊਲ ਵਿਜੇਟਇਨਪੁੱਟ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ buf: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ comp: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ st: [ਪੂਰਨ੩੨; 6];
+// [0]len [1]cursor [2]anchor(-1 none) [3]comp_len
+// [4]dialog_depth [5]view_state 0 empty 1 loading 2 error 3 ready
+ਜਨਤਕ ਕੰਮ clear() -> ਤਰਕ {
+    st[0] = 0; st[1] = 0; st[2] = -1; st[3] = 0; st[4] = 0; st[5] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[0]; }
+ਜਨਤਕ ਕੰਮ cursor() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[1]; }
+ਜਨਤਕ ਕੰਮ at(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= st[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ buf[i];
+}
+ਜਨਤਕ ਕੰਮ insert(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp <= 0 || cp > 1114111 || st[0] >= 256 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = st[0];
+    ਜਦਤੱਕ i > st[1] { buf[i] = buf[i - 1]; i = i - 1; }
+    buf[st[1]] = cp;
+    st[0] = st[0] + 1;
+    st[1] = st[1] + 1;
+    st[2] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ backspace() -> ਤਰਕ {
+    ਜੇ st[1] <= 0 || st[0] <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = st[1] - 1;
+    ਜਦਤੱਕ i + 1 < st[0] { buf[i] = buf[i + 1]; i = i + 1; }
+    st[0] = st[0] - 1;
+    st[1] = st[1] - 1;
+    st[2] = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ move_cursor(pos: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ pos < 0 || pos > st[0] { ਵਾਪਸ ਝੂਠ; }
+    st[1] = pos;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ select(anchor: ਪੂਰਨ੩੨, pos: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ anchor < 0 || anchor > st[0] || pos < 0 || pos > st[0] { ਵਾਪਸ ਝੂਠ; }
+    st[2] = anchor;
+    st[1] = pos;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ selection_len() -> ਪੂਰਨ੩੨ {
+    ਜੇ st[2] < 0 { ਵਾਪਸ 0; }
+    ਜੇ st[1] >= st[2] { ਵਾਪਸ st[1] - st[2]; }
+    ਵਾਪਸ st[2] - st[1];
+}
+// IME composition (max 64): update replaces tentative text.
+ਜਨਤਕ ਕੰਮ comp_update(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp <= 0 || cp > 1114111 || st[3] >= 64 { ਵਾਪਸ ਝੂਠ; }
+    comp[st[3]] = cp;
+    st[3] = st[3] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ comp_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[3]; }
+ਜਨਤਕ ਕੰਮ comp_cancel() -> ਤਰਕ { st[3] = 0; ਵਾਪਸ ਸੱਚ; }
+ਜਨਤਕ ਕੰਮ comp_commit() -> ਤਰਕ {
+    ਜੇ st[0] + st[3] > 256 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < st[3] {
+        ਜੇ !insert(comp[i]) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    st[3] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Search: first index >= from where cp occurs, else -1.
+ਜਨਤਕ ਕੰਮ find(cp: ਪੂਰਨ੩੨, from: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ from < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = from;
+    ਜਦਤੱਕ i < st[0] {
+        ਜੇ buf[i] == cp { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// List window for N rows: first visible row for scroll_px.
+// Row height/viewport must be positive; scroll clamps to end.
+ਜਨਤਕ ਕੰਮ list_first(rows: ਪੂਰਨ੩੨, row_px: ਪੂਰਨ੩੨, view_px: ਪੂਰਨ੩੨, scroll_px: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ rows < 0 || row_px <= 0 || view_px <= 0 || scroll_px < 0 { ਵਾਪਸ -1; }
+    ਜੇ rows == 0 { ਵਾਪਸ 0; }
+    ਬਦਲ first = scroll_px / row_px;
+    ਜੇ first >= rows { first = rows - 1; }
+    ਵਾਪਸ first;
+}
+ਜਨਤਕ ਕੰਮ list_visible(rows: ਪੂਰਨ੩੨, row_px: ਪੂਰਨ੩੨, view_px: ਪੂਰਨ੩੨, scroll_px: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ first = list_first(rows, row_px, view_px, scroll_px);
+    ਜੇ first < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ count = (view_px + row_px - 1) / row_px;
+    ਜੇ first + count > rows { count = rows - first; }
+    ਵਾਪਸ count;
+}
+// Dialog stack max 8; back closes top before leaving screen.
+ਜਨਤਕ ਕੰਮ dialog_push() -> ਤਰਕ {
+    ਜੇ st[4] >= 8 { ਵਾਪਸ ਝੂਠ; }
+    st[4] = st[4] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ dialog_pop() -> ਤਰਕ {
+    ਜੇ st[4] <= 0 { ਵਾਪਸ ਝੂਠ; }
+    st[4] = st[4] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ dialog_depth() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[4]; }
+// View state: loading->ready/error/empty, error->loading,
+// ready->loading/empty, empty->loading. Same-state ok.
+ਜਨਤਕ ਕੰਮ set_view(next: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ next < 0 || next > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ next == st[5] { ਵਾਪਸ ਸੱਚ; }
+    ਬਦਲ ok = 0;
+    ਜੇ st[5] == 0 && next == 1 { ok = 1; }
+    ਜੇ st[5] == 1 && next != 1 { ok = 1; }
+    ਜੇ st[5] == 2 && next == 1 { ok = 1; }
+    ਜੇ st[5] == 3 && (next == 1 || next == 0) { ok = 1; }
+    ਜੇ ok == 0 { ਵਾਪਸ ਝੂਠ; }
+    st[5] = next;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ view() -> ਪੂਰਨ੩੨ { ਵਾਪਸ st[5]; }

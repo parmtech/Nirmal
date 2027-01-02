@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: Apache-2.0
+// N10 gap: ui.nirmal owns geometry only; no text measurement,
+// grapheme boundaries, clipping or DPI scaling existed.
+// Pure integer logic over caller-supplied UTF-8 bytes /
+// codepoints. No font shaping claim: real Gurmukhi shaping,
+// bidi and rasterisation remain platform/font BLOCKED items;
+// this layer guarantees clusters are never split by layout.
+// Combining: Gurmukhi vowel signs/addak/nukta range subset,
+// generic combining diacritics, ZWJ/ZWNJ, variation selectors,
+// emoji skin-tone modifiers join the previous cluster.
+ਮੋਡੀਊਲ ਲੇਆਉਟਪਾਠ;
+ਜਨਤਕ ਕੰਮ is_combining(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp >= 2560 && cp <= 2687 {
+        // Gurmukhi block U+0A00..U+0A7F dependents:
+        ਜੇ cp >= 2561 && cp <= 2563 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ cp == 2620 || cp == 2621 || cp == 2622 || cp == 2623 || cp == 2632 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ cp >= 2624 && cp <= 2631 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ cp >= 2635 && cp <= 2637 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ cp >= 2641 && cp <= 2648 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ cp == 2650 || cp == 2652 || cp == 2653 || cp == 2672 || cp == 2673 || cp == 2677 { ਵਾਪਸ ਸੱਚ; }
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ cp >= 768 && cp <= 879 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cp == 8204 || cp == 8205 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cp >= 65024 && cp <= 65039 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cp >= 127995 && cp <= 127999 { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ ਝੂਠ;
+}
+// UTF-8 sequence length from lead byte; -1 invalid lead.
+ਜਨਤਕ ਕੰਮ utf8_len(lead: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ lead >= 0 && lead < 128 { ਵਾਪਸ 1; }
+    ਜੇ lead >= 194 && lead < 224 { ਵਾਪਸ 2; }
+    ਜੇ lead >= 224 && lead < 240 { ਵਾਪਸ 3; }
+    ਜੇ lead >= 240 && lead < 245 { ਵਾਪਸ 4; }
+    ਵਾਪਸ -1;
+}
+// Decode codepoint from up to 4 bytes (unused bytes ignored).
+// Returns -1 on bad continuation / overlong lead range above.
+ਜਨਤਕ ਕੰਮ utf8_decode(b0: ਪੂਰਨ੩੨, b1: ਪੂਰਨ੩੨, b2: ਪੂਰਨ੩੨, b3: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = utf8_len(b0);
+    ਜੇ n == 1 { ਵਾਪਸ b0; }
+    ਜੇ n == 2 {
+        ਜੇ b1 < 128 || b1 > 191 { ਵਾਪਸ -1; }
+        ਵਾਪਸ (b0 - 192) * 64 + (b1 - 128);
+    }
+    ਜੇ n == 3 {
+        ਜੇ b1 < 128 || b1 > 191 || b2 < 128 || b2 > 191 { ਵਾਪਸ -1; }
+        ਵਾਪਸ (b0 - 224) * 4096 + (b1 - 128) * 64 + (b2 - 128);
+    }
+    ਜੇ n == 4 {
+        ਜੇ b1 < 128 || b1 > 191 || b2 < 128 || b2 > 191 || b3 < 128 || b3 > 191 { ਵਾਪਸ -1; }
+        ਵਾਪਸ (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + (b3 - 128);
+    }
+    ਵਾਪਸ -1;
+}
+// Cluster count over a codepoint buffer held by caller via
+// put_cp (fixed 512). Leading combining marks form one cluster.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cps: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cp_n: [ਪੂਰਨ੩੨; 1];
+ਜਨਤਕ ਕੰਮ clear() -> ਤਰਕ { cp_n[0] = 0; ਵਾਪਸ ਸੱਚ; }
+ਜਨਤਕ ਕੰਮ put_cp(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cp <= 0 || cp > 1114111 || cp_n[0] >= 512 { ਵਾਪਸ ਝੂਠ; }
+    cps[cp_n[0]] = cp;
+    cp_n[0] = cp_n[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ cp_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ cp_n[0]; }
+// True when cp at i continues previous cluster: combining mark,
+// or consonant after virama (2637, Gurmukhi conjunct e.g. ਸ੍ਰ)
+// or after ZWJ (8205). Without this ਸ੍ਰੀ splits into two clusters.
+ਜਨਤਕ ਕੰਮ joins_previous(i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ is_combining(cps[i]) { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cps[i - 1] == 2637 || cps[i - 1] == 8205 { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਜਨਤਕ ਕੰਮ cluster_count() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ clusters = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cp_n[0] {
+        ਜੇ i == 0 || !joins_previous(i) { clusters = clusters + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ clusters;
+}
+// Codepoint index where cluster k (0-based) starts; -1 absent.
+// Truncation/wrap must cut only at these indices.
+ਜਨਤਕ ਕੰਮ cluster_start(k: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ k < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ clusters = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cp_n[0] {
+        ਜੇ i == 0 || !joins_previous(i) {
+            ਜੇ clusters == k { ਵਾਪਸ i; }
+            clusters = clusters + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Lines needed at max_clusters per line; -1 invalid, 0 empty.
+ਜਨਤਕ ਕੰਮ wrap_lines(max_clusters: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ max_clusters <= 0 { ਵਾਪਸ -1; }
+    ਰੱਖ c = cluster_count();
+    ਜੇ c == 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ (c + max_clusters - 1) / max_clusters;
+}
+// dp -> px, density_milli = dpi*1000/160 (160dpi = 1000).
+// Round half up, fail closed on bad density / negative dp.
+ਜਨਤਕ ਕੰਮ dp_to_px(dp: ਪੂਰਨ੩੨, density_milli: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ dp < 0 || density_milli < 500 || density_milli > 4000 { ਵਾਪਸ -1; }
+    ਵਾਪਸ (dp * density_milli + 500) / 1000;
+}
+// Clip rect (x,y,w,h) to surface (sw,sh): writes result via
+// getters, returns false when fully outside / degenerate.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ clip_r: [ਪੂਰਨ੩੨; 4];
+ਜਨਤਕ ਕੰਮ clip(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, w: ਪੂਰਨ੩੨, h: ਪੂਰਨ੩੨, sw: ਪੂਰਨ੩੨, sh: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ w <= 0 || h <= 0 || sw <= 0 || sh <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ x0 = x; ਬਦਲ y0 = y; ਬਦਲ x1 = x + w; ਬਦਲ y1 = y + h;
+    ਜੇ x0 < 0 { x0 = 0; }
+    ਜੇ y0 < 0 { y0 = 0; }
+    ਜੇ x1 > sw { x1 = sw; }
+    ਜੇ y1 > sh { y1 = sh; }
+    ਜੇ x1 <= x0 || y1 <= y0 { ਵਾਪਸ ਝੂਠ; }
+    clip_r[0] = x0; clip_r[1] = y0; clip_r[2] = x1 - x0; clip_r[3] = y1 - y0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ clip_get(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i > 3 { ਵਾਪਸ -1; }
+    ਵਾਪਸ clip_r[i];
+}

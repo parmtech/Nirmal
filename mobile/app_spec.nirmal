@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+// N09 gap: apk_build.nirmal packs manifest+libs only; it has no
+// permissions/assets/icon/entry contract. This module is the
+// fail-closed descriptor validator a general builder must run
+// BEFORE packing. It does not pack, sign or install anything.
+// Permission bits: 1 camera 2 mic 4 location 8 bluetooth
+// 16 notifications 32 files 64 biometric. Unknown bits reject.
+// Entry kinds: 1 native-activity. Others reject (no wrapper).
+ਮੋਡੀਊਲ ਐਪਵੇਰਵਾ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ spec: [ਪੂਰਨ੩੨; 10];
+// [0]version_code [1]min_sdk [2]target_sdk [3]permissions
+// [4]asset_count [5]asset_bytes [6]icon_px [7]entry_kind
+// [8]lib_bytes [9]valid(0/1)
+ਜਨਤਕ ਕੰਮ clear() -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 10 { spec[i] = 0; i = i + 1; }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Returns 0 ok, else first error: -1 version -2 sdk order/range
+// -3 permission bits -4 assets -5 icon -6 entry -7 size budget.
+// Budget mirrors apk_build caps: lib<=65536, apk<=262144 with
+// 16384 alignment slack + 8192 manifest allowance reserved.
+ਜਨਤਕ ਕੰਮ validate(version_code: ਪੂਰਨ੩੨, min_sdk: ਪੂਰਨ੩੨, target_sdk: ਪੂਰਨ੩੨, permissions: ਪੂਰਨ੩੨, asset_count: ਪੂਰਨ੩੨, asset_bytes: ਪੂਰਨ੩੨, icon_px: ਪੂਰਨ੩੨, entry_kind: ਪੂਰਨ੩੨, lib_bytes: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    spec[9] = 0;
+    ਜੇ version_code <= 0 { ਵਾਪਸ -1; }
+    ਜੇ min_sdk < 21 || target_sdk > 35 || min_sdk > target_sdk { ਵਾਪਸ -2; }
+    ਜੇ permissions < 0 || permissions > 127 { ਵਾਪਸ -3; }
+    ਜੇ asset_count < 0 || asset_count > 64 || asset_bytes < 0 { ਵਾਪਸ -4; }
+    ਜੇ asset_count == 0 && asset_bytes != 0 { ਵਾਪਸ -4; }
+    ਜੇ asset_count > 0 && asset_bytes == 0 { ਵਾਪਸ -4; }
+    ਜੇ icon_px != 48 && icon_px != 72 && icon_px != 96 && icon_px != 144 && icon_px != 192 && icon_px != 512 { ਵਾਪਸ -5; }
+    ਜੇ entry_kind != 1 { ਵਾਪਸ -6; }
+    ਜੇ lib_bytes <= 0 || lib_bytes > 65536 { ਵਾਪਸ -7; }
+    ਜੇ lib_bytes + asset_bytes + 16384 + 8192 > 262144 { ਵਾਪਸ -7; }
+    spec[0] = version_code; spec[1] = min_sdk; spec[2] = target_sdk;
+    spec[3] = permissions; spec[4] = asset_count; spec[5] = asset_bytes;
+    spec[6] = icon_px; spec[7] = entry_kind; spec[8] = lib_bytes;
+    spec[9] = 1;
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ valid() -> ਤਰਕ { ਵਾਪਸ spec[9] == 1; }
+ਜਨਤਕ ਕੰਮ needs_permission(bit: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ spec[9] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ bit != 1 && bit != 2 && bit != 4 && bit != 8 && bit != 16 && bit != 32 && bit != 64 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ rest = spec[3];
+    ਬਦਲ b = 64;
+    ਜਦਤੱਕ b >= 1 {
+        ਜੇ rest >= b {
+            ਜੇ b == bit { ਵਾਪਸ ਸੱਚ; }
+            rest = rest - b;
+        }
+        b = b / 2;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+// Distinctness fingerprint: two unrelated apps (counter vs
+// notebook) must differ; identical descriptor must match.
+ਜਨਤਕ ਕੰਮ fingerprint() -> ਪੂਰਨ੩੨ {
+    ਜੇ spec[9] != 1 { ਵਾਪਸ -1; }
+    ਬਦਲ h = 7;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 9 {
+        h = h * 31 + spec[i] + i + 1;
+        h = h - 1000003 * (h / 1000003);
+        i = i + 1;
+    }
+    ਵਾਪਸ h;
+}
+// Data-preserving update rule: same entry, version strictly up,
+// min_sdk may not rise above old target (would strand devices).
+ਜਨਤਕ ਕੰਮ update_ok(old_version: ਪੂਰਨ੩੨, old_target: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ spec[9] != 1 || old_version <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ spec[0] > old_version && spec[1] <= old_target;
+}
